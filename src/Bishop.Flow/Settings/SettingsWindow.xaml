@@ -70,6 +70,7 @@
         <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2"
                    x:Name="GlossaryHint"
                    TextWrapping="Wrap"
+                   Foreground="{StaticResource MutedBrush}"
                    Margin="0,0,0,12" />
 
         <CheckBox Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2"
@@ -88,6 +89,7 @@
                     Orientation="Horizontal"
                     HorizontalAlignment="Right">
             <Button Content="Save"
+                    Style="{StaticResource AccentButton}"
                     MinWidth="80"
                     Padding="8,4"
                     Margin="0,0,8,0"
