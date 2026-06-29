@@ -6,6 +6,7 @@ using Bishop.Flow.Tray;
 using Serilog;
 using Whisper.net;
 using Whisper.net.Ggml;
+using Whisper.net.LibraryLoader;
 
 namespace Bishop.Flow.Transcription;
 
@@ -69,6 +70,21 @@ public sealed class WhisperTranscriptionService : IDisposable
         Path.Combine(paths.ModelsDirectory, ModelFileName);
 
     /// <summary>
+    /// Maps the runtime Whisper.net actually loaded onto a human-readable backend name for the
+    /// startup log. A <c>null</c> library means the loader has not reported one yet.
+    /// </summary>
+    internal static string DescribeBackend(RuntimeLibrary? library) => library switch
+    {
+        RuntimeLibrary.Cuda12 => "GPU (CUDA)",
+        RuntimeLibrary.Vulkan => "GPU (Vulkan)",
+        RuntimeLibrary.CoreML => "GPU (CoreML)",
+        RuntimeLibrary.OpenVino => "OpenVINO",
+        RuntimeLibrary.Cpu => "CPU",
+        RuntimeLibrary.CpuNoAvx => "CPU (no AVX)",
+        _ => "unknown",
+    };
+
+    /// <summary>
     /// Joins Whisper's per-segment text into a single raw transcript. Segments arrive with
     /// leading spaces, so a plain concatenation followed by a trim yields natural spacing.
     /// </summary>
@@ -114,7 +130,13 @@ public sealed class WhisperTranscriptionService : IDisposable
         }
 
         // Loading the model into memory is CPU-bound; offload it so the UI thread stays free.
+        // FromPath triggers the native load, during which Whisper.net selects a backend: it probes
+        // the CUDA runtime first and falls back to CPU when no capable GPU is present.
         _factory = await Task.Run(() => WhisperFactory.FromPath(modelPath));
+
+        Log.Information(
+            "Whisper inference backend: {Backend}",
+            DescribeBackend(RuntimeOptions.LoadedLibrary));
 
         // Build the processor once here and reuse it for every press, rather than paying the
         // builder cost on each transcription.

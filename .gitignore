@@ -15,3 +15,6 @@ coverage/
 # User / IDE
 *.user
 .vs/
+
+# Transient WPF temp project emitted during build
+*_wpftmp.csproj
