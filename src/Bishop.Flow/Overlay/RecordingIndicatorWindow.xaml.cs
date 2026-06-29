@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using Bishop.Flow.Tray;
 
 namespace Bishop.Flow.Overlay;
@@ -24,8 +25,12 @@ public partial class RecordingIndicatorWindow : Window
     // Where the window sits while idle: a 1px surface parked far off any monitor, so nothing shows.
     private const int ParkedCoordinate = -10000;
 
+    // ~60Hz poll: at this cadence the dot stays glued to the cursor with no perceptible lag.
+    private static readonly TimeSpan FollowInterval = TimeSpan.FromMilliseconds(16);
+
     private readonly TrayIconStateMachine _stateMachine;
     private readonly Storyboard _pulse;
+    private readonly DispatcherTimer _followTimer;
 
     private IntPtr _hwnd;
     private bool _pulsing;
@@ -42,6 +47,10 @@ public partial class RecordingIndicatorWindow : Window
         ApplyClickThroughStyles();
 
         _pulse = BuildPulse();
+
+        // Runs only while the dot is shown (Recording/Processing); each tick re-snaps to the cursor.
+        _followTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = FollowInterval };
+        _followTimer.Tick += (_, _) => PositionAtCursor();
 
         // Parked off-screen and empty (the dot is Collapsed), so this realizes a topmost, no-activate
         // surface we later move into place rather than showing/hiding the window each time.
@@ -67,13 +76,12 @@ public partial class RecordingIndicatorWindow : Window
         switch (state)
         {
             case TrayIconState.Recording:
-                // Capture the pointer position once, at the start of recording — a static dot has no
-                // jitter and the mouse is idle during push-to-talk anyway.
+                // Snap to the cursor now, then follow it (the timer keeps re-positioning each tick).
                 ShowDot(state, reposition: true);
                 break;
             case TrayIconState.Processing:
-                // Keep the position captured at recording start; only recapture if we somehow reach
-                // Processing without a dot already on screen.
+                // Carry on following the cursor through transcription; only re-snap if we somehow
+                // reach Processing without a dot already on screen.
                 ShowDot(state, reposition: Dot.Visibility != Visibility.Visible);
                 break;
             default:
@@ -92,6 +100,10 @@ public partial class RecordingIndicatorWindow : Window
             PositionAtCursor();
         }
 
+        // Follow the cursor while the dot is up. Idempotent: re-entering ShowDot for Processing
+        // leaves an already-running timer alone.
+        _followTimer.Start();
+
         if (!_pulsing)
         {
             _pulse.Begin(Dot, isControllable: true);
@@ -101,6 +113,10 @@ public partial class RecordingIndicatorWindow : Window
 
     private void HideDot()
     {
+        // Stop polling (not just hide) so there's no lingering GetCursorPos work at idle; the dot
+        // freezes wherever it last sat.
+        _followTimer.Stop();
+
         if (_pulsing)
         {
             _pulse.Stop(Dot);
@@ -134,6 +150,7 @@ public partial class RecordingIndicatorWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _followTimer.Stop();
         _stateMachine.StateChanged -= OnStateChanged;
         base.OnClosed(e);
     }
