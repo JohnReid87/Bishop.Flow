@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using Bishop.Flow.Infrastructure;
+using Bishop.Flow.Input;
 using Bishop.Flow.Tray;
 using Serilog;
 using Serilog.Core;
@@ -18,6 +19,7 @@ public partial class App : Application
     private SingleInstanceGuard? _instanceGuard;
     private Logger? _logger;
     private TrayIconController? _tray;
+    private PushToTalkHook? _pttHook;
 
     /// <summary>The tray state machine. Later cards drive transitions through this.</summary>
     public TrayIconStateMachine TrayState { get; } = new();
@@ -46,6 +48,12 @@ public partial class App : Application
         _tray = new TrayIconController(TrayState);
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
+
+        // Installed on the UI thread so its low-level callbacks ride the WPF message pump.
+        _pttHook = new PushToTalkHook();
+        _pttHook.PttPressed += (_, _) => Log.Information("PTT down");
+        _pttHook.PttReleased += (_, _) => Log.Information("PTT up");
+        _pttHook.Install();
     }
 
     private void OnSecondInstanceAttempted(object? sender, EventArgs e) =>
@@ -64,6 +72,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         Log.Information("Bishop Flow exiting");
+        _pttHook?.Dispose();
         _tray?.Dispose();
         _instanceGuard?.Dispose();
         _logger?.Dispose();
