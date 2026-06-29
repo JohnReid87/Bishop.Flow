@@ -135,7 +135,23 @@ public sealed class WhisperTranscriptionService : IDisposable
                 return false;
             }
 
-            process.WaitForExit();
+            // Bound the wait: a wedged driver can leave nvidia-smi hanging indefinitely. If it
+            // overruns, kill it and treat the GPU as absent — the worst case is a missed redist
+            // warning, never a stuck startup.
+            if (!process.WaitForExit(5000))
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                    // Already exiting or gone — nothing to clean up.
+                }
+
+                return false;
+            }
+
             return process.ExitCode == 0;
         }
         catch
@@ -201,10 +217,14 @@ public sealed class WhisperTranscriptionService : IDisposable
 
         // A CPU load on a machine with an NVIDIA GPU means the CUDA redist DLLs are missing — warn
         // with the exact fix rather than silently running slow. The nvidia-smi probe only runs on
-        // the CPU path, so machines that already loaded a GPU backend pay nothing.
+        // the CPU path, so machines that already loaded a GPU backend pay nothing. It runs on a
+        // background thread because this continuation resumes on the UI thread: nvidia-smi can block
+        // for seconds (or hang) when the driver is busy, and doing it inline would freeze the tray
+        // and the push-to-talk keyboard hook, which share this thread's message pump.
         if (RuntimeOptions.LoadedLibrary == RuntimeLibrary.Cpu)
         {
-            string? redistWarning = DescribeMissingCudaRedist(RuntimeLibrary.Cpu, NvidiaGpuPresent());
+            string? redistWarning = await Task.Run(
+                () => DescribeMissingCudaRedist(RuntimeLibrary.Cpu, NvidiaGpuPresent()));
             if (redistWarning is not null)
             {
                 Log.Warning("{CudaRedistWarning}", redistWarning);
