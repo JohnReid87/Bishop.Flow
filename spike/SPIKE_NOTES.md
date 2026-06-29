@@ -37,24 +37,23 @@ The library does provide the two primitives that make the tail trick viable:
 `WithOffset(TimeSpan)` / `WithDuration(TimeSpan)` to bound the processed window, and Silero VAD
 helpers for chunk boundaries — but the core loop is still "re-decode repeatedly".
 
-## The prototype (throwaway)
+## The prototype (throwaway — now removed)
 
-`spike/StreamingTranscriptionSpike/` — a standalone console app, **deliberately not added to
-`Bishop.Flow.slnx`** so it never touches the app build. It reuses the app's downloaded
-`ggml-small.en.bin` and mirrors the capture format (16 kHz / 16-bit / mono) and the app's
-greedy, English, warm-processor configuration.
-
-It captures (or loads) one clip, then runs **both** strategies over the *same* audio so the
-comparison is apples-to-apples:
+A standalone console harness (`spike/StreamingTranscriptionSpike/`, deliberately kept out of
+`Bishop.Flow.slnx`) was built to measure this. It reused the app's downloaded `ggml-small.en.bin`
+and mirrored the capture format (16 kHz / 16-bit / mono) and the app's greedy, English,
+warm-processor configuration. It captured (or loaded) one clip, then ran **both** strategies over
+the *same* audio for an apples-to-apples comparison:
 
 - **Baseline** — what ships today: on release, one-shot `ProcessAsync` over the whole clip.
 - **Streaming** — reveal the clip in real-time `0.75 s` steps, re-transcribe each step, commit
   the agreed prefix; on release, time only the uncommitted tail decode.
 
-It reports release→ready latency for each, the saving, how much was committed before release,
+It reported release→ready latency for each, the saving, how much was committed before release,
 the per-pass cost, and total inference CPU spent *during* recording (the price of streaming).
 
-See `README.md` for how to run it.
+The harness was deleted once the spike concluded — it is preserved in git history at commit
+`9bb22b5` if it ever needs to be resurrected (e.g. to capture GPU numbers).
 
 ## Measurement methodology
 
@@ -101,8 +100,8 @@ ships the CUDA whisper build (`runtimes/cuda/win-x64/ggml-cuda-whisper.dll`, ~14
 the CUDA 12 runtime libraries it links against (`cudart64_12.dll`, `cublas64_12.dll`,
 `cublasLt64_12.dll`). With no CUDA Toolkit installed and those DLLs not on `PATH`, the CUDA
 library fails to load and Whisper.net silently falls back to CPU. To get GPU numbers: install the
-CUDA 12.x runtime (or place those three DLLs beside the exe) and re-run — the harness auto-detects
-and will log `GPU (CUDA)`.
+CUDA 12.x runtime (or place those three DLLs beside the exe), restore the harness from commit
+`9bb22b5`, and re-run — it auto-detects and will log `GPU (CUDA)`.
 
 Crucially, **GPU would not rescue streaming**:
 
