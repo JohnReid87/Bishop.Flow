@@ -24,6 +24,8 @@ public partial class App : Application
     private Logger? _logger;
     private SettingsStore? _settingsStore;
     private AppSettings _settings = new();
+    private GlossaryStore? _glossaryStore;
+    private Glossary _glossary = new();
     private SettingsWindow? _settingsWindow;
     private TrayIconController? _tray;
     private PushToTalkHook? _pttHook;
@@ -61,6 +63,11 @@ public partial class App : Application
         SettingsLoadResult load = _settingsStore.Load();
         _settings = load.Settings;
 
+        // The glossary primes Whisper's decoder toward .NET spellings. Like settings, a missing or
+        // corrupt file falls back to the seeded defaults so startup always has a usable list.
+        _glossaryStore = new GlossaryStore(paths);
+        _glossary = _glossaryStore.Load();
+
         _tray = new TrayIconController(TrayState);
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
@@ -79,7 +86,9 @@ public partial class App : Application
 
         // Loads the Whisper model warm. Fire-and-forget: the tray shows the downloading/loading
         // state and PTT stays inert until IsReady flips true.
-        _transcription = new WhisperTranscriptionService(TrayState, paths, WhisperModel.FromId(_settings.Model));
+        string? glossaryPrompt = GlossaryPrompt.Build(_glossary.Terms);
+        _transcription = new WhisperTranscriptionService(
+            TrayState, paths, WhisperModel.FromId(_settings.Model), glossaryPrompt);
         _transcription.ModelDownloadFailed += OnModelDownloadFailed;
         _ = _transcription.WarmUpAsync();
 
@@ -130,7 +139,7 @@ public partial class App : Application
 
     private void OnSettingsRequested(object? sender, EventArgs e)
     {
-        if (_settingsStore is null)
+        if (_settingsStore is null || _glossaryStore is null)
         {
             return;
         }
@@ -142,7 +151,7 @@ public partial class App : Application
             return;
         }
 
-        _settingsWindow = new SettingsWindow(_settings, _settingsStore);
+        _settingsWindow = new SettingsWindow(_settings, _settingsStore, _glossary, _glossaryStore);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
     }

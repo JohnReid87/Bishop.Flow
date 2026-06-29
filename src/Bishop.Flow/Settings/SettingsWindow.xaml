@@ -14,6 +14,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
@@ -48,13 +49,28 @@
                  Margin="0,0,0,12"
                  Padding="4,2" />
 
-        <TextBlock Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2"
+        <TextBlock Grid.Row="3" Grid.Column="0"
+                   Text="Glossary"
+                   VerticalAlignment="Top"
+                   Margin="0,2,12,12" />
+        <TextBox Grid.Row="3" Grid.Column="1"
+                 x:Name="GlossaryBox"
+                 Height="120"
+                 Margin="0,0,0,12"
+                 Padding="4,2"
+                 AcceptsReturn="True"
+                 TextWrapping="NoWrap"
+                 VerticalScrollBarVisibility="Auto"
+                 HorizontalScrollBarVisibility="Auto"
+                 ToolTip="One term per line — spellings to bias dictation toward (e.g. MediatR, CQRS)." />
+
+        <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2"
                    Text="Changes take effect after restarting Bishop Flow."
                    TextWrapping="Wrap"
                    Opacity="0.7"
                    Margin="0,0,0,16" />
 
-        <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2"
+        <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right">
             <Button Content="Save"

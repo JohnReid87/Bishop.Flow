@@ -13,13 +13,15 @@ namespace Bishop.Flow.Settings;
 public partial class SettingsWindow : Window
 {
     private readonly SettingsStore _store;
+    private readonly GlossaryStore _glossaryStore;
 
     private int _pttKey;
     private bool _capturingHotkey;
 
-    public SettingsWindow(AppSettings settings, SettingsStore store)
+    public SettingsWindow(AppSettings settings, SettingsStore store, Glossary glossary, GlossaryStore glossaryStore)
     {
         _store = store;
+        _glossaryStore = glossaryStore;
 
         InitializeComponent();
 
@@ -30,6 +32,9 @@ public partial class SettingsWindow : Window
         ModelCombo.SelectedItem = WhisperModel.FromId(settings.Model);
 
         MinClipBox.Text = settings.MinimumClipDurationMs.ToString();
+
+        // The glossary edits as plain text, one term per line — no extra collection plumbing.
+        GlossaryBox.Text = string.Join(Environment.NewLine, glossary.Terms);
 
         PreviewKeyDown += OnPreviewKeyDown;
     }
@@ -98,19 +103,45 @@ public partial class SettingsWindow : Window
             Model = model.Id,
         };
 
+        var glossary = new Glossary { Terms = ParseGlossary(GlossaryBox.Text) };
+
         try
         {
             _store.Save(settings);
-            Log.Information("Settings saved (key {Key}, model {Model}, minClip {MinClip} ms)", _pttKey, model.Id, minClipMs);
+            _glossaryStore.Save(glossary);
+            Log.Information(
+                "Settings saved (key {Key}, model {Model}, minClip {MinClip} ms, {GlossaryCount} glossary terms)",
+                _pttKey, model.Id, minClipMs, glossary.Terms.Count);
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Failed to save settings.json");
+            Log.Error(ex, "Failed to save settings");
             MessageBox.Show(this, "Could not save settings. See the log for details.", "Bishop Flow",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         Close();
+    }
+
+    /// <summary>
+    /// Turns the glossary text box (one term per line) into a clean term list: trims each line,
+    /// drops blanks, and removes case-insensitive duplicates while preserving the first occurrence's
+    /// order and casing.
+    /// </summary>
+    internal static List<string> ParseGlossary(string text)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var terms = new List<string>();
+        foreach (string line in text.Split('\n'))
+        {
+            string trimmed = line.Trim();
+            if (trimmed.Length > 0 && seen.Add(trimmed))
+            {
+                terms.Add(trimmed);
+            }
+        }
+
+        return terms;
     }
 }

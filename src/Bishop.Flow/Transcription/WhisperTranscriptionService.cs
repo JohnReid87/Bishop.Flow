@@ -35,6 +35,7 @@ public sealed class WhisperTranscriptionService : IDisposable
     private readonly TrayIconStateMachine _trayState;
     private readonly AppPaths _paths;
     private readonly WhisperModel _model;
+    private readonly string? _initialPrompt;
 
     // The warm processor is reused across presses; ProcessAsync is not safe to call concurrently,
     // so serialize it in case a second capture finishes while a prior one is still transcribing.
@@ -54,11 +55,17 @@ public sealed class WhisperTranscriptionService : IDisposable
     /// <summary>Raised when the first-run model download fails (typically: offline).</summary>
     public event EventHandler? ModelDownloadFailed;
 
-    public WhisperTranscriptionService(TrayIconStateMachine trayState, AppPaths paths, WhisperModel model)
+    /// <param name="initialPrompt">
+    /// Optional Whisper initial prompt (typically the glossary) used to bias decoding toward known
+    /// spellings. A <c>null</c> or blank value leaves the prompt unset.
+    /// </param>
+    public WhisperTranscriptionService(
+        TrayIconStateMachine trayState, AppPaths paths, WhisperModel model, string? initialPrompt = null)
     {
         _trayState = trayState;
         _paths = paths;
         _model = model;
+        _initialPrompt = initialPrompt;
     }
 
     /// <summary>The on-disk path the cached model lives at for the given model.</summary>
@@ -136,11 +143,19 @@ public sealed class WhisperTranscriptionService : IDisposable
 
         // Build the processor once here and reuse it for every press, rather than paying the
         // builder cost on each transcription.
-        _processor = _factory.CreateBuilder()
+        WhisperProcessorBuilder builder = _factory.CreateBuilder()
             .WithLanguage("en")
             .WithGreedySamplingStrategy() // Greedy beats beam search on latency at no cost for short clips.
-            .WithThreads(InferenceThreads)
-            .Build(); // Token timestamps stay off (the default) — we only need the text.
+            .WithThreads(InferenceThreads);
+
+        // The glossary prompt biases decoding toward known spellings (e.g. "CQRS", "MediatR"). Only
+        // applied when present, so an empty glossary leaves Whisper's default unprimed behaviour.
+        if (!string.IsNullOrWhiteSpace(_initialPrompt))
+        {
+            builder = builder.WithPrompt(_initialPrompt);
+        }
+
+        _processor = builder.Build(); // Token timestamps stay off (the default) — we only need the text.
 
         _ready = true;
         _trayState.TransitionTo(TrayIconState.Idle);
