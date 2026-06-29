@@ -145,6 +145,19 @@ else {
     Write-Warning "claude CLI not found on PATH. Install it and sign in — Bishop.Flow uses it at runtime."
 }
 
+# --- Stop running instance -----------------------------------------------------------------------
+# A running copy (the autostart shortcut launches one on login) holds an exclusive lock on the exe,
+# so single-file publish fails with "Access to the path ... is denied". Stop it first so re-runs
+# republish cleanly, as advertised.
+$processName = [IO.Path]::GetFileNameWithoutExtension($ExeName)
+$running = Get-Process -Name $processName -ErrorAction SilentlyContinue
+if ($running) {
+    Write-Step 'Stopping the running Bishop.Flow instance so its exe can be replaced'
+    $running | Stop-Process -Force
+    $running | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+    Write-Ok 'Stopped'
+}
+
 # --- Publish -------------------------------------------------------------------------------------
 Write-Step "Publishing $ExeName to $InstallDir"
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
