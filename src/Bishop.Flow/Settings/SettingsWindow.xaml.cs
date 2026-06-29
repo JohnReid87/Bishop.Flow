@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using Bishop.Flow.Transcription;
 using Serilog;
@@ -38,6 +39,9 @@ public partial class SettingsWindow : Window
 
         PreviewKeyDown += OnPreviewKeyDown;
     }
+
+    private void GlossaryBox_TextChanged(object sender, TextChangedEventArgs e) =>
+        GlossaryHint.Text = DescribeGlossaryBudget(GlossaryBox.Text);
 
     private void HotkeyButton_Click(object sender, RoutedEventArgs e)
     {
@@ -143,5 +147,26 @@ public partial class SettingsWindow : Window
         }
 
         return terms;
+    }
+
+    /// <summary>
+    /// Describes the glossary box's term count against the prompt budget for the live hint. Reuses
+    /// <see cref="GlossaryPrompt.Curate"/> so the UI and the transcriber agree on what "fits": when
+    /// every term survives curation the hint reassures, and when the tail would be dropped it names
+    /// how many terms will actually prime decoding.
+    /// </summary>
+    internal static string DescribeGlossaryBudget(string text)
+    {
+        List<string> terms = ParseGlossary(text);
+        if (terms.Count == 0)
+        {
+            return "No glossary terms.";
+        }
+
+        int kept = GlossaryPrompt.Curate(terms).Count;
+        string plural = terms.Count == 1 ? "term" : "terms";
+        return kept < terms.Count
+            ? $"{terms.Count} {plural} — only the first {kept} will be used."
+            : $"{terms.Count} {plural} — well within budget.";
     }
 }

@@ -61,4 +61,30 @@ public class GlossaryPromptTests
         Assert.StartsWith("Glossary: LongJargonTerm0,", prompt);
         Assert.DoesNotContain("LongJargonTerm499", prompt);
     }
+
+    [Fact]
+    public void Curate_Null_ReturnsEmpty()
+    {
+        Assert.Empty(GlossaryPrompt.Curate(null));
+    }
+
+    [Fact]
+    public void Curate_TermsWithinBudget_KeepsAllTrimmedAndSkipsBlanks()
+    {
+        IReadOnlyList<string> kept = GlossaryPrompt.Curate(["  MediatR  ", "", "   ", "CQRS"]);
+
+        Assert.Equal(new[] { "MediatR", "CQRS" }, kept);
+    }
+
+    [Fact]
+    public void Curate_LongList_DropsTailAndAgreesWithBuild()
+    {
+        IEnumerable<string> terms = Enumerable.Range(0, 500).Select(i => $"LongJargonTerm{i}").ToList();
+
+        IReadOnlyList<string> kept = GlossaryPrompt.Curate(terms);
+
+        // The curated subset is exactly what Build sends — same earliest-kept, latest-dropped cut.
+        Assert.True(kept.Count is > 0 and < 500);
+        Assert.Equal($"Glossary: {string.Join(", ", kept)}.", GlossaryPrompt.Build(terms));
+    }
 }

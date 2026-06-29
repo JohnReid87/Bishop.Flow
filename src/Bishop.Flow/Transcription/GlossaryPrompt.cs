@@ -29,12 +29,25 @@ public static class GlossaryPrompt
     /// </summary>
     public static string? Build(IEnumerable<string>? terms)
     {
+        IReadOnlyList<string> kept = Curate(terms);
+        return kept.Count == 0 ? null : Compose(kept);
+    }
+
+    /// <summary>
+    /// Returns the subset of <paramref name="terms"/> that fits the prompt budget — the same terms
+    /// <see cref="Build"/> actually sends. Blank entries are skipped and terms are kept in order
+    /// until the next one would tip the estimate past <see cref="MaxPromptTokens"/>, at which point
+    /// curation stops (earliest kept, latest dropped). Callers such as the settings UI use this to
+    /// report how many terms will prime decoding rather than re-deriving the cap.
+    /// </summary>
+    public static IReadOnlyList<string> Curate(IEnumerable<string>? terms)
+    {
+        var kept = new List<string>();
         if (terms is null)
         {
-            return null;
+            return kept;
         }
 
-        var kept = new List<string>();
         foreach (string? term in terms)
         {
             string trimmed = term?.Trim() ?? string.Empty;
@@ -53,7 +66,7 @@ public static class GlossaryPrompt
             }
         }
 
-        return kept.Count == 0 ? null : Compose(kept);
+        return kept;
     }
 
     private static string Compose(IReadOnlyCollection<string> terms) =>
