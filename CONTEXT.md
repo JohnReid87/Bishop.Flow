@@ -20,12 +20,16 @@ back to CPU when no capable GPU is present, so CPU is the guaranteed backend on 
 GPU works out of the box without a separate CUDA Toolkit install:
 
 - `Bishop.Flow.csproj` sets `<IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>`,
-  so single-file publish keeps the Whisper native libs (`ggml-cuda-whisper.dll` et al.) **beside
-  the exe** rather than self-extracting them to a temp dir.
+  so single-file publish keeps the Whisper native libs on disk rather than self-extracting them to
+  a temp dir. They publish under `runtimes\<rid>\` (the CUDA build at
+  `runtimes\cuda\win-x64\ggml-cuda-whisper.dll`), not flat beside the exe.
 - On an NVIDIA machine (gated on `nvidia-smi`), `install.ps1` downloads, SHA256-verifies, and
-  extracts the pinned CUDA 12.6 redist DLLs (`cudart64_12.dll`, `cublas64_12.dll`,
-  `cublasLt64_12.dll`) into the same folder. CUDA loads only when the native libs sit alongside
-  these redist DLLs.
+  extracts the pinned **CUDA 13** redist DLLs (`cudart64_13.dll`, `cublas64_13.dll`,
+  `cublasLt64_13.dll`) **beside the exe**. Whisper.net loads `ggml-cuda-whisper.dll` from its
+  `runtimes\cuda\win-x64\` folder but resolves its cuBLAS/cudart imports via the default DLL search
+  path, which includes the exe directory — so the redist must be 13.x (the native lib imports
+  `cublas64_13.dll`) and must sit beside the exe. A 12.x redist, or none, leaves CUDA unable to
+  load and the app silently falls back to CPU.
 
 On startup the app logs `Whisper inference backend: GPU (CUDA)` or `... CPU`. If it loads CPU on a
 machine that has an NVIDIA GPU, it logs a warning naming the missing redist DLLs and pointing at

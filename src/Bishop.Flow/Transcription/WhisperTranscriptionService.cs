@@ -78,7 +78,9 @@ public sealed class WhisperTranscriptionService : IDisposable
     /// </summary>
     internal static string DescribeBackend(RuntimeLibrary? library) => library switch
     {
-        RuntimeLibrary.Cuda12 => "GPU (CUDA)",
+        // Whisper.net's CUDA runtime reports the generic Cuda member, not Cuda12 — map both so a
+        // GPU load is never mislabelled "unknown".
+        RuntimeLibrary.Cuda or RuntimeLibrary.Cuda12 => "GPU (CUDA)",
         RuntimeLibrary.Vulkan => "GPU (Vulkan)",
         RuntimeLibrary.CoreML => "GPU (CoreML)",
         RuntimeLibrary.OpenVino => "OpenVINO",
@@ -91,7 +93,7 @@ public sealed class WhisperTranscriptionService : IDisposable
     /// The NVIDIA CUDA redist DLLs the GPU backend needs beside the exe. Shipped by
     /// <c>install.ps1</c>; named here so the fallback warning tells the user exactly what is missing.
     /// </summary>
-    private static readonly string[] CudaRedistDlls = ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll"];
+    private static readonly string[] CudaRedistDlls = ["cudart64_13.dll", "cublas64_13.dll", "cublasLt64_13.dll"];
 
     /// <summary>
     /// Decides whether a CPU load on this machine warrants a warning. Whisper falling back to CPU

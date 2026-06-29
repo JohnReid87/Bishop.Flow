@@ -8,7 +8,7 @@
       1. Checks prerequisites (.NET SDK matching the project TFM, the claude CLI) — warns
          clearly but never hard-fails on a missing one.
       2. Publishes a self-contained, single-file exe to the install folder.
-      3. On an NVIDIA machine, downloads + SHA256-verifies + extracts the pinned CUDA 12.6
+      3. On an NVIDIA machine, downloads + SHA256-verifies + extracts the pinned CUDA 13
          redist DLLs beside the exe so the GPU backend works out of the box.
       4. Creates a Startup-folder shortcut so the app launches on login.
       5. Launches the app to the system tray.
@@ -34,21 +34,23 @@ $ExePath  = Join-Path $InstallDir $ExeName
 function Write-Step($message) { Write-Host "==> $message" -ForegroundColor Cyan }
 function Write-Ok($message)   { Write-Host "    $message" -ForegroundColor Green }
 
-# Pinned CUDA 12.6.3 redist archives. Any 12.x is ABI-compatible with
-# Whisper.net.Runtime.Cuda.Windows 1.9.1; pinning the exact archives + SHA256 keeps installs
-# reproducible. Hashes are NVIDIA's own, from redistrib_12.6.3.json.
+# Pinned CUDA 13.0.2 redist archives. Whisper.net.Runtime.Cuda.Windows 1.9.1 ships native libs
+# built against CUDA 13 — ggml-cuda-whisper.dll imports cublas64_13.dll — so the redist MUST be
+# 13.x, not 12.x (a 12.x cublas leaves the native lib unable to load and the app silently runs on
+# CPU). Any 13.x is ABI-compatible at the cublas64_13 soname level; pinning the exact archives +
+# SHA256 keeps installs reproducible. Hashes are NVIDIA's own, from redistrib_13.0.2.json.
 $CudaRedistBaseUrl = 'https://developer.download.nvidia.com/compute/cuda/redist'
 $CudaRedistArchives = @(
     @{
-        Url    = "$CudaRedistBaseUrl/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.6.77-archive.zip"
-        Sha256 = '7A313BC0C93B1A50BB03AA9783A199AE70C3B66E2D8084DA65E8254A8577B925'
+        Url    = "$CudaRedistBaseUrl/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-13.0.96-archive.zip"
+        Sha256 = 'A2ED875F9997AA24904FB70CC9DB3ACD9308433CDE99BC8E63EC1271C9DA31B4'
     },
     @{
-        Url    = "$CudaRedistBaseUrl/libcublas/windows-x86_64/libcublas-windows-x86_64-12.6.4.1-archive.zip"
-        Sha256 = '1A87EC80F8C0E5A39BADC87010D479930C5B63ABD788B3A05BD688A5980A3D07'
+        Url    = "$CudaRedistBaseUrl/libcublas/windows-x86_64/libcublas-windows-x86_64-13.1.0.3-archive.zip"
+        Sha256 = '4AC4847BBE4F7709B244956FCFC32197A2954EE70B155CB67EEBD9EE26F7E339'
     }
 )
-$CudaRedistDlls = @('cudart64_12.dll', 'cublas64_12.dll', 'cublasLt64_12.dll')
+$CudaRedistDlls = @('cudart64_13.dll', 'cublas64_13.dll', 'cublasLt64_13.dll')
 
 function Test-NvidiaGpu {
     # A clean nvidia-smi exit means a CUDA-capable driver is present. A missing executable or

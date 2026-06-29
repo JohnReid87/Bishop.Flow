@@ -36,6 +36,7 @@ public class WhisperTranscriptionServiceTests
     }
 
     [Theory]
+    [InlineData(RuntimeLibrary.Cuda, "GPU (CUDA)")]
     [InlineData(RuntimeLibrary.Cuda12, "GPU (CUDA)")]
     [InlineData(RuntimeLibrary.Vulkan, "GPU (Vulkan)")]
     [InlineData(RuntimeLibrary.CoreML, "GPU (CoreML)")]
@@ -60,9 +61,9 @@ public class WhisperTranscriptionServiceTests
             RuntimeLibrary.Cpu, nvidiaGpuPresent: true);
 
         Assert.NotNull(warning);
-        Assert.Contains("cudart64_12.dll", warning);
-        Assert.Contains("cublas64_12.dll", warning);
-        Assert.Contains("cublasLt64_12.dll", warning);
+        Assert.Contains("cudart64_13.dll", warning);
+        Assert.Contains("cublas64_13.dll", warning);
+        Assert.Contains("cublasLt64_13.dll", warning);
         Assert.Contains("install.ps1", warning);
     }
 

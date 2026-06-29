@@ -26,7 +26,7 @@ Bishop.Flow is installed from source with a single script.
 - Windows
 - The [.NET SDK](https://dotnet.microsoft.com/download) (targets `net10.0`)
 - An NVIDIA GPU is **optional** — `install.ps1` auto-downloads the pinned CUDA
-  12.6 redist DLLs on NVIDIA machines, and CPU is the guaranteed fallback
+  13 redist DLLs on NVIDIA machines, and CPU is the guaranteed fallback
   everywhere else.
 
 **Steps**
