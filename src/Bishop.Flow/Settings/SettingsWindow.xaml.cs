@@ -131,6 +131,11 @@ public partial class SettingsWindow : Window
         Close();
     }
 
+    // IsCancel only auto-closes a window opened with ShowDialog(); this window is modeless (Show()),
+    // so closing on Cancel needs an explicit handler, mirroring SaveButton_Click. Escape still works
+    // because IsCancel routes the Escape key to this button, which now also closes the window.
+    private void CancelButton_Click(object sender, RoutedEventArgs e) => Close();
+
     /// <summary>
     /// Turns the glossary text box (one term per line) into a clean term list: trims each line,
     /// drops blanks, and removes case-insensitive duplicates while preserving the first occurrence's

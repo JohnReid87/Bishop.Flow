@@ -96,7 +96,8 @@
             <Button Content="Cancel"
                     MinWidth="80"
                     Padding="8,4"
-                    IsCancel="True" />
+                    IsCancel="True"
+                    Click="CancelButton_Click" />
         </StackPanel>
     </Grid>
 </Window>
