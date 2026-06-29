@@ -1,2 +1,17 @@
 .bishop/
 .slopwatch/
+
+# .NET build output
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+
+# Test / coverage results
+[Tt]est[Rr]esults/
+*.coverage
+coverage/
+
+# User / IDE
+*.user
+.vs/
