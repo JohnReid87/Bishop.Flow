@@ -34,7 +34,7 @@ Bishop.Flow is installed from source with a single script.
 ```powershell
 git clone <repo-url> Bishop.Flow
 cd Bishop.Flow
-./install.ps1
+pwsh install.ps1
 ```
 
 `install.ps1` publishes a self-contained, single-file `win-x64` executable to
