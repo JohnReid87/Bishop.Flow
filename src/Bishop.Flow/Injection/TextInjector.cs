@@ -13,8 +13,10 @@ namespace Bishop.Flow.Injection;
 /// </summary>
 /// <remarks>
 /// The clipboard is an STA resource, so <see cref="Inject"/> marshals the set onto the WPF UI
-/// (STA) thread via <see cref="_dispatcher"/> before pasting. This clobbers the clipboard and
-/// does not restore its prior contents — that is tracked separately.
+/// (STA) thread via <see cref="_dispatcher"/> before pasting. The prior clipboard contents are
+/// snapshotted before the set and restored after a short delay — the restore is deferred because
+/// the synthesised Ctrl+V reaches the target app asynchronously and reads the clipboard there,
+/// so overwriting it immediately would race the paste and inject the wrong (old) content.
 /// </remarks>
 public sealed class TextInjector
 {
@@ -23,13 +25,21 @@ public sealed class TextInjector
     private const uint INPUT_KEYBOARD = 1;
     private const uint KEYEVENTF_KEYUP = 0x0002;
 
+    /// <summary>
+    /// How long to wait after the synthesised Ctrl+V before restoring the prior clipboard
+    /// contents. Long enough for the target app to have read the pasted transcript, short enough
+    /// that a user pressing Ctrl+V again gets their own content back almost immediately.
+    /// </summary>
+    private static readonly TimeSpan ClipboardRestoreDelay = TimeSpan.FromMilliseconds(250);
+
     private readonly Dispatcher _dispatcher;
 
     public TextInjector(Dispatcher dispatcher) => _dispatcher = dispatcher;
 
     /// <summary>
     /// Sets <paramref name="text"/> on the clipboard (on the STA UI thread) and pastes it into
-    /// the focused field with Ctrl+V. Null, empty, or whitespace-only text is ignored.
+    /// the focused field with Ctrl+V. Null, empty, or whitespace-only text is ignored. The prior
+    /// clipboard contents are snapshotted first and restored once the paste has had time to land.
     /// </summary>
     public void Inject(string? text)
     {
@@ -42,15 +52,103 @@ public sealed class TextInjector
         {
             try
             {
+                DataObject? snapshot = SnapshotClipboard();
                 Clipboard.SetText(text);
                 SendCtrlV();
                 Log.Information("Injected transcript ({Length} chars)", text.Length);
+                ScheduleClipboardRestore(snapshot);
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "Text injection failed");
             }
         });
+    }
+
+    /// <summary>
+    /// Snapshots the current clipboard contents into a detached <see cref="DataObject"/> so they
+    /// survive being clobbered by the transcript paste. Returns <c>null</c> when the clipboard is
+    /// empty or cannot be read; callers treat that as "nothing to restore".
+    /// </summary>
+    private static DataObject? SnapshotClipboard()
+    {
+        try
+        {
+            return CopyDataObject(Clipboard.GetDataObject());
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not snapshot clipboard before injection; it will not be restored");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Copies every readable format off <paramref name="source"/> into a fresh
+    /// <see cref="DataObject"/>. The clipboard's own <see cref="IDataObject"/> goes stale once the
+    /// clipboard is overwritten, so the data must be pulled out eagerly here. Individual formats
+    /// that fail to read are skipped rather than aborting the whole snapshot. Returns <c>null</c>
+    /// when <paramref name="source"/> is null or yields no usable formats.
+    /// </summary>
+    internal static DataObject? CopyDataObject(IDataObject? source)
+    {
+        if (source is null)
+        {
+            return null;
+        }
+
+        var copy = new DataObject();
+        bool any = false;
+        foreach (string format in source.GetFormats())
+        {
+            try
+            {
+                object? data = source.GetData(format);
+                if (data is not null)
+                {
+                    copy.SetData(format, data);
+                    any = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Debug(ex, "Skipping unreadable clipboard format {Format} during snapshot", format);
+            }
+        }
+
+        return any ? copy : null;
+    }
+
+    /// <summary>
+    /// Restores <paramref name="snapshot"/> to the clipboard after <see cref="ClipboardRestoreDelay"/>
+    /// so the deferred restore does not race the in-flight paste. No-op when there was nothing to
+    /// snapshot.
+    /// </summary>
+    private void ScheduleClipboardRestore(DataObject? snapshot)
+    {
+        if (snapshot is null)
+        {
+            return;
+        }
+
+        var timer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
+        {
+            Interval = ClipboardRestoreDelay,
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            try
+            {
+                Clipboard.SetDataObject(snapshot, copy: true);
+                Log.Debug("Restored clipboard contents after injection");
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Could not restore clipboard after injection");
+            }
+        };
+        timer.Start();
     }
 
     /// <summary>
