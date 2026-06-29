@@ -42,6 +42,13 @@ public partial class SettingsWindow : Window
         PreviewKeyDown += OnPreviewKeyDown;
     }
 
+    // The native caption isn't reached by the XAML theme, so flip it to dark once the HWND exists.
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        DarkTitleBar.Apply(this);
+    }
+
     private void GlossaryBox_TextChanged(object sender, TextChangedEventArgs e) =>
         GlossaryHint.Text = DescribeGlossaryBudget(GlossaryBox.Text);
 
