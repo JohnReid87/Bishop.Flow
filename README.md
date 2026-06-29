@@ -1,0 +1,108 @@
+# Bishop.Flow
+
+Local, offline push-to-talk dictation for Windows. Hold a key, speak, and your
+words are transcribed on-device and pasted into whatever app has focus. It runs
+windowless in the system tray and starts with Windows.
+
+No audio ever leaves your machine — transcription is done locally with Whisper.
+
+## Tech stack
+
+- **WPF** on `net10.0-windows` (`WinExe`, runs windowless in the tray)
+- **[Whisper.net](https://github.com/sandrohanea/whisper.net) 1.9.1** for local
+  speech-to-text, with both the CUDA and CPU runtimes shipped
+- **[NAudio](https://github.com/naudio/NAudio) 2.2.1** for microphone capture
+- **[Hardcodet.NotifyIcon.Wpf](https://github.com/hardcodet/wpf-notifyicon) 2.0.1**
+  for the system-tray icon
+- **[Serilog](https://serilog.net/) 4.3.1** for logging
+- **xUnit 2.9.3** for tests
+
+## Install
+
+Bishop.Flow is installed from source with a single script.
+
+**Prerequisites**
+
+- Windows
+- The [.NET SDK](https://dotnet.microsoft.com/download) (targets `net10.0`)
+- An NVIDIA GPU is **optional** — `install.ps1` auto-downloads the pinned CUDA
+  12.6 redist DLLs on NVIDIA machines, and CPU is the guaranteed fallback
+  everywhere else.
+
+**Steps**
+
+```powershell
+git clone <repo-url> Bishop.Flow
+cd Bishop.Flow
+./install.ps1
+```
+
+`install.ps1` publishes a self-contained, single-file `win-x64` executable to
+`C:\Tools\Bishop.Flow\`, creates a Startup-folder shortcut so the app launches
+on login, and starts it in the tray. Re-running republishes cleanly over an
+existing install.
+
+On startup the app logs `Whisper inference backend: GPU (CUDA)` or `... CPU`. A
+silent CPU fallback on a machine with an NVIDIA GPU almost always means the CUDA
+redist DLLs are missing — re-run `install.ps1`. See
+[`.bishop/BISHOP_CONTEXT.md`](./.bishop/BISHOP_CONTEXT.md) and the GPU notes in
+[`CLAUDE.md`](./CLAUDE.md) for the details.
+
+> Building by hand instead of using the script: `dotnet publish src/Bishop.Flow`
+> with a self-contained `win-x64` profile. The script is the supported path.
+
+## How it works
+
+1. **Hold** the push-to-talk key (Right Windows key by default). A low-level
+   keyboard hook detects the press.
+2. **Capture** — NAudio records the clip while the key is held.
+3. **Transcribe** — a local Whisper model converts the audio to text, running on
+   the GPU (CUDA) when available and falling back to CPU otherwise. The model is
+   warmed up at startup so the first dictation isn't slow.
+4. **Glossary** — a list of terms primes Whisper's decoder toward the correct
+   spellings (e.g. .NET, MediatR, EF Core) before transcription.
+5. **Inject** — the transcribed text is placed on the clipboard and a synthesized
+   Ctrl+V pastes it into the focused app; the previous clipboard contents are
+   restored a moment later.
+
+Clips shorter than the minimum duration are ignored, so a stray tap of the key
+does nothing.
+
+## Settings
+
+Open **Settings** from the tray icon's menu to configure the app. Settings are
+persisted to `%APPDATA%\Bishop\Flow\settings\settings.json`.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `PushToTalkKey` | `0x5C` (Right Windows key) | Virtual-key code of the hold-to-talk key |
+| `MinimumClipDurationMs` | `300` | Clips shorter than this (ms) are ignored |
+| `Model` | `small.en` | Whisper model — `tiny.en` (fastest), `base.en` (balanced), or `small.en` (most accurate) |
+
+### Glossary
+
+The glossary primes the transcriber toward domain terms it would otherwise
+mis-spell. It ships with a set of common .NET terms and is editable from the
+Settings window; the term count and a token-budget hint are shown there. It is
+stored at `%APPDATA%\Bishop\Flow\glossary\glossary.json`.
+
+### On-disk locations
+
+| What | Path |
+|---|---|
+| Settings | `%APPDATA%\Bishop\Flow\settings\settings.json` |
+| Glossary | `%APPDATA%\Bishop\Flow\glossary\glossary.json` |
+| Whisper models (cache) | `%LOCALAPPDATA%\Bishop\Flow\models\` |
+
+## Development
+
+The solution is `Bishop.Flow.slnx` with two projects:
+
+- `src/Bishop.Flow/` — the app, organised by domain (`Audio`, `Input`,
+  `Transcription`, `Injection`, `Settings`, `Tray`, `Infrastructure`)
+- `tests/Bishop.Flow.Tests/` — xUnit tests
+
+```powershell
+dotnet build
+dotnet test
+```
