@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using Bishop.Flow.Audio;
@@ -21,6 +22,12 @@ public partial class App : Application
 {
     private const string InstanceName = "Bishop.Flow";
 
+    /// <summary>
+    /// Command-line flag a "Save &amp; Restart" relaunch passes, followed by the prior process id, so
+    /// the fresh copy waits for the old one to release the single-instance mutex before claiming it.
+    /// </summary>
+    private const string RelaunchAfterArg = "--relaunch-after";
+
     private SingleInstanceGuard? _instanceGuard;
     private Logger? _logger;
     private SettingsStore? _settingsStore;
@@ -41,6 +48,11 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // A "Save & Restart" relaunch starts this copy while the old one is still shutting down.
+        // Wait for it to release the single-instance mutex first, or we would see ourselves as a
+        // second instance and exit immediately, leaving the user with no running app.
+        WaitForPriorInstanceExit(e.Args);
 
         _instanceGuard = new SingleInstanceGuard(InstanceName);
         if (!_instanceGuard.IsFirstInstance)
@@ -112,6 +124,63 @@ public partial class App : Application
         _pttHook.Install();
     }
 
+    /// <summary>
+    /// When launched by a "Save &amp; Restart" relaunch, blocks until the prior process exits so its
+    /// single-instance mutex is released. Bounded so a wedged old process can never hang startup —
+    /// the worst case is the guard then treating this launch as a second instance, which is no worse
+    /// than today. A no-op on a normal launch (no flag) or if the prior process is already gone.
+    /// </summary>
+    private static void WaitForPriorInstanceExit(string[] args)
+    {
+        int flagIndex = Array.IndexOf(args, RelaunchAfterArg);
+        if (flagIndex < 0 || flagIndex + 1 >= args.Length || !int.TryParse(args[flagIndex + 1], out int priorPid))
+        {
+            return;
+        }
+
+        try
+        {
+            using Process prior = Process.GetProcessById(priorPid);
+            prior.WaitForExit(5000);
+        }
+        catch (ArgumentException)
+        {
+            // No process with that id — the prior instance already exited, so the mutex is free.
+        }
+    }
+
+    /// <summary>
+    /// Persists nothing itself — settings are already saved by the time this runs. Launches a fresh
+    /// copy that waits for this process to exit (so the mutex frees), then shuts this one down. Leaves
+    /// the app running if the relaunch can't start, so a failure never closes the app out from under
+    /// the user.
+    /// </summary>
+    public void RequestRestart()
+    {
+        string? exePath = Environment.ProcessPath;
+        if (exePath is null)
+        {
+            Log.Error("Cannot restart: process path is unknown");
+            return;
+        }
+
+        try
+        {
+            Log.Information("Restarting to apply settings");
+            Process.Start(new ProcessStartInfo(exePath, $"{RelaunchAfterArg} {Environment.ProcessId}")
+            {
+                UseShellExecute = false,
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to launch replacement instance; leaving the current one running");
+            return;
+        }
+
+        Shutdown();
+    }
+
     private void OnPttPressed(object? sender, EventArgs e)
     {
         // Until the model is warm, a press does nothing — there is nothing to transcribe into.
@@ -162,6 +231,7 @@ public partial class App : Application
 
         _settingsWindow = new SettingsWindow(_settings, _settingsStore, _glossary, _glossaryStore);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.RestartRequested += (_, _) => RequestRestart();
         _settingsWindow.Show();
     }
 

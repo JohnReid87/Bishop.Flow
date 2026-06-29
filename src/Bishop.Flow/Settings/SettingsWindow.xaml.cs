@@ -19,6 +19,12 @@ public partial class SettingsWindow : Window
     private int _pttKey;
     private bool _capturingHotkey;
 
+    /// <summary>
+    /// Raised after a successful "Save &amp; Restart" so the host can relaunch the app to apply the
+    /// just-saved settings. The host owns the restart mechanics; this window only signals intent.
+    /// </summary>
+    public event EventHandler? RestartRequested;
+
     public SettingsWindow(AppSettings settings, SettingsStore store, Glossary glossary, GlossaryStore glossaryStore)
     {
         _store = store;
@@ -102,6 +108,30 @@ public partial class SettingsWindow : Window
 
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
+        if (TrySave())
+        {
+            Close();
+        }
+    }
+
+    // Saves like the plain Save button, then asks the host to relaunch so settings that only bind at
+    // startup (hotkey, capture gate, model) take effect now rather than on the next manual restart.
+    // Only restarts on a successful save; a failed save keeps the window open with its error shown.
+    private void SaveAndRestartButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (TrySave())
+        {
+            RestartRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
+    /// Persists the current form values through the settings and glossary stores. Returns
+    /// <c>true</c> on success; on failure logs, shows a warning, and returns <c>false</c> so the
+    /// caller leaves the window open.
+    /// </summary>
+    private bool TrySave()
+    {
         var model = ModelCombo.SelectedItem as WhisperModel ?? WhisperModel.Default;
 
         // A non-numeric or blank entry falls back to the default gate rather than rejecting Save.
@@ -126,16 +156,15 @@ public partial class SettingsWindow : Window
             Log.Information(
                 "Settings saved (key {Key}, model {Model}, minClip {MinClip} ms, {GlossaryCount} glossary terms)",
                 _pttKey, model.Id, minClipMs, glossary.Terms.Count);
+            return true;
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Failed to save settings");
             MessageBox.Show(this, "Could not save settings. See the log for details.", "Bishop Flow",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
+            return false;
         }
-
-        Close();
     }
 
     // IsCancel only auto-closes a window opened with ShowDialog(); this window is modeless (Show()),
