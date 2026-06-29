@@ -9,6 +9,7 @@ public class WhisperModelTests
     [InlineData("tiny.en", GgmlType.TinyEn)]
     [InlineData("base.en", GgmlType.BaseEn)]
     [InlineData("small.en", GgmlType.SmallEn)]
+    [InlineData("medium.en", GgmlType.MediumEn)]
     public void FromId_KnownId_MapsToMatchingGgmlType(string id, GgmlType expected)
     {
         Assert.Equal(expected, WhisperModel.FromId(id).GgmlType);
@@ -21,7 +22,7 @@ public class WhisperModelTests
     }
 
     [Theory]
-    [InlineData("medium.en")]
+    [InlineData("large.en")]
     [InlineData("")]
     [InlineData(null)]
     public void FromId_UnknownOrMissing_FallsBackToDefault(string? id)
@@ -36,10 +37,10 @@ public class WhisperModelTests
     }
 
     [Fact]
-    public void All_ListsTheThreeOfferedModelsInAccuracyOrder()
+    public void All_ListsTheOfferedModelsInAccuracyOrder()
     {
         Assert.Equal(
-            [WhisperModel.TinyEn, WhisperModel.BaseEn, WhisperModel.SmallEn],
+            [WhisperModel.TinyEn, WhisperModel.BaseEn, WhisperModel.SmallEn, WhisperModel.MediumEn],
             WhisperModel.All);
     }
 }

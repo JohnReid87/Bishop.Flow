@@ -77,7 +77,7 @@ persisted to `%APPDATA%\Bishop\Flow\settings\settings.json`.
 |---|---|---|
 | `PushToTalkKey` | `0x5C` (Right Windows key) | Virtual-key code of the hold-to-talk key |
 | `MinimumClipDurationMs` | `300` | Clips shorter than this (ms) are ignored |
-| `Model` | `small.en` | Whisper model — `tiny.en` (fastest), `base.en` (balanced), or `small.en` (most accurate) |
+| `Model` | `small.en` | Whisper model — `tiny.en` (fastest), `base.en` (balanced), `small.en` (accurate, default), or `medium.en` (most accurate; best on a CUDA GPU) |
 
 ### Glossary
 

@@ -16,14 +16,20 @@ public sealed record WhisperModel(string Id, string DisplayName, GgmlType GgmlTy
     /// <summary>Mid-size English model; balances speed and accuracy.</summary>
     public static readonly WhisperModel BaseEn = new("base.en", "Base — balanced", GgmlType.BaseEn, "ggml-base.en.bin");
 
-    /// <summary>Largest of the offered English models; most accurate, slowest to load and run.</summary>
-    public static readonly WhisperModel SmallEn = new("small.en", "Small — most accurate", GgmlType.SmallEn, "ggml-small.en.bin");
+    /// <summary>Accurate English model that still runs comfortably on CPU; the default.</summary>
+    public static readonly WhisperModel SmallEn = new("small.en", "Small — accurate", GgmlType.SmallEn, "ggml-small.en.bin");
+
+    /// <summary>
+    /// Largest of the offered English models; most accurate, slowest to load and run. Practical on a
+    /// GPU (CUDA) and on strong CPUs, but heavy enough that small stays the default for CPU-only boxes.
+    /// </summary>
+    public static readonly WhisperModel MediumEn = new("medium.en", "Medium — most accurate (GPU)", GgmlType.MediumEn, "ggml-medium.en.bin");
 
     /// <summary>The model used when none is configured or the configured id is unknown.</summary>
     public static readonly WhisperModel Default = SmallEn;
 
     /// <summary>All offered models, in increasing accuracy (and cost) order, for the settings dropdown.</summary>
-    public static IReadOnlyList<WhisperModel> All { get; } = [TinyEn, BaseEn, SmallEn];
+    public static IReadOnlyList<WhisperModel> All { get; } = [TinyEn, BaseEn, SmallEn, MediumEn];
 
     /// <summary>
     /// Resolves a persisted id to a model, case-insensitively. An unknown or unset id falls back
