@@ -4,6 +4,7 @@ using Bishop.Flow.Audio;
 using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Injection;
 using Bishop.Flow.Input;
+using Bishop.Flow.Settings;
 using Bishop.Flow.Transcription;
 using Bishop.Flow.Tray;
 using Serilog;
@@ -21,6 +22,9 @@ public partial class App : Application
 
     private SingleInstanceGuard? _instanceGuard;
     private Logger? _logger;
+    private SettingsStore? _settingsStore;
+    private AppSettings _settings = new();
+    private SettingsWindow? _settingsWindow;
     private TrayIconController? _tray;
     private PushToTalkHook? _pttHook;
     private AudioCaptureService? _audioCapture;
@@ -51,18 +55,31 @@ public partial class App : Application
 
         _instanceGuard.SecondInstanceAttempted += OnSecondInstanceAttempted;
 
+        // Load user settings before standing up the services that consume them. A missing or
+        // corrupt file falls back to defaults; the fallback is surfaced via a tray balloon below.
+        _settingsStore = new SettingsStore(paths);
+        SettingsLoadResult load = _settingsStore.Load();
+        _settings = load.Settings;
+
         _tray = new TrayIconController(TrayState);
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
 
+        if (load.Status != SettingsLoadStatus.Loaded)
+        {
+            _tray.ShowBalloon("Bishop Flow", "Settings couldn't be read — using defaults");
+        }
+
         // Constructed on the UI thread so NAudio marshals its capture callbacks back here.
-        _audioCapture = new AudioCaptureService(TrayState);
+        _audioCapture = new AudioCaptureService(
+            TrayState,
+            TimeSpan.FromMilliseconds(Math.Max(0, _settings.MinimumClipDurationMs)));
         _audioCapture.CaptureCompleted += OnCaptureCompleted;
         _audioCapture.MicrophoneUnavailable += OnMicrophoneUnavailable;
 
         // Loads the Whisper model warm. Fire-and-forget: the tray shows the downloading/loading
         // state and PTT stays inert until IsReady flips true.
-        _transcription = new WhisperTranscriptionService(TrayState, paths);
+        _transcription = new WhisperTranscriptionService(TrayState, paths, WhisperModel.FromId(_settings.Model));
         _transcription.ModelDownloadFailed += OnModelDownloadFailed;
         _ = _transcription.WarmUpAsync();
 
@@ -71,7 +88,7 @@ public partial class App : Application
         _injector = new TextInjector(Dispatcher);
 
         // Installed on the UI thread so its low-level callbacks ride the WPF message pump.
-        _pttHook = new PushToTalkHook();
+        _pttHook = new PushToTalkHook(_settings.PushToTalkKey);
         _pttHook.PttPressed += OnPttPressed;
         _pttHook.PttReleased += (_, _) => _audioCapture.Stop();
         _pttHook.Install();
@@ -113,8 +130,21 @@ public partial class App : Application
 
     private void OnSettingsRequested(object? sender, EventArgs e)
     {
-        // Settings UI arrives in a later card; this is the menu placeholder.
-        Log.Information("Settings requested (not yet implemented)");
+        if (_settingsStore is null)
+        {
+            return;
+        }
+
+        // Keep a single window: re-focus the open one rather than stacking duplicates.
+        if (_settingsWindow is not null)
+        {
+            _settingsWindow.Activate();
+            return;
+        }
+
+        _settingsWindow = new SettingsWindow(_settings, _settingsStore);
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show();
     }
 
     protected override void OnExit(ExitEventArgs e)

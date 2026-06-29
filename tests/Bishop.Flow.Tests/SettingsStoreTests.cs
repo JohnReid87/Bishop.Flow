@@ -1,0 +1,95 @@
+using System.IO;
+using Bishop.Flow.Infrastructure;
+using Bishop.Flow.Settings;
+
+namespace Bishop.Flow.Tests;
+
+public class SettingsStoreTests : IDisposable
+{
+    private readonly string _root;
+    private readonly AppPaths _paths;
+    private readonly SettingsStore _store;
+
+    public SettingsStoreTests()
+    {
+        _root = Path.Combine(Path.GetTempPath(), "bishop-flow-tests", Guid.NewGuid().ToString("N"));
+        _paths = new AppPaths(Path.Combine(_root, "roaming"), Path.Combine(_root, "local"));
+        _store = new SettingsStore(_paths);
+    }
+
+    [Fact]
+    public void FilePath_IsSettingsJsonUnderSettingsDirectory()
+    {
+        Assert.Equal(Path.Combine(_paths.SettingsDirectory, "settings.json"), _store.FilePath);
+    }
+
+    [Fact]
+    public void Load_MissingFile_ReturnsDefaultsAndWritesThemOut()
+    {
+        SettingsLoadResult result = _store.Load();
+
+        Assert.Equal(SettingsLoadStatus.Missing, result.Status);
+        Assert.Equal(AppSettings.DefaultPushToTalkKey, result.Settings.PushToTalkKey);
+        Assert.Equal(AppSettings.DefaultModel, result.Settings.Model);
+        Assert.Equal(AppSettings.DefaultMinimumClipDurationMs, result.Settings.MinimumClipDurationMs);
+        // A missing file is written out so the user has something to edit next time.
+        Assert.True(File.Exists(_store.FilePath));
+    }
+
+    [Fact]
+    public void Load_CorruptFile_ReturnsDefaultsAndLeavesFileInPlace()
+    {
+        File.WriteAllText(_store.FilePath, "{ this is not valid json");
+
+        SettingsLoadResult result = _store.Load();
+
+        Assert.Equal(SettingsLoadStatus.Corrupt, result.Status);
+        Assert.Equal(AppSettings.DefaultPushToTalkKey, result.Settings.PushToTalkKey);
+        // The user's (broken) file is preserved so they can repair it rather than silently lose it.
+        Assert.Equal("{ this is not valid json", File.ReadAllText(_store.FilePath));
+    }
+
+    [Fact]
+    public void SaveThenLoad_RoundTripsValues()
+    {
+        var saved = new AppSettings { PushToTalkKey = 0x41, MinimumClipDurationMs = 500, Model = "tiny.en" };
+
+        _store.Save(saved);
+        SettingsLoadResult result = _store.Load();
+
+        Assert.Equal(SettingsLoadStatus.Loaded, result.Status);
+        Assert.Equal(0x41, result.Settings.PushToTalkKey);
+        Assert.Equal(500, result.Settings.MinimumClipDurationMs);
+        Assert.Equal("tiny.en", result.Settings.Model);
+    }
+
+    [Fact]
+    public void Save_WritesHumanReadableIndentedJson()
+    {
+        _store.Save(new AppSettings());
+
+        string json = File.ReadAllText(_store.FilePath);
+
+        // Indented output spans multiple lines and names each field.
+        Assert.Contains("\n", json);
+        Assert.Contains("PushToTalkKey", json);
+        Assert.Contains("Model", json);
+    }
+
+    [Theory]
+    [InlineData("{ broken")]
+    [InlineData("null")]
+    [InlineData("[]")]
+    public void TryParse_MalformedDocument_ReturnsNull(string json)
+    {
+        Assert.Null(SettingsStore.TryParse(json));
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root))
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+    }
+}

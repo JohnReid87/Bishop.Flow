@@ -26,12 +26,6 @@ namespace Bishop.Flow.Transcription;
 /// </remarks>
 public sealed class WhisperTranscriptionService : IDisposable
 {
-    /// <summary>The model to load. <c>small.en</c> balances accuracy against load time and size.</summary>
-    internal const GgmlType ModelType = GgmlType.SmallEn;
-
-    /// <summary>Cache file name for <see cref="ModelType"/> under the models directory.</summary>
-    internal const string ModelFileName = "ggml-small.en.bin";
-
     /// <summary>
     /// Whisper inference threads. Whisper scales with physical cores, not logical ones, so half
     /// the logical count is a sane default on hyperthreaded CPUs without starving the rest of the app.
@@ -40,6 +34,7 @@ public sealed class WhisperTranscriptionService : IDisposable
 
     private readonly TrayIconStateMachine _trayState;
     private readonly AppPaths _paths;
+    private readonly WhisperModel _model;
 
     // The warm processor is reused across presses; ProcessAsync is not safe to call concurrently,
     // so serialize it in case a second capture finishes while a prior one is still transcribing.
@@ -59,15 +54,16 @@ public sealed class WhisperTranscriptionService : IDisposable
     /// <summary>Raised when the first-run model download fails (typically: offline).</summary>
     public event EventHandler? ModelDownloadFailed;
 
-    public WhisperTranscriptionService(TrayIconStateMachine trayState, AppPaths paths)
+    public WhisperTranscriptionService(TrayIconStateMachine trayState, AppPaths paths, WhisperModel model)
     {
         _trayState = trayState;
         _paths = paths;
+        _model = model;
     }
 
-    /// <summary>The on-disk path the cached model lives at.</summary>
-    internal static string ResolveModelPath(AppPaths paths) =>
-        Path.Combine(paths.ModelsDirectory, ModelFileName);
+    /// <summary>The on-disk path the cached model lives at for the given model.</summary>
+    internal static string ResolveModelPath(AppPaths paths, WhisperModel model) =>
+        Path.Combine(paths.ModelsDirectory, model.FileName);
 
     /// <summary>
     /// Maps the runtime Whisper.net actually loaded onto a human-readable backend name for the
@@ -111,14 +107,14 @@ public sealed class WhisperTranscriptionService : IDisposable
             return;
         }
 
-        string modelPath = ResolveModelPath(_paths);
+        string modelPath = ResolveModelPath(_paths, _model);
 
         if (!File.Exists(modelPath))
         {
             _trayState.TransitionTo(TrayIconState.Downloading);
             try
             {
-                await DownloadModelAsync(modelPath);
+                await DownloadModelAsync(_model, modelPath);
             }
             catch (Exception ex)
             {
@@ -148,7 +144,7 @@ public sealed class WhisperTranscriptionService : IDisposable
 
         _ready = true;
         _trayState.TransitionTo(TrayIconState.Idle);
-        Log.Information("Whisper model ready ({Model})", ModelType);
+        Log.Information("Whisper model ready ({Model})", _model.Id);
         ModelReady?.Invoke(this, EventArgs.Empty);
     }
 
@@ -209,11 +205,11 @@ public sealed class WhisperTranscriptionService : IDisposable
         }
     }
 
-    private static async Task DownloadModelAsync(string modelPath)
+    private static async Task DownloadModelAsync(WhisperModel model, string modelPath)
     {
-        Log.Information("Downloading Whisper model {Model}", ModelType);
+        Log.Information("Downloading Whisper model {Model}", model.Id);
 
-        using Stream modelStream = await WhisperGgmlDownloader.Default.GetGgmlModelAsync(ModelType);
+        using Stream modelStream = await WhisperGgmlDownloader.Default.GetGgmlModelAsync(model.GgmlType);
 
         // Write to a temp file and move on success, so an interrupted or offline download never
         // leaves a partial file that later looks like a valid cached model.

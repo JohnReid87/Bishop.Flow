@@ -1,0 +1,45 @@
+using Bishop.Flow.Transcription;
+using Whisper.net.Ggml;
+
+namespace Bishop.Flow.Tests;
+
+public class WhisperModelTests
+{
+    [Theory]
+    [InlineData("tiny.en", GgmlType.TinyEn)]
+    [InlineData("base.en", GgmlType.BaseEn)]
+    [InlineData("small.en", GgmlType.SmallEn)]
+    public void FromId_KnownId_MapsToMatchingGgmlType(string id, GgmlType expected)
+    {
+        Assert.Equal(expected, WhisperModel.FromId(id).GgmlType);
+    }
+
+    [Fact]
+    public void FromId_IsCaseInsensitive()
+    {
+        Assert.Equal(WhisperModel.SmallEn, WhisperModel.FromId("Small.EN"));
+    }
+
+    [Theory]
+    [InlineData("medium.en")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void FromId_UnknownOrMissing_FallsBackToDefault(string? id)
+    {
+        Assert.Equal(WhisperModel.Default, WhisperModel.FromId(id));
+    }
+
+    [Fact]
+    public void Default_IsSmallEn()
+    {
+        Assert.Equal(WhisperModel.SmallEn, WhisperModel.Default);
+    }
+
+    [Fact]
+    public void All_ListsTheThreeOfferedModelsInAccuracyOrder()
+    {
+        Assert.Equal(
+            [WhisperModel.TinyEn, WhisperModel.BaseEn, WhisperModel.SmallEn],
+            WhisperModel.All);
+    }
+}

@@ -1,7 +1,6 @@
 using System.IO;
 using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Transcription;
-using Whisper.net.Ggml;
 using Whisper.net.LibraryLoader;
 
 namespace Bishop.Flow.Tests;
@@ -9,19 +8,13 @@ namespace Bishop.Flow.Tests;
 public class WhisperTranscriptionServiceTests
 {
     [Fact]
-    public void ModelType_IsSmallEn()
-    {
-        Assert.Equal(GgmlType.SmallEn, WhisperTranscriptionService.ModelType);
-    }
-
-    [Fact]
     public void ResolveModelPath_SitsUnderModelsDirectoryWithModelFileName()
     {
         var paths = new AppPaths(Path.Combine(Path.GetTempPath(), "roaming"), Path.Combine(Path.GetTempPath(), "local"));
 
-        string modelPath = WhisperTranscriptionService.ResolveModelPath(paths);
+        string modelPath = WhisperTranscriptionService.ResolveModelPath(paths, WhisperModel.SmallEn);
 
-        Assert.Equal(WhisperTranscriptionService.ModelFileName, Path.GetFileName(modelPath));
+        Assert.Equal(WhisperModel.SmallEn.FileName, Path.GetFileName(modelPath));
         Assert.Equal(paths.ModelsDirectory, Path.GetDirectoryName(modelPath));
     }
 

@@ -31,10 +31,11 @@ public sealed class AudioCaptureService : IDisposable
     /// <summary>Whisper's native capture format: 16 kHz, 16-bit, mono PCM.</summary>
     internal static readonly WaveFormat CaptureFormat = new(16000, 16, 1);
 
-    /// <summary>Captures shorter than this are treated as accidental taps and discarded.</summary>
+    /// <summary>Default minimum clip duration; captures shorter than this are treated as taps.</summary>
     internal static readonly TimeSpan MinimumClipDuration = TimeSpan.FromMilliseconds(300);
 
     private readonly TrayIconStateMachine _trayState;
+    private readonly TimeSpan _minimumClipDuration;
 
     private WaveInEvent? _waveIn;
     private MemoryStream? _buffer;
@@ -46,9 +47,14 @@ public sealed class AudioCaptureService : IDisposable
     /// <summary>Raised when no microphone is available — a blocking failure for capture.</summary>
     public event EventHandler? MicrophoneUnavailable;
 
-    public AudioCaptureService(TrayIconStateMachine trayState)
+    /// <summary>
+    /// Creates the capture service. <paramref name="minimumClipDuration"/> overrides the
+    /// tap-discard gate (<see cref="MinimumClipDuration"/> when not supplied).
+    /// </summary>
+    public AudioCaptureService(TrayIconStateMachine trayState, TimeSpan? minimumClipDuration = null)
     {
         _trayState = trayState;
+        _minimumClipDuration = minimumClipDuration ?? MinimumClipDuration;
     }
 
     /// <summary>
@@ -112,7 +118,7 @@ public sealed class AudioCaptureService : IDisposable
         }
 
         TimeSpan duration = DurationOf(pcm.LongLength);
-        if (duration < MinimumClipDuration)
+        if (duration < _minimumClipDuration)
         {
             Log.Information("Clip too short ({Milliseconds:F0} ms); skipping", duration.TotalMilliseconds);
             return;

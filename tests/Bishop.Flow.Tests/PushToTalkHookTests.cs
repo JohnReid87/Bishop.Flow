@@ -117,4 +117,21 @@ public class PushToTalkHookTests
         Assert.Equal(0, pressed);
         Assert.Equal(0, released);
     }
+
+    [Fact]
+    public void ProcessKey_ConfiguredKey_BindsToThatKeyAndIgnoresTheDefault()
+    {
+        var hook = new PushToTalkHook(VK_A);
+        var pressed = 0;
+        hook.PttPressed += (_, _) => pressed++;
+
+        // The configured key (A) drives PTT and is swallowed...
+        bool aSwallowed = hook.ProcessKey(WM_KEYDOWN, VK_A);
+        // ...while the old default (Right Windows) now passes through untouched.
+        bool rwinSwallowed = hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+
+        Assert.True(aSwallowed);
+        Assert.False(rwinSwallowed);
+        Assert.Equal(1, pressed);
+    }
 }

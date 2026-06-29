@@ -5,11 +5,11 @@ using System.Runtime.InteropServices;
 namespace Bishop.Flow.Input;
 
 /// <summary>
-/// A global low-level keyboard hook (<c>WH_KEYBOARD_LL</c>) that turns the Right Windows
-/// key into a push-to-talk trigger. The first key-down raises <see cref="PttPressed"/> and
-/// the matching key-up raises <see cref="PttReleased"/>; auto-repeat key-downs in between
-/// are ignored. The key is swallowed so Right Windows does nothing else — in particular it
-/// no longer opens the Start menu on a tap.
+/// A global low-level keyboard hook (<c>WH_KEYBOARD_LL</c>) that turns a configurable key
+/// (Right Windows by default) into a push-to-talk trigger. The first key-down raises
+/// <see cref="PttPressed"/> and the matching key-up raises <see cref="PttReleased"/>;
+/// auto-repeat key-downs in between are ignored. The key is swallowed so it does nothing else —
+/// in particular Right Windows no longer opens the Start menu on a tap.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,6 +32,9 @@ public sealed class PushToTalkHook : IDisposable
     private const int WM_SYSKEYUP = 0x0105;
     private const int VK_RWIN = 0x5C;
 
+    // The virtual-key code this hook treats as push-to-talk. Configurable so the user can rebind.
+    private readonly int _pttKey;
+
     // Held in a field so the GC can't collect the delegate while the native hook still
     // holds a pointer to it — otherwise the callback would be reclaimed and crash the
     // process the next time a key is pressed.
@@ -47,7 +50,15 @@ public sealed class PushToTalkHook : IDisposable
     /// <summary>Raised once when Right Windows is released after a press.</summary>
     public event EventHandler? PttReleased;
 
-    public PushToTalkHook() => _proc = HookCallback;
+    /// <summary>
+    /// Creates a hook bound to <paramref name="pushToTalkKey"/> (a virtual-key code). Defaults to
+    /// Right Windows (<c>VK_RWIN</c>) when not specified.
+    /// </summary>
+    public PushToTalkHook(int pushToTalkKey = VK_RWIN)
+    {
+        _pttKey = pushToTalkKey;
+        _proc = HookCallback;
+    }
 
     /// <summary>
     /// Installs the system-wide hook. Must be called on a thread with a running message
@@ -91,7 +102,7 @@ public sealed class PushToTalkHook : IDisposable
     /// </summary>
     internal bool ProcessKey(int message, int vkCode)
     {
-        if (vkCode != VK_RWIN)
+        if (vkCode != _pttKey)
         {
             return false;
         }
