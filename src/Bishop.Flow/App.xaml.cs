@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Threading;
+using Bishop.Flow.Audio;
 using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Input;
 using Bishop.Flow.Tray;
@@ -20,6 +21,7 @@ public partial class App : Application
     private Logger? _logger;
     private TrayIconController? _tray;
     private PushToTalkHook? _pttHook;
+    private AudioCaptureService? _audioCapture;
 
     /// <summary>The tray state machine. Later cards drive transitions through this.</summary>
     public TrayIconStateMachine TrayState { get; } = new();
@@ -49,12 +51,20 @@ public partial class App : Application
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
 
+        // Constructed on the UI thread so NAudio marshals its capture callbacks back here.
+        _audioCapture = new AudioCaptureService(TrayState, paths);
+        _audioCapture.CaptureCompleted += (_, path) => Log.Information("Capture ready: {Path}", path);
+        _audioCapture.MicrophoneUnavailable += OnMicrophoneUnavailable;
+
         // Installed on the UI thread so its low-level callbacks ride the WPF message pump.
         _pttHook = new PushToTalkHook();
-        _pttHook.PttPressed += (_, _) => Log.Information("PTT down");
-        _pttHook.PttReleased += (_, _) => Log.Information("PTT up");
+        _pttHook.PttPressed += (_, _) => _audioCapture.Start();
+        _pttHook.PttReleased += (_, _) => _audioCapture.Stop();
         _pttHook.Install();
     }
+
+    private void OnMicrophoneUnavailable(object? sender, EventArgs e) =>
+        _tray?.ShowBalloon("Bishop Flow", "No microphone found — cannot capture audio");
 
     private void OnSecondInstanceAttempted(object? sender, EventArgs e) =>
         Dispatcher.Invoke(() =>
@@ -73,6 +83,7 @@ public partial class App : Application
     {
         Log.Information("Bishop Flow exiting");
         _pttHook?.Dispose();
+        _audioCapture?.Dispose();
         _tray?.Dispose();
         _instanceGuard?.Dispose();
         _logger?.Dispose();

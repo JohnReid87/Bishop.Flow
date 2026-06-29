@@ -49,6 +49,9 @@ public sealed class AppPaths
     /// <summary>Holds downloaded models. Created on first use.</summary>
     public string ModelsDirectory => Ensure(Path.Combine(LocalRoot, "models"));
 
+    /// <summary>Holds captured audio clips awaiting transcription. Created on first use.</summary>
+    public string CaptureDirectory => Ensure(Path.Combine(LocalRoot, "captures"));
+
     /// <summary>Holds rolling log files. Created on first use.</summary>
     public string LogsDirectory => Ensure(Path.Combine(LocalRoot, "logs"));
 
