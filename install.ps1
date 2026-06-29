@@ -1,0 +1,195 @@
+#requires -Version 5.1
+<#
+.SYNOPSIS
+    One-command install for Bishop.Flow.
+
+.DESCRIPTION
+    Takes a fresh `git clone` to a running, auto-starting install:
+      1. Checks prerequisites (.NET SDK matching the project TFM, the claude CLI) — warns
+         clearly but never hard-fails on a missing one.
+      2. Publishes a self-contained, single-file exe to the install folder.
+      3. On an NVIDIA machine, downloads + SHA256-verifies + extracts the pinned CUDA 12.6
+         redist DLLs beside the exe so the GPU backend works out of the box.
+      4. Creates a Startup-folder shortcut so the app launches on login.
+      5. Launches the app to the system tray.
+
+    Re-running republishes cleanly over an existing install with no manual cleanup.
+
+.PARAMETER InstallDir
+    Target folder for the published exe. Defaults to C:\Tools\Bishop.Flow.
+#>
+[CmdletBinding()]
+param(
+    [string]$InstallDir = 'C:\Tools\Bishop.Flow'
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$RepoRoot = $PSScriptRoot
+$Project  = Join-Path $RepoRoot 'src\Bishop.Flow\Bishop.Flow.csproj'
+$ExeName  = 'Bishop.Flow.exe'
+$ExePath  = Join-Path $InstallDir $ExeName
+
+function Write-Step($message) { Write-Host "==> $message" -ForegroundColor Cyan }
+function Write-Ok($message)   { Write-Host "    $message" -ForegroundColor Green }
+
+# Pinned CUDA 12.6.3 redist archives. Any 12.x is ABI-compatible with
+# Whisper.net.Runtime.Cuda.Windows 1.9.1; pinning the exact archives + SHA256 keeps installs
+# reproducible. Hashes are NVIDIA's own, from redistrib_12.6.3.json.
+$CudaRedistBaseUrl = 'https://developer.download.nvidia.com/compute/cuda/redist'
+$CudaRedistArchives = @(
+    @{
+        Url    = "$CudaRedistBaseUrl/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.6.77-archive.zip"
+        Sha256 = '7A313BC0C93B1A50BB03AA9783A199AE70C3B66E2D8084DA65E8254A8577B925'
+    },
+    @{
+        Url    = "$CudaRedistBaseUrl/libcublas/windows-x86_64/libcublas-windows-x86_64-12.6.4.1-archive.zip"
+        Sha256 = '1A87EC80F8C0E5A39BADC87010D479930C5B63ABD788B3A05BD688A5980A3D07'
+    }
+)
+$CudaRedistDlls = @('cudart64_12.dll', 'cublas64_12.dll', 'cublasLt64_12.dll')
+
+function Test-NvidiaGpu {
+    # A clean nvidia-smi exit means a CUDA-capable driver is present. A missing executable or
+    # non-zero exit means no usable NVIDIA GPU, so the app's CPU fallback is the expected path.
+    try {
+        & nvidia-smi *> $null
+        return ($LASTEXITCODE -eq 0)
+    }
+    catch {
+        return $false
+    }
+}
+
+function Install-CudaRedist {
+    param([string]$InstallDir)
+
+    $work = Join-Path $env:TEMP ("bishop-flow-cuda-" + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $work | Out-Null
+    try {
+        foreach ($archive in $CudaRedistArchives) {
+            $name = Split-Path $archive.Url -Leaf
+            $zip  = Join-Path $work $name
+
+            Write-Step "Downloading $name"
+            Invoke-WebRequest -Uri $archive.Url -OutFile $zip -UseBasicParsing
+
+            # Verify before extracting: a corrupt/truncated download must hard-fail rather than
+            # land bad DLLs beside the exe. -ne is case-insensitive, so casing never matters here.
+            $actual = (Get-FileHash -Path $zip -Algorithm SHA256).Hash
+            if ($actual -ne $archive.Sha256) {
+                throw "SHA256 mismatch for $name (expected $($archive.Sha256), got $actual). Refusing to extract an unverified archive."
+            }
+            Write-Ok 'SHA256 verified'
+
+            Expand-Archive -Path $zip -DestinationPath $work -Force
+        }
+
+        # Archives extract to <name>-archive\bin\<dll>; copy by filename so the inner archive
+        # version string never has to be hardcoded.
+        foreach ($dll in $CudaRedistDlls) {
+            $found = Get-ChildItem -Path $work -Recurse -Filter $dll | Select-Object -First 1
+            if (-not $found) {
+                throw "Expected $dll was not found in the extracted CUDA redist archives."
+            }
+            Copy-Item -Path $found.FullName -Destination (Join-Path $InstallDir $dll) -Force
+            Write-Ok "Placed $dll beside the exe"
+        }
+    }
+    finally {
+        Remove-Item -Path $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# --- Prerequisites (warn, never hard-fail) -------------------------------------------------------
+Write-Step 'Checking prerequisites'
+
+# Required SDK major is whatever the app targets, parsed from the csproj so this never drifts
+# when the TFM is bumped.
+$requiredMajor = 8
+if (Test-Path $Project) {
+    $tfmMatch = [regex]::Match((Get-Content $Project -Raw), '<TargetFramework>net(\d+)\.')
+    if ($tfmMatch.Success) {
+        $requiredMajor = [int]$tfmMatch.Groups[1].Value
+    }
+}
+
+$sdkOk = $false
+try {
+    foreach ($line in (& dotnet --list-sdks)) {
+        if ($line -match '^(\d+)\.' -and [int]$Matches[1] -ge $requiredMajor) {
+            $sdkOk = $true
+        }
+    }
+}
+catch {
+    # dotnet not on PATH at all — handled by the warning below.
+}
+
+if ($sdkOk) {
+    Write-Ok ".NET $requiredMajor SDK found"
+}
+else {
+    Write-Warning "No .NET $requiredMajor SDK found on PATH. Install it from https://dotnet.microsoft.com/download — the publish step below will fail without it."
+}
+
+$claude = Get-Command claude -ErrorAction SilentlyContinue
+if ($claude) {
+    Write-Ok "claude CLI found ($($claude.Source))"
+    Write-Host "    Make sure it is signed in (run 'claude' once to authenticate) if you haven't already." -ForegroundColor DarkGray
+}
+else {
+    Write-Warning "claude CLI not found on PATH. Install it and sign in — Bishop.Flow uses it at runtime."
+}
+
+# --- Publish -------------------------------------------------------------------------------------
+Write-Step "Publishing $ExeName to $InstallDir"
+New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+
+# Self-contained single-file win-x64. IncludeNativeLibrariesForSelfExtract=false (set in the
+# csproj) keeps the Whisper native DLLs beside the exe, in the same folder the CUDA redist DLLs
+# land in — CUDA can't load if those native libs self-extract to a temp dir instead.
+& dotnet publish $Project `
+    -c Release `
+    -r win-x64 `
+    --self-contained true `
+    -p:PublishSingleFile=true `
+    -o $InstallDir
+
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "dotnet publish failed (exit $LASTEXITCODE). Fix the errors above and re-run install.ps1."
+    exit 1
+}
+Write-Ok "Published to $ExePath"
+
+# --- CUDA redist (NVIDIA machines only) ----------------------------------------------------------
+$haveAllDlls = -not ($CudaRedistDlls | Where-Object { -not (Test-Path (Join-Path $InstallDir $_)) })
+
+if ($haveAllDlls) {
+    Write-Step 'CUDA redist DLLs already present — skipping download'
+}
+elseif (-not (Test-NvidiaGpu)) {
+    Write-Step 'No NVIDIA GPU detected (nvidia-smi absent or failed) — skipping CUDA redist; the app will run on CPU'
+}
+else {
+    Install-CudaRedist -InstallDir $InstallDir
+}
+
+# --- Autostart shortcut --------------------------------------------------------------------------
+Write-Step 'Creating Startup-folder shortcut for autostart-on-login'
+$startupDir   = [Environment]::GetFolderPath('Startup')
+$shortcutPath = Join-Path $startupDir 'Bishop.Flow.lnk'
+
+$wshShell = New-Object -ComObject WScript.Shell
+$shortcut = $wshShell.CreateShortcut($shortcutPath)
+$shortcut.TargetPath       = $ExePath
+$shortcut.WorkingDirectory = $InstallDir
+$shortcut.Description      = 'Bishop.Flow push-to-talk dictation'
+$shortcut.Save()
+Write-Ok "Shortcut created at $shortcutPath"
+
+# --- Launch --------------------------------------------------------------------------------------
+Write-Step 'Launching Bishop.Flow'
+Start-Process -FilePath $ExePath
+Write-Ok 'Bishop.Flow is starting to the system tray.'

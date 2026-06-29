@@ -52,4 +52,35 @@ public class WhisperTranscriptionServiceTests
     {
         Assert.Equal("unknown", WhisperTranscriptionService.DescribeBackend(null));
     }
+
+    [Fact]
+    public void DescribeMissingCudaRedist_CpuWithNvidiaGpu_NamesTheMissingDlls()
+    {
+        string? warning = WhisperTranscriptionService.DescribeMissingCudaRedist(
+            RuntimeLibrary.Cpu, nvidiaGpuPresent: true);
+
+        Assert.NotNull(warning);
+        Assert.Contains("cudart64_12.dll", warning);
+        Assert.Contains("cublas64_12.dll", warning);
+        Assert.Contains("cublasLt64_12.dll", warning);
+        Assert.Contains("install.ps1", warning);
+    }
+
+    [Fact]
+    public void DescribeMissingCudaRedist_CpuWithoutGpu_IsSilent()
+    {
+        // No GPU: CPU is the expected backend, so there is nothing to warn about.
+        Assert.Null(WhisperTranscriptionService.DescribeMissingCudaRedist(
+            RuntimeLibrary.Cpu, nvidiaGpuPresent: false));
+    }
+
+    [Theory]
+    [InlineData(RuntimeLibrary.Cuda12)]
+    [InlineData(RuntimeLibrary.Vulkan)]
+    [InlineData(null)]
+    public void DescribeMissingCudaRedist_NonCpuBackend_IsSilent(RuntimeLibrary? loaded)
+    {
+        // A GPU backend loaded (or none reported yet) — the redist warning only applies to a CPU load.
+        Assert.Null(WhisperTranscriptionService.DescribeMissingCudaRedist(loaded, nvidiaGpuPresent: true));
+    }
 }

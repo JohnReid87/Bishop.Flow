@@ -6,6 +6,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <!-- Keep native DLLs (ggml-cuda-whisper.dll et al.) beside the exe on single-file publish
+         rather than self-extracting them to a temp dir. install.ps1 drops the CUDA redist DLLs
+         into the same folder, and CUDA only loads when the native libs sit alongside them. -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
   <ItemGroup>

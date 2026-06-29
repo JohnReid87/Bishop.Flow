@@ -88,6 +88,64 @@ public sealed class WhisperTranscriptionService : IDisposable
     };
 
     /// <summary>
+    /// The NVIDIA CUDA redist DLLs the GPU backend needs beside the exe. Shipped by
+    /// <c>install.ps1</c>; named here so the fallback warning tells the user exactly what is missing.
+    /// </summary>
+    private static readonly string[] CudaRedistDlls = ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll"];
+
+    /// <summary>
+    /// Decides whether a CPU load on this machine warrants a warning. Whisper falling back to CPU
+    /// on a box that actually has an NVIDIA GPU almost always means the CUDA redist DLLs are missing
+    /// from the install folder — returns an actionable message naming them. Returns <c>null</c> when
+    /// CPU is expected (no GPU) or a GPU backend already loaded.
+    /// </summary>
+    internal static string? DescribeMissingCudaRedist(RuntimeLibrary? loaded, bool nvidiaGpuPresent)
+    {
+        if (loaded != RuntimeLibrary.Cpu || !nvidiaGpuPresent)
+        {
+            return null;
+        }
+
+        return $"Whisper is running on CPU but an NVIDIA GPU is present. The CUDA redist DLLs " +
+            $"({string.Join(", ", CudaRedistDlls)}) are missing from the install folder beside the exe — " +
+            $"re-run install.ps1 to download them for GPU acceleration.";
+    }
+
+    /// <summary>
+    /// Probes for a usable NVIDIA driver by running <c>nvidia-smi</c>: a clean exit means a
+    /// CUDA-capable driver is installed. A missing executable or non-zero exit means no NVIDIA GPU,
+    /// so CPU is the expected backend. Only called on the CPU path, so non-NVIDIA machines never
+    /// pay for the probe.
+    /// </summary>
+    private static bool NvidiaGpuPresent()
+    {
+        try
+        {
+            using Process? process = Process.Start(new ProcessStartInfo
+            {
+                FileName = "nvidia-smi",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            });
+
+            if (process is null)
+            {
+                return false;
+            }
+
+            process.WaitForExit();
+            return process.ExitCode == 0;
+        }
+        catch
+        {
+            // nvidia-smi not on PATH (no NVIDIA driver installed) — the common, expected case.
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Joins Whisper's per-segment text into a single raw transcript. Segments arrive with
     /// leading spaces, so a plain concatenation followed by a trim yields natural spacing.
     /// </summary>
@@ -140,6 +198,18 @@ public sealed class WhisperTranscriptionService : IDisposable
         Log.Information(
             "Whisper inference backend: {Backend}",
             DescribeBackend(RuntimeOptions.LoadedLibrary));
+
+        // A CPU load on a machine with an NVIDIA GPU means the CUDA redist DLLs are missing — warn
+        // with the exact fix rather than silently running slow. The nvidia-smi probe only runs on
+        // the CPU path, so machines that already loaded a GPU backend pay nothing.
+        if (RuntimeOptions.LoadedLibrary == RuntimeLibrary.Cpu)
+        {
+            string? redistWarning = DescribeMissingCudaRedist(RuntimeLibrary.Cpu, NvidiaGpuPresent());
+            if (redistWarning is not null)
+            {
+                Log.Warning("{CudaRedistWarning}", redistWarning);
+            }
+        }
 
         // Build the processor once here and reuse it for every press, rather than paying the
         // builder cost on each transcription.
