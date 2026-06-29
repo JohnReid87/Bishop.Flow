@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Bishop.Flow.Audio;
 using Bishop.Flow.Infrastructure;
+using Bishop.Flow.Injection;
 using Bishop.Flow.Input;
 using Bishop.Flow.Transcription;
 using Bishop.Flow.Tray;
@@ -24,6 +25,7 @@ public partial class App : Application
     private PushToTalkHook? _pttHook;
     private AudioCaptureService? _audioCapture;
     private WhisperTranscriptionService? _transcription;
+    private TextInjector? _injector;
 
     /// <summary>The tray state machine. Later cards drive transitions through this.</summary>
     public TrayIconStateMachine TrayState { get; } = new();
@@ -64,6 +66,10 @@ public partial class App : Application
         _transcription.ModelDownloadFailed += OnModelDownloadFailed;
         _ = _transcription.WarmUpAsync();
 
+        // Pastes the finished transcript into the focused field. Given the UI Dispatcher so its
+        // clipboard set runs on this STA thread.
+        _injector = new TextInjector(Dispatcher);
+
         // Installed on the UI thread so its low-level callbacks ride the WPF message pump.
         _pttHook = new PushToTalkHook();
         _pttHook.PttPressed += OnPttPressed;
@@ -83,10 +89,14 @@ public partial class App : Application
     private async void OnCaptureCompleted(object? sender, string path)
     {
         Log.Information("Capture ready: {Path}", path);
-        if (_transcription is not null)
+        if (_transcription is null)
         {
-            await _transcription.TranscribeAsync(path);
+            return;
         }
+
+        // The tray returns to Idle inside TranscribeAsync; paste once the transcript is in hand.
+        string? transcript = await _transcription.TranscribeAsync(path);
+        _injector?.Inject(transcript);
     }
 
     private void OnModelDownloadFailed(object? sender, EventArgs e) =>
