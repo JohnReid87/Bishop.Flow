@@ -4,16 +4,8 @@ using NAudio.Wave;
 
 namespace Bishop.Flow.Tests;
 
-public class AudioCaptureServiceTests : IDisposable
+public class AudioCaptureServiceTests
 {
-    private readonly string _dir;
-
-    public AudioCaptureServiceTests()
-    {
-        _dir = Path.Combine(Path.GetTempPath(), "bishop-flow-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_dir);
-    }
-
     [Fact]
     public void CaptureFormat_IsWhisperNative_16kMono16Bit()
     {
@@ -47,27 +39,18 @@ public class AudioCaptureServiceTests : IDisposable
     }
 
     [Fact]
-    public void WriteWav_ProducesAPlayableWavWithCaptureFormatAndPayload()
+    public void BuildWav_ProducesAPlayableInMemoryWavWithCaptureFormatAndPayload()
     {
         // One second of silence: 16000 samples * 2 bytes.
         byte[] pcm = new byte[32000];
-        string path = Path.Combine(_dir, "clip.wav");
 
-        AudioCaptureService.WriteWav(path, pcm);
+        byte[] wav = AudioCaptureService.BuildWav(pcm);
 
-        using var reader = new WaveFileReader(path);
+        using var reader = new WaveFileReader(new MemoryStream(wav));
         Assert.Equal(16000, reader.WaveFormat.SampleRate);
         Assert.Equal(1, reader.WaveFormat.Channels);
         Assert.Equal(16, reader.WaveFormat.BitsPerSample);
         Assert.Equal(pcm.Length, reader.Length);
         Assert.Equal(1, reader.TotalTime.TotalSeconds, precision: 3);
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_dir))
-        {
-            Directory.Delete(_dir, recursive: true);
-        }
     }
 }

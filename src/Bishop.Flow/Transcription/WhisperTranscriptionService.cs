@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using Bishop.Flow.Infrastructure;
@@ -9,9 +10,9 @@ using Whisper.net.Ggml;
 namespace Bishop.Flow.Transcription;
 
 /// <summary>
-/// Turns a captured WAV into raw text with a local Whisper model. The model is loaded once at
-/// startup and held warm in <see cref="_factory"/>, so the first press after launch transcribes
-/// without paying the multi-hundred-megabyte load cost. A first-ever run with no cached model
+/// Turns an in-memory WAV into raw text with a local Whisper model. The model is loaded once at
+/// startup and held warm in <see cref="_factory"/>, alongside a reusable <see cref="_processor"/>,
+/// so each press transcribes without paying the model-load or builder cost. A first-ever run with no cached model
 /// downloads it into <see cref="AppPaths.ModelsDirectory"/> off the UI thread, driving the tray
 /// to <see cref="TrayIconState.Downloading"/>; an offline first run raises
 /// <see cref="ModelDownloadFailed"/> and leaves nothing on disk so the next launch retries.
@@ -30,10 +31,21 @@ public sealed class WhisperTranscriptionService : IDisposable
     /// <summary>Cache file name for <see cref="ModelType"/> under the models directory.</summary>
     internal const string ModelFileName = "ggml-small.en.bin";
 
+    /// <summary>
+    /// Whisper inference threads. Whisper scales with physical cores, not logical ones, so half
+    /// the logical count is a sane default on hyperthreaded CPUs without starving the rest of the app.
+    /// </summary>
+    private static readonly int InferenceThreads = Math.Max(1, Environment.ProcessorCount / 2);
+
     private readonly TrayIconStateMachine _trayState;
     private readonly AppPaths _paths;
 
+    // The warm processor is reused across presses; ProcessAsync is not safe to call concurrently,
+    // so serialize it in case a second capture finishes while a prior one is still transcribing.
+    private readonly SemaphoreSlim _transcribeLock = new(1, 1);
+
     private WhisperFactory? _factory;
+    private WhisperProcessor? _processor;
     private bool _ready;
     private bool _disposed;
 
@@ -103,6 +115,15 @@ public sealed class WhisperTranscriptionService : IDisposable
 
         // Loading the model into memory is CPU-bound; offload it so the UI thread stays free.
         _factory = await Task.Run(() => WhisperFactory.FromPath(modelPath));
+
+        // Build the processor once here and reuse it for every press, rather than paying the
+        // builder cost on each transcription.
+        _processor = _factory.CreateBuilder()
+            .WithLanguage("en")
+            .WithGreedySamplingStrategy() // Greedy beats beam search on latency at no cost for short clips.
+            .WithThreads(InferenceThreads)
+            .Build(); // Token timestamps stay off (the default) — we only need the text.
+
         _ready = true;
         _trayState.TransitionTo(TrayIconState.Idle);
         Log.Information("Whisper model ready ({Model})", ModelType);
@@ -110,13 +131,13 @@ public sealed class WhisperTranscriptionService : IDisposable
     }
 
     /// <summary>
-    /// Transcribes a captured WAV to raw text, driving the tray to
+    /// Transcribes an in-memory WAV to raw text, driving the tray to
     /// <see cref="TrayIconState.Processing"/> for the duration. Returns <c>null</c> if the model
     /// is not ready or transcription fails. The native inference runs off the UI thread.
     /// </summary>
-    public async Task<string?> TranscribeAsync(string wavPath)
+    public async Task<string?> TranscribeAsync(byte[] wav)
     {
-        if (!_ready || _factory is null)
+        if (!_ready || _processor is null)
         {
             return null;
         }
@@ -124,13 +145,11 @@ public sealed class WhisperTranscriptionService : IDisposable
         _trayState.TransitionTo(TrayIconState.Processing);
         try
         {
-            string transcript = await Task.Run(() => RunTranscription(wavPath));
-            Log.Information("Transcript: {Transcript}", transcript);
-            return transcript;
+            return await Task.Run(() => RunTranscription(wav));
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Transcription failed for {Path}", wavPath);
+            Log.Error(ex, "Transcription failed");
             return null;
         }
         finally
@@ -139,18 +158,33 @@ public sealed class WhisperTranscriptionService : IDisposable
         }
     }
 
-    private async Task<string> RunTranscription(string wavPath)
+    private async Task<string> RunTranscription(byte[] wav)
     {
-        await using WhisperProcessor processor = _factory!.CreateBuilder().WithLanguage("en").Build();
-        await using FileStream audio = File.OpenRead(wavPath);
-
-        var segments = new List<string>();
-        await foreach (SegmentData segment in processor.ProcessAsync(audio))
+        // Reads the WAV straight from memory — no disk write-then-reopen. The warm processor is
+        // serialized so overlapping presses can't drive a single non-reentrant processor at once.
+        await _transcribeLock.WaitAsync();
+        try
         {
-            segments.Add(segment.Text);
-        }
+            var stopwatch = Stopwatch.StartNew();
+            using var audio = new MemoryStream(wav, writable: false);
 
-        return CombineSegments(segments);
+            var segments = new List<string>();
+            await foreach (SegmentData segment in _processor!.ProcessAsync(audio))
+            {
+                segments.Add(segment.Text);
+            }
+
+            string transcript = CombineSegments(segments);
+            Log.Information(
+                "Transcribed in {Milliseconds:F0} ms: {Transcript}",
+                stopwatch.Elapsed.TotalMilliseconds,
+                transcript);
+            return transcript;
+        }
+        finally
+        {
+            _transcribeLock.Release();
+        }
     }
 
     private static async Task DownloadModelAsync(string modelPath)
@@ -179,7 +213,10 @@ public sealed class WhisperTranscriptionService : IDisposable
         }
 
         _disposed = true;
+        _processor?.Dispose();
+        _processor = null;
         _factory?.Dispose();
         _factory = null;
+        _transcribeLock.Dispose();
     }
 }

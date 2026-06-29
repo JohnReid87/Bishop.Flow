@@ -1,5 +1,4 @@
 using System.IO;
-using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Tray;
 using NAudio.Wave;
 using Serilog;
@@ -8,8 +7,9 @@ namespace Bishop.Flow.Audio;
 
 /// <summary>
 /// Captures the microphone between a push-to-talk press and release in Whisper's native
-/// format (16 kHz, mono, 16-bit PCM), buffers it, and on release writes a playable WAV and
-/// raises <see cref="CaptureCompleted"/>. Recording drives the tray icon to
+/// format (16 kHz, mono, 16-bit PCM), buffers it, and on release builds an in-memory WAV and
+/// raises <see cref="CaptureCompleted"/>. Keeping the clip in memory avoids a disk round-trip
+/// on the latency-sensitive path. Recording drives the tray icon to
 /// <see cref="TrayIconState.Recording"/> and back to <see cref="TrayIconState.Idle"/>.
 /// </summary>
 /// <remarks>
@@ -35,22 +35,20 @@ public sealed class AudioCaptureService : IDisposable
     internal static readonly TimeSpan MinimumClipDuration = TimeSpan.FromMilliseconds(300);
 
     private readonly TrayIconStateMachine _trayState;
-    private readonly AppPaths _paths;
 
     private WaveInEvent? _waveIn;
     private MemoryStream? _buffer;
     private bool _disposed;
 
-    /// <summary>Raised on release with the path to a freshly written WAV ready to transcribe.</summary>
-    public event EventHandler<string>? CaptureCompleted;
+    /// <summary>Raised on release with an in-memory WAV (capture-format header) ready to transcribe.</summary>
+    public event EventHandler<byte[]>? CaptureCompleted;
 
     /// <summary>Raised when no microphone is available — a blocking failure for capture.</summary>
     public event EventHandler? MicrophoneUnavailable;
 
-    public AudioCaptureService(TrayIconStateMachine trayState, AppPaths paths)
+    public AudioCaptureService(TrayIconStateMachine trayState)
     {
         _trayState = trayState;
-        _paths = paths;
     }
 
     /// <summary>
@@ -120,21 +118,31 @@ public sealed class AudioCaptureService : IDisposable
             return;
         }
 
-        string path = Path.Combine(_paths.CaptureDirectory, $"capture-{DateTime.Now:yyyyMMdd-HHmmss-fff}.wav");
-        WriteWav(path, pcm);
-        Log.Information("Captured {Milliseconds:F0} ms to {Path}", duration.TotalMilliseconds, path);
-        CaptureCompleted?.Invoke(this, path);
+        byte[] wav = BuildWav(pcm);
+        Log.Information("Captured {Milliseconds:F0} ms ({Bytes} bytes WAV)", duration.TotalMilliseconds, wav.Length);
+        CaptureCompleted?.Invoke(this, wav);
     }
 
     /// <summary>The real-time duration of <paramref name="byteCount"/> bytes at the capture format.</summary>
     internal static TimeSpan DurationOf(long byteCount) =>
         TimeSpan.FromSeconds(byteCount / (double)CaptureFormat.AverageBytesPerSecond);
 
-    /// <summary>Writes raw PCM bytes to a WAV file with the capture format's header.</summary>
-    internal static void WriteWav(string path, byte[] pcm)
+    /// <summary>
+    /// Wraps raw PCM in an in-memory WAV (capture-format header) for the transcriber, avoiding
+    /// a disk write-then-reopen on the latency path.
+    /// </summary>
+    internal static byte[] BuildWav(byte[] pcm)
     {
-        using var writer = new WaveFileWriter(path, CaptureFormat);
-        writer.Write(pcm, 0, pcm.Length);
+        using var memory = new MemoryStream();
+
+        // WaveFileWriter back-fills the RIFF chunk sizes on dispose, so close it before reading
+        // the buffer. MemoryStream.ToArray works after close, so the bytes survive the dispose.
+        using (var writer = new WaveFileWriter(memory, CaptureFormat))
+        {
+            writer.Write(pcm, 0, pcm.Length);
+        }
+
+        return memory.ToArray();
     }
 
     private void TeardownRecorder()

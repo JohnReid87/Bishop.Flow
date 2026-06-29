@@ -56,7 +56,7 @@ public partial class App : Application
         _tray.QuitRequested += (_, _) => Shutdown();
 
         // Constructed on the UI thread so NAudio marshals its capture callbacks back here.
-        _audioCapture = new AudioCaptureService(TrayState, paths);
+        _audioCapture = new AudioCaptureService(TrayState);
         _audioCapture.CaptureCompleted += OnCaptureCompleted;
         _audioCapture.MicrophoneUnavailable += OnMicrophoneUnavailable;
 
@@ -86,16 +86,15 @@ public partial class App : Application
         }
     }
 
-    private async void OnCaptureCompleted(object? sender, string path)
+    private async void OnCaptureCompleted(object? sender, byte[] wav)
     {
-        Log.Information("Capture ready: {Path}", path);
         if (_transcription is null)
         {
             return;
         }
 
         // The tray returns to Idle inside TranscribeAsync; paste once the transcript is in hand.
-        string? transcript = await _transcription.TranscribeAsync(path);
+        string? transcript = await _transcription.TranscribeAsync(wav);
         _injector?.Inject(transcript);
     }
 
