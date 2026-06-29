@@ -99,11 +99,31 @@ public sealed class TextInjector
         public InputUnion u;
     }
 
+    // The union must carry all three input shapes even though only KEYBDINPUT is used: Windows
+    // sizes INPUT to the largest member (MOUSEINPUT), and SendInput rejects every input — returning
+    // 0 — when the cbSize we pass doesn't match its own sizeof(INPUT) (40 bytes on x64).
     [StructLayout(LayoutKind.Explicit)]
     private struct InputUnion
     {
         [FieldOffset(0)]
+        public MOUSEINPUT mi;
+
+        [FieldOffset(0)]
         public KEYBDINPUT ki;
+
+        [FieldOffset(0)]
+        public HARDWAREINPUT hi;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -114,6 +134,14 @@ public sealed class TextInjector
         public uint dwFlags;
         public uint time;
         public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HARDWAREINPUT
+    {
+        public uint uMsg;
+        public ushort wParamL;
+        public ushort wParamH;
     }
 
     [DllImport("user32.dll", SetLastError = true)]
