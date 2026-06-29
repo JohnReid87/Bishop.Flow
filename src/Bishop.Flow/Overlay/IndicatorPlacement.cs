@@ -10,17 +10,18 @@ namespace Bishop.Flow.Overlay;
 public static class IndicatorPlacement
 {
     /// <summary>
-    /// Positions a <paramref name="size"/>×<paramref name="size"/> dot down-right of the cursor by
-    /// <paramref name="offset"/>, clamped so it stays fully inside the work area. All values are
-    /// physical pixels; <paramref name="workRight"/> / <paramref name="workBottom"/> are the
-    /// exclusive right/bottom edges (left + width, top + height).
+    /// Positions a <paramref name="size"/>×<paramref name="size"/> dot up-left of the cursor, so the
+    /// dot's bottom-right corner sits <paramref name="gap"/> pixels above and left of the cursor
+    /// hotspot, clamped so it stays fully inside the work area. All values are physical pixels;
+    /// <paramref name="workRight"/> / <paramref name="workBottom"/> are the exclusive right/bottom
+    /// edges (left + width, top + height).
     /// </summary>
     public static (int X, int Y) Compute(
-        int cursorX, int cursorY, int offset, int size,
+        int cursorX, int cursorY, int gap, int size,
         int workLeft, int workTop, int workRight, int workBottom)
     {
-        int x = Clamp(cursorX + offset, workLeft, workRight - size);
-        int y = Clamp(cursorY + offset, workTop, workBottom - size);
+        int x = Clamp(cursorX - size - gap, workLeft, workRight - size);
+        int y = Clamp(cursorY - size - gap, workTop, workBottom - size);
         return (x, y);
     }
 

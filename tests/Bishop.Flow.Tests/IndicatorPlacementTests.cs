@@ -11,35 +11,36 @@ public class IndicatorPlacementTests
     private const int Bottom = 1080;
 
     [Fact]
-    public void Compute_CursorWellInsideWorkArea_OffsetsDownAndRight()
+    public void Compute_CursorWellInsideWorkArea_OffsetsUpAndLeft()
     {
         (int x, int y) = IndicatorPlacement.Compute(
-            cursorX: 800, cursorY: 400, offset: 18, size: 14,
+            cursorX: 800, cursorY: 400, gap: 2, size: 14,
             Left, Top, Right, Bottom);
 
-        Assert.Equal(818, x);
-        Assert.Equal(418, y);
+        // Dot's bottom-right corner sits `gap` up-and-left of the cursor: x = cursor - size - gap.
+        Assert.Equal(784, x);
+        Assert.Equal(384, y);
     }
 
     [Fact]
-    public void Compute_CursorNearRightEdge_ClampsDotFullyOnScreen()
+    public void Compute_CursorNearLeftEdge_ClampsDotFullyOnScreen()
     {
         (int x, int _) = IndicatorPlacement.Compute(
-            cursorX: 1915, cursorY: 400, offset: 18, size: 14,
+            cursorX: 5, cursorY: 400, gap: 2, size: 14,
             Left, Top, Right, Bottom);
 
-        // The dot's right edge (x + size) must not exceed the work-area right edge.
-        Assert.Equal(Right - 14, x);
+        // The dot's left edge must not cross the work-area left edge.
+        Assert.Equal(Left, x);
     }
 
     [Fact]
-    public void Compute_CursorNearBottomEdge_ClampsDotFullyOnScreen()
+    public void Compute_CursorNearTopEdge_ClampsDotFullyOnScreen()
     {
         (int _, int y) = IndicatorPlacement.Compute(
-            cursorX: 800, cursorY: 1078, offset: 18, size: 14,
+            cursorX: 800, cursorY: 5, gap: 2, size: 14,
             Left, Top, Right, Bottom);
 
-        Assert.Equal(Bottom - 14, y);
+        Assert.Equal(Top, y);
     }
 
     [Fact]
@@ -47,32 +48,32 @@ public class IndicatorPlacementTests
     {
         // A secondary monitor to the left of the primary: its work area spans negative X.
         (int x, int y) = IndicatorPlacement.Compute(
-            cursorX: -1910, cursorY: 500, offset: 18, size: 14,
+            cursorX: -900, cursorY: 500, gap: 2, size: 14,
             workLeft: -1920, workTop: 0, workRight: 0, workBottom: 1080);
 
-        // Cursor + offset would land at -1892; clamp keeps the dot inside [-1920, 0 - 14].
-        Assert.Equal(-1892, x);
-        Assert.Equal(518, y);
+        // Cursor - size - gap lands at -916; inside [-1920, 0 - 14] so it is not clamped.
+        Assert.Equal(-916, x);
+        Assert.Equal(484, y);
         Assert.True(x >= -1920 && x + 14 <= 0);
     }
 
     [Fact]
-    public void Compute_HighDpiScaledOffsetAndSize_ClampsAgainstScaledWorkArea()
+    public void Compute_HighDpiScaledGapAndSize_AppliesScaledOffset()
     {
-        // 150% scaling: caller passes physical offset/size (18→27, 14→21) and a 2880×1620 work area.
+        // 150% scaling: caller passes physical gap/size (2→3, 14→21) and a 2880×1620 work area.
         (int x, int y) = IndicatorPlacement.Compute(
-            cursorX: 2875, cursorY: 1615, offset: 27, size: 21,
+            cursorX: 1440, cursorY: 810, gap: 3, size: 21,
             workLeft: 0, workTop: 0, workRight: 2880, workBottom: 1620);
 
-        Assert.Equal(2880 - 21, x);
-        Assert.Equal(1620 - 21, y);
+        Assert.Equal(1440 - 21 - 3, x);
+        Assert.Equal(810 - 21 - 3, y);
     }
 
     [Fact]
     public void Compute_DotLargerThanWorkArea_PinsToLowEdgeWithoutThrowing()
     {
         (int x, int y) = IndicatorPlacement.Compute(
-            cursorX: 5, cursorY: 5, offset: 18, size: 100,
+            cursorX: 5, cursorY: 5, gap: 18, size: 100,
             workLeft: 0, workTop: 0, workRight: 40, workBottom: 40);
 
         Assert.Equal(0, x);

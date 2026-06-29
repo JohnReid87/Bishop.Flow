@@ -20,7 +20,7 @@ public partial class RecordingIndicatorWindow : Window
 {
     // Logical (96-DPI) geometry, scaled to physical pixels against the cursor's monitor at show time.
     private const int DotDiameter = 14;
-    private const int CursorOffset = 18;
+    private const int CursorGap = 2;
 
     // Where the window sits while idle: a 1px surface parked far off any monitor, so nothing shows.
     private const int ParkedCoordinate = -10000;
@@ -138,11 +138,11 @@ public partial class RecordingIndicatorWindow : Window
         double scale = DpiScaleFor(monitor);
 
         int size = (int)Math.Round(DotDiameter * scale);
-        int offset = (int)Math.Round(CursorOffset * scale);
+        int gap = (int)Math.Round(CursorGap * scale);
 
         RECT work = WorkAreaFor(monitor);
         (int x, int y) = IndicatorPlacement.Compute(
-            cursor.X, cursor.Y, offset, size,
+            cursor.X, cursor.Y, gap, size,
             work.Left, work.Top, work.Right, work.Bottom);
 
         SetWindowPos(_hwnd, IntPtr.Zero, x, y, size, size, SWP_NOACTIVATE | SWP_NOZORDER);
