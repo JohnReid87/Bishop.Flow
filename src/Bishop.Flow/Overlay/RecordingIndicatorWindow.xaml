@@ -1,0 +1,22 @@
+<Window x:Class="Bishop.Flow.Overlay.RecordingIndicatorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        ResizeMode="NoResize"
+        WindowStartupLocation="Manual"
+        IsHitTestVisible="False"
+        Left="-10000"
+        Top="-10000"
+        Width="1"
+        Height="1">
+    <Grid>
+        <Ellipse x:Name="Dot"
+                 Visibility="Collapsed"
+                 Stretch="Fill" />
+    </Grid>
+</Window>

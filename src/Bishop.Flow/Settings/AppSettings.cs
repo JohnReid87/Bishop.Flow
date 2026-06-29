@@ -17,6 +17,9 @@ public sealed class AppSettings
     /// <summary>Default Whisper model id — the accuracy end of the latency/accuracy lever.</summary>
     public const string DefaultModel = "small.en";
 
+    /// <summary>The recording indicator overlay is shown by default.</summary>
+    public const bool DefaultShowRecordingIndicator = true;
+
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
     public int PushToTalkKey { get; set; } = DefaultPushToTalkKey;
 
@@ -28,4 +31,7 @@ public sealed class AppSettings
     /// latency-vs-accuracy lever; unknown values fall back to the default at load time.
     /// </summary>
     public string Model { get; set; } = DefaultModel;
+
+    /// <summary>Whether to show the cursor-anchored pulsing dot while recording and transcribing.</summary>
+    public bool ShowRecordingIndicator { get; set; } = DefaultShowRecordingIndicator;
 }

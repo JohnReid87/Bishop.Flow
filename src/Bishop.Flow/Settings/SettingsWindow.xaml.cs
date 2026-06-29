@@ -34,6 +34,8 @@ public partial class SettingsWindow : Window
 
         MinClipBox.Text = settings.MinimumClipDurationMs.ToString();
 
+        ShowIndicatorCheck.IsChecked = settings.ShowRecordingIndicator;
+
         // The glossary edits as plain text, one term per line — no extra collection plumbing.
         GlossaryBox.Text = string.Join(Environment.NewLine, glossary.Terms);
 
@@ -105,6 +107,7 @@ public partial class SettingsWindow : Window
             PushToTalkKey = _pttKey,
             MinimumClipDurationMs = minClipMs,
             Model = model.Id,
+            ShowRecordingIndicator = ShowIndicatorCheck.IsChecked ?? AppSettings.DefaultShowRecordingIndicator,
         };
 
         var glossary = new Glossary { Terms = ParseGlossary(GlossaryBox.Text) };

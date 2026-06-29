@@ -32,6 +32,7 @@ public class SettingsStoreTests : IDisposable
         Assert.Equal(AppSettings.DefaultPushToTalkKey, result.Settings.PushToTalkKey);
         Assert.Equal(AppSettings.DefaultModel, result.Settings.Model);
         Assert.Equal(AppSettings.DefaultMinimumClipDurationMs, result.Settings.MinimumClipDurationMs);
+        Assert.Equal(AppSettings.DefaultShowRecordingIndicator, result.Settings.ShowRecordingIndicator);
         // A missing file is written out so the user has something to edit next time.
         Assert.True(File.Exists(_store.FilePath));
     }
@@ -52,7 +53,13 @@ public class SettingsStoreTests : IDisposable
     [Fact]
     public void SaveThenLoad_RoundTripsValues()
     {
-        var saved = new AppSettings { PushToTalkKey = 0x41, MinimumClipDurationMs = 500, Model = "tiny.en" };
+        var saved = new AppSettings
+        {
+            PushToTalkKey = 0x41,
+            MinimumClipDurationMs = 500,
+            Model = "tiny.en",
+            ShowRecordingIndicator = false,
+        };
 
         _store.Save(saved);
         SettingsLoadResult result = _store.Load();
@@ -61,6 +68,7 @@ public class SettingsStoreTests : IDisposable
         Assert.Equal(0x41, result.Settings.PushToTalkKey);
         Assert.Equal(500, result.Settings.MinimumClipDurationMs);
         Assert.Equal("tiny.en", result.Settings.Model);
+        Assert.False(result.Settings.ShowRecordingIndicator);
     }
 
     [Fact]

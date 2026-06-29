@@ -16,6 +16,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
@@ -71,13 +72,19 @@
                    TextWrapping="Wrap"
                    Margin="0,0,0,12" />
 
-        <TextBlock Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2"
+        <CheckBox Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2"
+                  x:Name="ShowIndicatorCheck"
+                  Content="Show recording indicator"
+                  Margin="0,0,0,12"
+                  ToolTip="Show a pulsing dot near the mouse pointer while dictation is live." />
+
+        <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2"
                    Text="Changes take effect after restarting Bishop Flow."
                    TextWrapping="Wrap"
                    Opacity="0.7"
                    Margin="0,0,0,16" />
 
-        <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2"
+        <StackPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right">
             <Button Content="Save"

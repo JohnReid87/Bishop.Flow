@@ -4,6 +4,7 @@ using Bishop.Flow.Audio;
 using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Injection;
 using Bishop.Flow.Input;
+using Bishop.Flow.Overlay;
 using Bishop.Flow.Settings;
 using Bishop.Flow.Transcription;
 using Bishop.Flow.Tray;
@@ -28,6 +29,7 @@ public partial class App : Application
     private Glossary _glossary = new();
     private SettingsWindow? _settingsWindow;
     private TrayIconController? _tray;
+    private RecordingIndicatorWindow? _recordingIndicator;
     private PushToTalkHook? _pttHook;
     private AudioCaptureService? _audioCapture;
     private WhisperTranscriptionService? _transcription;
@@ -75,6 +77,13 @@ public partial class App : Application
         if (load.Status != SettingsLoadStatus.Loaded)
         {
             _tray.ShowBalloon("Bishop Flow", "Settings couldn't be read — using defaults");
+        }
+
+        // Click-through overlay that pulses a dot at the cursor while recording/transcribing. Gated
+        // on the user setting; when disabled we simply never create it, so it no-ops entirely.
+        if (_settings.ShowRecordingIndicator)
+        {
+            _recordingIndicator = new RecordingIndicatorWindow(TrayState);
         }
 
         // Constructed on the UI thread so NAudio marshals its capture callbacks back here.
@@ -162,6 +171,7 @@ public partial class App : Application
         _pttHook?.Dispose();
         _audioCapture?.Dispose();
         _transcription?.Dispose();
+        _recordingIndicator?.Close();
         _tray?.Dispose();
         _instanceGuard?.Dispose();
         _logger?.Dispose();
