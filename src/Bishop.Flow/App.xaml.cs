@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using Bishop.Flow.Audio;
 using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Input;
+using Bishop.Flow.Transcription;
 using Bishop.Flow.Tray;
 using Serilog;
 using Serilog.Core;
@@ -22,6 +23,7 @@ public partial class App : Application
     private TrayIconController? _tray;
     private PushToTalkHook? _pttHook;
     private AudioCaptureService? _audioCapture;
+    private WhisperTranscriptionService? _transcription;
 
     /// <summary>The tray state machine. Later cards drive transitions through this.</summary>
     public TrayIconStateMachine TrayState { get; } = new();
@@ -53,15 +55,42 @@ public partial class App : Application
 
         // Constructed on the UI thread so NAudio marshals its capture callbacks back here.
         _audioCapture = new AudioCaptureService(TrayState, paths);
-        _audioCapture.CaptureCompleted += (_, path) => Log.Information("Capture ready: {Path}", path);
+        _audioCapture.CaptureCompleted += OnCaptureCompleted;
         _audioCapture.MicrophoneUnavailable += OnMicrophoneUnavailable;
+
+        // Loads the Whisper model warm. Fire-and-forget: the tray shows the downloading/loading
+        // state and PTT stays inert until IsReady flips true.
+        _transcription = new WhisperTranscriptionService(TrayState, paths);
+        _transcription.ModelDownloadFailed += OnModelDownloadFailed;
+        _ = _transcription.WarmUpAsync();
 
         // Installed on the UI thread so its low-level callbacks ride the WPF message pump.
         _pttHook = new PushToTalkHook();
-        _pttHook.PttPressed += (_, _) => _audioCapture.Start();
+        _pttHook.PttPressed += OnPttPressed;
         _pttHook.PttReleased += (_, _) => _audioCapture.Stop();
         _pttHook.Install();
     }
+
+    private void OnPttPressed(object? sender, EventArgs e)
+    {
+        // Until the model is warm, a press does nothing — there is nothing to transcribe into.
+        if (_transcription?.IsReady == true)
+        {
+            _audioCapture?.Start();
+        }
+    }
+
+    private async void OnCaptureCompleted(object? sender, string path)
+    {
+        Log.Information("Capture ready: {Path}", path);
+        if (_transcription is not null)
+        {
+            await _transcription.TranscribeAsync(path);
+        }
+    }
+
+    private void OnModelDownloadFailed(object? sender, EventArgs e) =>
+        _tray?.ShowBalloon("Bishop Flow", "Model download failed — check your connection");
 
     private void OnMicrophoneUnavailable(object? sender, EventArgs e) =>
         _tray?.ShowBalloon("Bishop Flow", "No microphone found — cannot capture audio");
@@ -84,6 +113,7 @@ public partial class App : Application
         Log.Information("Bishop Flow exiting");
         _pttHook?.Dispose();
         _audioCapture?.Dispose();
+        _transcription?.Dispose();
         _tray?.Dispose();
         _instanceGuard?.Dispose();
         _logger?.Dispose();
