@@ -240,11 +240,23 @@
                                 Background="{TemplateBinding Background}"
                                 Padding="10,5"
                                 SnapsToDevicePixels="True">
-                            <ContentPresenter ContentSource="Header"
-                                              RecognizesAccessKey="True"
-                                              VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal">
+                                <!-- A leading tick for checkable items (e.g. "Moron mode"). Collapsed
+                                     takes no width, so plain header-only items keep the gutter-free look
+                                     card 25 introduced; the IsChecked trigger reveals it only when on. -->
+                                <TextBlock x:Name="Check"
+                                           Text="✓ "
+                                           Visibility="Collapsed"
+                                           VerticalAlignment="Center" />
+                                <ContentPresenter ContentSource="Header"
+                                                  RecognizesAccessKey="True"
+                                                  VerticalAlignment="Center" />
+                            </StackPanel>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                            </Trigger>
                             <Trigger Property="IsHighlighted" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentBrush}" />
                                 <Setter Property="Foreground" Value="#FFFFFF" />
