@@ -1,0 +1,131 @@
+using System.Windows.Input;
+using Bishop.Flow.Audio;
+using Bishop.Flow.Transcription;
+using Serilog;
+
+namespace Bishop.Flow.Settings;
+
+/// <summary>
+/// View-independent presenter behind <see cref="SettingsWindow"/>. Holds the window's editable state
+/// (the captured hotkey and whether a capture is in progress, the chosen model/device/indicator, and
+/// the raw min-clip and glossary text), runs the hotkey-capture state machine, and orchestrates the
+/// save through the injected <see cref="SettingsStore"/>/<see cref="GlossaryStore"/> seams. Keeping
+/// this off the <see cref="System.Windows.Window"/> lets the behaviour be unit-tested without driving
+/// a live window, so the code-behind reduces to view wiring.
+/// </summary>
+internal sealed class SettingsViewModel
+{
+    private readonly SettingsStore _store;
+    private readonly GlossaryStore _glossaryStore;
+
+    // Discord mode is toggled from the tray, not this window; carry the current value through Save
+    // so a settings save doesn't reset it to false and lose it on the next launch.
+    private readonly bool _discordModeEnabled;
+
+    public SettingsViewModel(AppSettings settings, SettingsStore store, GlossaryStore glossaryStore)
+    {
+        _store = store;
+        _glossaryStore = glossaryStore;
+
+        PttKey = settings.PushToTalkKey;
+        _discordModeEnabled = settings.DiscordModeEnabled;
+    }
+
+    /// <summary>The captured push-to-talk virtual-key code.</summary>
+    public int PttKey { get; private set; }
+
+    /// <summary>True while the bind button is waiting for the next key press to rebind the hotkey.</summary>
+    public bool IsCapturingHotkey { get; private set; }
+
+    /// <summary>The chosen Whisper model, or null to fall back to the default on save.</summary>
+    public WhisperModel? Model { get; set; }
+
+    /// <summary>The raw minimum-clip text; validated (and defaulted) on save.</summary>
+    public string MinClipText { get; set; } = string.Empty;
+
+    /// <summary>Whether to show the recording indicator, or null to fall back to the default on save.</summary>
+    public bool? ShowIndicator { get; set; }
+
+    /// <summary>The chosen audio device, or null to fall back to the system default on save.</summary>
+    public AudioDeviceOption? AudioDevice { get; set; }
+
+    /// <summary>The raw glossary text, one term per line; parsed on save.</summary>
+    public string GlossaryText { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Raised after any successful save carrying the persisted values, so the host can refresh its
+    /// in-memory copies. Mirrors the event the window forwards to the host.
+    /// </summary>
+    public event EventHandler<SettingsSavedEventArgs>? SettingsSaved;
+
+    /// <summary>The bind button's label: a prompt while capturing, otherwise the bound key's name.</summary>
+    public string HotkeyButtonLabel =>
+        IsCapturingHotkey ? "Press a key…" : SettingsFormLogic.DescribeKey(PttKey);
+
+    /// <summary>Enters hotkey-capture mode so the next key press rebinds the push-to-talk key.</summary>
+    public void BeginHotkeyCapture() => IsCapturingHotkey = true;
+
+    /// <summary>
+    /// Feeds a key press into the capture state machine. Returns <c>false</c> when no capture is in
+    /// progress (so the caller leaves the event alone); otherwise consumes the press and returns
+    /// <c>true</c>. Escape abandons the capture, leaving the prior key in place; any other key rebinds
+    /// (a key that does not map to a virtual-key code is ignored so the prior binding survives).
+    /// </summary>
+    public bool CaptureHotkey(Key key, Key systemKey)
+    {
+        if (!IsCapturingHotkey)
+        {
+            return false;
+        }
+
+        // System keys (Alt-combinations) surface through SystemKey; unwrap so they bind too.
+        Key effective = key == Key.System ? systemKey : key;
+
+        // Escape abandons the capture rather than rebinding, leaving the prior key in place.
+        if (effective == Key.Escape)
+        {
+            IsCapturingHotkey = false;
+            return true;
+        }
+
+        int vk = KeyInterop.VirtualKeyFromKey(effective);
+        if (vk != 0)
+        {
+            PttKey = vk;
+        }
+
+        IsCapturingHotkey = false;
+        return true;
+    }
+
+    /// <summary>
+    /// Persists the current state through the settings and glossary stores. Returns <c>true</c> on
+    /// success (after raising <see cref="SettingsSaved"/>); on failure logs and returns <c>false</c>
+    /// so the caller leaves the window open and surfaces the error.
+    /// </summary>
+    public bool TrySave()
+    {
+        var settings = SettingsFormLogic.BuildSettings(
+            PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled);
+
+        var glossary = new Glossary { Terms = SettingsFormLogic.ParseGlossary(GlossaryText) };
+
+        try
+        {
+            _store.Save(settings);
+            _glossaryStore.Save(glossary);
+            Log.Information(
+                "Settings saved (key {Key}, model {Model}, device {Device}, minClip {MinClip} ms, {GlossaryCount} glossary terms)",
+                settings.PushToTalkKey, settings.Model,
+                settings.AudioDevice.Length == 0 ? "system default" : settings.AudioDevice,
+                settings.MinimumClipDurationMs, glossary.Terms.Count);
+            SettingsSaved?.Invoke(this, new SettingsSavedEventArgs(settings, glossary));
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to save settings");
+            return false;
+        }
+    }
+}

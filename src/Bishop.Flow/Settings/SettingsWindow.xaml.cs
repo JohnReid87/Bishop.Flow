@@ -1,9 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Bishop.Flow.Audio;
 using Bishop.Flow.Transcription;
-using Serilog;
 
 namespace Bishop.Flow.Settings;
 
@@ -12,14 +12,15 @@ namespace Bishop.Flow.Settings;
 /// through <see cref="SettingsStore"/> on Save. Changes are persisted, not applied live — the
 /// hook, capture gate, and model are all wired at startup, so a restart picks up the new values.
 /// </summary>
+/// <remarks>
+/// This code-behind is pure view glue over <see cref="SettingsViewModel"/>: it binds controls to the
+/// view-model and forwards events. The testable behaviour (hotkey capture, save orchestration) lives
+/// in the view-model, so this class is excluded from coverage like the app's other WPF shell parts.
+/// </remarks>
+[ExcludeFromCodeCoverage]
 public partial class SettingsWindow : Window
 {
-    private readonly SettingsStore _store;
-    private readonly GlossaryStore _glossaryStore;
-
-    private int _pttKey;
-    private bool _capturingHotkey;
-    private readonly bool _discordModeEnabled;
+    private readonly SettingsViewModel _vm;
 
     /// <summary>
     /// Raised after a successful "Save &amp; Restart" so the host can relaunch the app to apply the
@@ -36,17 +37,12 @@ public partial class SettingsWindow : Window
 
     public SettingsWindow(AppSettings settings, SettingsStore store, Glossary glossary, GlossaryStore glossaryStore)
     {
-        _store = store;
-        _glossaryStore = glossaryStore;
+        _vm = new SettingsViewModel(settings, store, glossaryStore);
+        _vm.SettingsSaved += (_, e) => SettingsSaved?.Invoke(this, e);
 
         InitializeComponent();
 
-        _pttKey = settings.PushToTalkKey;
         UpdateHotkeyButton();
-
-        // Discord mode is toggled from the tray, not this window; carry the current value through Save
-        // so a settings save doesn't reset it to false and lose it on the next launch.
-        _discordModeEnabled = settings.DiscordModeEnabled;
 
         ModelCombo.ItemsSource = WhisperModel.All;
         ModelCombo.SelectedItem = WhisperModel.FromId(settings.Model);
@@ -89,41 +85,20 @@ public partial class SettingsWindow : Window
 
     private void HotkeyButton_Click(object sender, RoutedEventArgs e)
     {
-        _capturingHotkey = true;
-        HotkeyButton.Content = "Press a key…";
+        _vm.BeginHotkeyCapture();
+        UpdateHotkeyButton();
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (!_capturingHotkey)
+        if (_vm.CaptureHotkey(e.Key, e.SystemKey))
         {
-            return;
-        }
-
-        // System keys (Alt-combinations) surface through SystemKey; unwrap so they bind too.
-        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-
-        // Escape abandons the capture rather than rebinding, leaving the prior key in place.
-        if (key == Key.Escape)
-        {
-            _capturingHotkey = false;
             UpdateHotkeyButton();
             e.Handled = true;
-            return;
         }
-
-        int vk = KeyInterop.VirtualKeyFromKey(key);
-        if (vk != 0)
-        {
-            _pttKey = vk;
-        }
-
-        _capturingHotkey = false;
-        UpdateHotkeyButton();
-        e.Handled = true;
     }
 
-    private void UpdateHotkeyButton() => HotkeyButton.Content = SettingsFormLogic.DescribeKey(_pttKey);
+    private void UpdateHotkeyButton() => HotkeyButton.Content = _vm.HotkeyButtonLabel;
 
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
@@ -145,41 +120,25 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// Persists the current form values through the settings and glossary stores. Returns
-    /// <c>true</c> on success; on failure logs, shows a warning, and returns <c>false</c> so the
-    /// caller leaves the window open.
+    /// Pushes the live control values into the view-model and persists them. On failure shows a
+    /// warning and returns <c>false</c> so the caller leaves the window open.
     /// </summary>
     private bool TrySave()
     {
-        var settings = SettingsFormLogic.BuildSettings(
-            _pttKey,
-            ModelCombo.SelectedItem as WhisperModel,
-            MinClipBox.Text,
-            ShowIndicatorCheck.IsChecked,
-            AudioDeviceCombo.SelectedItem as AudioDeviceOption,
-            _discordModeEnabled);
+        _vm.Model = ModelCombo.SelectedItem as WhisperModel;
+        _vm.MinClipText = MinClipBox.Text;
+        _vm.ShowIndicator = ShowIndicatorCheck.IsChecked;
+        _vm.AudioDevice = AudioDeviceCombo.SelectedItem as AudioDeviceOption;
+        _vm.GlossaryText = GlossaryBox.Text;
 
-        var glossary = new Glossary { Terms = SettingsFormLogic.ParseGlossary(GlossaryBox.Text) };
-
-        try
+        if (_vm.TrySave())
         {
-            _store.Save(settings);
-            _glossaryStore.Save(glossary);
-            Log.Information(
-                "Settings saved (key {Key}, model {Model}, device {Device}, minClip {MinClip} ms, {GlossaryCount} glossary terms)",
-                settings.PushToTalkKey, settings.Model,
-                settings.AudioDevice.Length == 0 ? "system default" : settings.AudioDevice,
-                settings.MinimumClipDurationMs, glossary.Terms.Count);
-            SettingsSaved?.Invoke(this, new SettingsSavedEventArgs(settings, glossary));
             return true;
         }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Failed to save settings");
-            MessageBox.Show(this, "Could not save settings. See the log for details.", "Bishop Flow",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-            return false;
-        }
+
+        MessageBox.Show(this, "Could not save settings. See the log for details.", "Bishop Flow",
+            MessageBoxButton.OK, MessageBoxImage.Warning);
+        return false;
     }
 
     // IsCancel only auto-closes a window opened with ShowDialog(); this window is modeless (Show()),
