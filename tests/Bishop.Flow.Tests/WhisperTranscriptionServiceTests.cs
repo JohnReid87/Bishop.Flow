@@ -74,6 +74,37 @@ public class WhisperTranscriptionServiceTests
     }
 
     [Theory]
+    [InlineData(". so anyway I was thinking", "so anyway I was thinking")] // stray leading full stop
+    [InlineData("... and then", "and then")] // leading ellipsis written as three dots
+    [InlineData("… and then", "and then")] // leading ellipsis as a single glyph
+    [InlineData(", well", "well")] // leading comma
+    [InlineData(".,  . hello", "hello")] // mixed run of punctuation and whitespace
+    public void CombineSegments_StripsLeadingSentencePunctuation(string segment, string expected)
+    {
+        Assert.Equal(expected, WhisperTranscriptionService.CombineSegments([segment]));
+    }
+
+    [Theory]
+    [InlineData(".")]
+    [InlineData("...")]
+    [InlineData("…")]
+    [InlineData("  .,  ")]
+    public void CombineSegments_OnlyPunctuation_CollapsesToEmpty(string segment)
+    {
+        Assert.Equal(string.Empty, WhisperTranscriptionService.CombineSegments([segment]));
+    }
+
+    [Theory]
+    [InlineData(" £5 please", "£5 please")] // currency symbol is intentional
+    [InlineData(" #hashtag", "#hashtag")] // hash is intentional
+    [InlineData(" \"quoted\"", "\"quoted\"")] // opening quote is intentional
+    [InlineData(" 42 down", "42 down")] // leading digit is intentional
+    public void CombineSegments_LeadingSymbolOrAlphanumeric_IsUnchanged(string segment, string expected)
+    {
+        Assert.Equal(expected, WhisperTranscriptionService.CombineSegments([segment]));
+    }
+
+    [Theory]
     [InlineData(RuntimeLibrary.Cuda, "GPU (CUDA)")]
     [InlineData(RuntimeLibrary.Cuda12, "GPU (CUDA)")]
     [InlineData(RuntimeLibrary.Vulkan, "GPU (Vulkan)")]

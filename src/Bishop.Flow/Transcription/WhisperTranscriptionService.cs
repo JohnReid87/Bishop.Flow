@@ -189,6 +189,9 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
     /// <summary>
     /// Joins Whisper's per-segment text into a single raw transcript. Segments arrive with
     /// leading spaces, so a plain concatenation followed by a trim yields natural spacing.
+    /// A leading run of whitespace, full stops, commas and ellipses is then stripped: Whisper
+    /// occasionally prefixes a stray '.' or ',' (or an ellipsis) when the start of speech is
+    /// clipped by a slightly-late capture, and nothing else removes it.
     /// </summary>
     internal static string CombineSegments(IEnumerable<string> segments)
     {
@@ -198,8 +201,27 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
             builder.Append(segment);
         }
 
-        return builder.ToString().Trim();
+        return StripLeadingSentencePunctuation(builder.ToString().Trim());
     }
+
+    /// <summary>
+    /// Drops a leading run of whitespace, full stops, commas and ellipses from a transcript while
+    /// leaving an intentional leading letter, digit, currency symbol, quote or bracket untouched.
+    /// A transcript that is nothing but such punctuation collapses to an empty string.
+    /// </summary>
+    private static string StripLeadingSentencePunctuation(string transcript)
+    {
+        int start = 0;
+        while (start < transcript.Length && IsLeadingStrippable(transcript[start]))
+        {
+            start++;
+        }
+
+        return start == 0 ? transcript : transcript[start..];
+    }
+
+    private static bool IsLeadingStrippable(char c) =>
+        char.IsWhiteSpace(c) || c is '.' or ',' or '…';
 
     /// <summary>
     /// Ensures the model is on disk (downloading it on a cache miss) and loads it warm. Safe to
