@@ -26,7 +26,7 @@ namespace Bishop.Flow.Audio;
 /// the UI thread without extra dispatching.
 /// </para>
 /// </remarks>
-public sealed class AudioCaptureService : IDisposable
+public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 {
     /// <summary>Whisper's native capture format: 16 kHz, 16-bit, mono PCM.</summary>
     internal static readonly WaveFormat CaptureFormat = new(16000, 16, 1);

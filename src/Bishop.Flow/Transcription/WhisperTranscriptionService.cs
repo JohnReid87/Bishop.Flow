@@ -24,7 +24,7 @@ namespace Bishop.Flow.Transcription;
 /// stays responsive while a large model is pulled or loaded. Tray transitions therefore resume on
 /// the UI thread. The native inference in <see cref="TranscribeAsync"/> is likewise offloaded.
 /// </remarks>
-public sealed class WhisperTranscriptionService : IDisposable
+public sealed class WhisperTranscriptionService : ITranscriptionService, IDisposable
 {
     /// <summary>
     /// Whisper inference threads. Whisper scales with physical cores, not logical ones, so half

@@ -6,6 +6,7 @@ using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Injection;
 using Bishop.Flow.Input;
 using Bishop.Flow.Overlay;
+using Bishop.Flow.Pipeline;
 using Bishop.Flow.Settings;
 using Bishop.Flow.Transcription;
 using Bishop.Flow.Tray;
@@ -40,10 +41,10 @@ public partial class App : Application
     private PushToTalkHook? _pttHook;
     private AudioCaptureService? _audioCapture;
     private WhisperTranscriptionService? _transcription;
-    private TextInjector? _injector;
+    private DictationPipeline? _pipeline;
 
     /// <summary>The tray state machine. Later cards drive transitions through this.</summary>
-    public TrayIconStateMachine TrayState { get; } = new();
+    private TrayIconStateMachine TrayState { get; } = new();
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -102,7 +103,6 @@ public partial class App : Application
         _audioCapture = new AudioCaptureService(
             TrayState,
             TimeSpan.FromMilliseconds(Math.Max(0, _settings.MinimumClipDurationMs)));
-        _audioCapture.CaptureCompleted += OnCaptureCompleted;
         _audioCapture.MicrophoneUnavailable += OnMicrophoneUnavailable;
 
         // Loads the Whisper model warm. Fire-and-forget: the tray shows the downloading/loading
@@ -120,12 +120,15 @@ public partial class App : Application
 
         // Pastes the finished transcript into the focused field. Given the UI Dispatcher so its
         // clipboard set runs on this STA thread.
-        _injector = new TextInjector(Dispatcher);
+        var injector = new TextInjector(Dispatcher);
+
+        // The pipeline owns the PTT -> capture -> transcribe -> inject wiring; App just builds the
+        // services and hands them over.
+        _pipeline = new DictationPipeline(_audioCapture, _transcription, injector);
 
         // Installed on the UI thread so its low-level callbacks ride the WPF message pump.
         _pttHook = new PushToTalkHook(_settings.PushToTalkKey);
-        _pttHook.PttPressed += OnPttPressed;
-        _pttHook.PttReleased += (_, _) => _audioCapture.Stop();
+        _pipeline.Attach(_pttHook);
         _pttHook.Install();
     }
 
@@ -186,36 +189,6 @@ public partial class App : Application
         Shutdown();
     }
 
-    private void OnPttPressed(object? sender, EventArgs e)
-    {
-        // Until the model is warm, a press does nothing — there is nothing to transcribe into.
-        if (_transcription?.IsReady == true)
-        {
-            _audioCapture?.Start();
-        }
-    }
-
-    // Event handlers can't be awaited, so we fire the pipeline and observe its Task rather than
-    // letting it run as async void — an unobserved fault on this path (native Whisper crash, OOM)
-    // would otherwise reach the Dispatcher and terminate the process with no log. This is the
-    // hottest path in the app: it runs on every key release.
-    private void OnCaptureCompleted(object? sender, byte[] wav) =>
-        _ = ProcessCaptureAsync(wav).ContinueWith(
-            t => Log.Error(t.Exception, "Capture pipeline failed"),
-            TaskContinuationOptions.OnlyOnFaulted);
-
-    private async Task ProcessCaptureAsync(byte[] wav)
-    {
-        if (_transcription is null)
-        {
-            return;
-        }
-
-        // The tray returns to Idle inside TranscribeAsync; paste once the transcript is in hand.
-        string? transcript = await _transcription.TranscribeAsync(wav);
-        _injector?.Inject(transcript);
-    }
-
     private void OnModelDownloadFailed(object? sender, EventArgs e) =>
         _tray?.ShowBalloon("Bishop Flow", "Model download failed — check your connection");
 
@@ -255,6 +228,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         Log.Information("Bishop Flow exiting");
+        _pipeline?.Detach();
         _pttHook?.Dispose();
         _audioCapture?.Dispose();
         _transcription?.Dispose();
