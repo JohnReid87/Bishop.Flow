@@ -145,7 +145,10 @@ public partial class RecordingIndicatorWindow : Window
             cursor.X, cursor.Y, gap, size,
             work.Left, work.Top, work.Right, work.Bottom);
 
-        SetWindowPos(_hwnd, IntPtr.Zero, x, y, size, size, SWP_NOACTIVATE | SWP_NOZORDER);
+        // Re-assert HWND_TOPMOST on every tick (no SWP_NOZORDER): if another window grabs the
+        // foreground and pushes us down the z-order mid-recording, the next ~60Hz reposition
+        // raises the dot back into the topmost band, so it self-heals over a normal app window.
+        SetWindowPos(_hwnd, HWND_TOPMOST, x, y, size, size, SWP_NOACTIVATE);
     }
 
     protected override void OnClosed(EventArgs e)
@@ -222,6 +225,8 @@ public partial class RecordingIndicatorWindow : Window
 
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
+
+    private static readonly IntPtr HWND_TOPMOST = new(-1);
 
     private const uint MONITOR_DEFAULTTONEAREST = 2;
     private const int MDT_EFFECTIVE_DPI = 0;
