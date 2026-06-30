@@ -21,6 +21,8 @@ public static class GlossaryPrompt
     internal const int MaxPromptTokens = 200;
 
     private const string Prefix = "Glossary: ";
+    private const string Separator = ", ";
+    private const string Suffix = ".";
 
     /// <summary>
     /// Builds the initial-prompt string from <paramref name="terms"/>, skipping blank entries and
@@ -48,6 +50,12 @@ public static class GlossaryPrompt
             return kept;
         }
 
+        // Track the composed prompt's length incrementally rather than recomposing the whole
+        // "Glossary: a, b, c." string each iteration (O(n^2) on a per-keystroke hot path). The
+        // composed form is the prefix plus the trailing suffix; each kept term adds its own length,
+        // and every term after the first also adds a separator.
+        int composedLength = Prefix.Length + Suffix.Length;
+
         foreach (string? term in terms)
         {
             string trimmed = term?.Trim() ?? string.Empty;
@@ -56,14 +64,16 @@ public static class GlossaryPrompt
                 continue;
             }
 
-            kept.Add(trimmed);
-            if (EstimateTokens(Compose(kept)) > MaxPromptTokens)
+            int marginal = trimmed.Length + (kept.Count > 0 ? Separator.Length : 0);
+            if (EstimateTokens(composedLength + marginal) > MaxPromptTokens)
             {
-                // This term tipped the prompt over budget: drop it and stop — the curated subset
-                // is whatever fit before it.
-                kept.RemoveAt(kept.Count - 1);
+                // This term would tip the prompt over budget: stop without adding it — the curated
+                // subset is whatever fit before it (earliest kept, latest dropped).
                 break;
             }
+
+            kept.Add(trimmed);
+            composedLength += marginal;
         }
 
         return kept;
@@ -77,5 +87,7 @@ public static class GlossaryPrompt
     /// several sub-word tokens, so ~3 chars/token errs high and stops the curation early rather than
     /// overrunning the prompt window.
     /// </summary>
-    internal static int EstimateTokens(string text) => (text.Length + 2) / 3;
+    internal static int EstimateTokens(string text) => EstimateTokens(text.Length);
+
+    private static int EstimateTokens(int length) => (length + 2) / 3;
 }
