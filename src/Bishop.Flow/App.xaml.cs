@@ -75,8 +75,8 @@ public partial class App : Application
         // Load user settings before standing up the services that consume them. A missing or
         // corrupt file falls back to defaults; the fallback is surfaced via a tray balloon below.
         _settingsStore = new SettingsStore(paths);
-        SettingsLoadResult load = _settingsStore.Load();
-        _settings = load.Settings;
+        JsonFileLoadResult<AppSettings> load = _settingsStore.Load();
+        _settings = load.Value;
 
         // The glossary primes Whisper's decoder toward .NET spellings. Like settings, a missing or
         // corrupt file falls back to the seeded defaults so startup always has a usable list.
@@ -87,7 +87,7 @@ public partial class App : Application
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
 
-        if (load.Status != SettingsLoadStatus.Loaded)
+        if (load.Status != JsonFileLoadStatus.Loaded)
         {
             _tray.ShowBalloon("Bishop Flow", "Settings couldn't be read — using defaults");
         }

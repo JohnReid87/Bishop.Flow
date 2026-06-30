@@ -75,7 +75,7 @@ public class GlossaryStoreTests : IDisposable
     [InlineData("[]")]
     public void TryParse_MalformedDocument_ReturnsNull(string json)
     {
-        Assert.Null(GlossaryStore.TryParse(json));
+        Assert.Null(JsonFileStore<Glossary>.TryParse(json));
     }
 
     public void Dispose()

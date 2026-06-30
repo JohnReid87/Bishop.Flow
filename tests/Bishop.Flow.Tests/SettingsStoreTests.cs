@@ -26,13 +26,13 @@ public class SettingsStoreTests : IDisposable
     [Fact]
     public void Load_MissingFile_ReturnsDefaultsAndWritesThemOut()
     {
-        SettingsLoadResult result = _store.Load();
+        JsonFileLoadResult<AppSettings> result = _store.Load();
 
-        Assert.Equal(SettingsLoadStatus.Missing, result.Status);
-        Assert.Equal(AppSettings.DefaultPushToTalkKey, result.Settings.PushToTalkKey);
-        Assert.Equal(AppSettings.DefaultModel, result.Settings.Model);
-        Assert.Equal(AppSettings.DefaultMinimumClipDurationMs, result.Settings.MinimumClipDurationMs);
-        Assert.Equal(AppSettings.DefaultShowRecordingIndicator, result.Settings.ShowRecordingIndicator);
+        Assert.Equal(JsonFileLoadStatus.Missing, result.Status);
+        Assert.Equal(AppSettings.DefaultPushToTalkKey, result.Value.PushToTalkKey);
+        Assert.Equal(AppSettings.DefaultModel, result.Value.Model);
+        Assert.Equal(AppSettings.DefaultMinimumClipDurationMs, result.Value.MinimumClipDurationMs);
+        Assert.Equal(AppSettings.DefaultShowRecordingIndicator, result.Value.ShowRecordingIndicator);
         // A missing file is written out so the user has something to edit next time.
         Assert.True(File.Exists(_store.FilePath));
     }
@@ -42,10 +42,10 @@ public class SettingsStoreTests : IDisposable
     {
         File.WriteAllText(_store.FilePath, "{ this is not valid json");
 
-        SettingsLoadResult result = _store.Load();
+        JsonFileLoadResult<AppSettings> result = _store.Load();
 
-        Assert.Equal(SettingsLoadStatus.Corrupt, result.Status);
-        Assert.Equal(AppSettings.DefaultPushToTalkKey, result.Settings.PushToTalkKey);
+        Assert.Equal(JsonFileLoadStatus.Corrupt, result.Status);
+        Assert.Equal(AppSettings.DefaultPushToTalkKey, result.Value.PushToTalkKey);
         // The user's (broken) file is preserved so they can repair it rather than silently lose it.
         Assert.Equal("{ this is not valid json", File.ReadAllText(_store.FilePath));
     }
@@ -62,13 +62,13 @@ public class SettingsStoreTests : IDisposable
         };
 
         _store.Save(saved);
-        SettingsLoadResult result = _store.Load();
+        JsonFileLoadResult<AppSettings> result = _store.Load();
 
-        Assert.Equal(SettingsLoadStatus.Loaded, result.Status);
-        Assert.Equal(0x41, result.Settings.PushToTalkKey);
-        Assert.Equal(500, result.Settings.MinimumClipDurationMs);
-        Assert.Equal("tiny.en", result.Settings.Model);
-        Assert.False(result.Settings.ShowRecordingIndicator);
+        Assert.Equal(JsonFileLoadStatus.Loaded, result.Status);
+        Assert.Equal(0x41, result.Value.PushToTalkKey);
+        Assert.Equal(500, result.Value.MinimumClipDurationMs);
+        Assert.Equal("tiny.en", result.Value.Model);
+        Assert.False(result.Value.ShowRecordingIndicator);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public class SettingsStoreTests : IDisposable
     [InlineData("[]")]
     public void TryParse_MalformedDocument_ReturnsNull(string json)
     {
-        Assert.Null(SettingsStore.TryParse(json));
+        Assert.Null(JsonFileStore<AppSettings>.TryParse(json));
     }
 
     public void Dispose()
