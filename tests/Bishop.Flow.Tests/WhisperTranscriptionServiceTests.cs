@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Transcription;
@@ -188,6 +190,103 @@ public class WhisperTranscriptionServiceTests
         await WhisperTranscriptionService.CopyWithProgressAsync(source, destination, progress: null);
 
         Assert.Equal(payload, destination.ToArray());
+    }
+
+    [Fact]
+    public void CreateDownloadProgress_ReportsOnPercentAdvanceAndClampsToNinetyNine()
+    {
+        // The throttle fires DownloadProgressChanged only when the integer percentage advances (or
+        // ~500 ms elapses); a fast download mustn't spam the tray. With reports landing within the
+        // same millisecond, the percentage threshold is the only thing that lets one through.
+        var service = NewService();
+        var events = new List<ModelDownloadProgressEventArgs>();
+        service.DownloadProgressChanged += (_, e) => events.Add(e);
+
+        long total = WhisperModel.SmallEn.SizeBytes;
+
+        // Progress<T> captures SynchronizationContext.Current at construction and posts callbacks to
+        // it. An inline context runs them synchronously, so the throttling is deterministic to assert.
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new InlineSynchronizationContext());
+        try
+        {
+            IProgress<long> progress = service.CreateDownloadProgress();
+
+            progress.Report(0); // 0% — the first report always advances past the -1 seed.
+            progress.Report(total / 1000); // still 0% (<1% in) — throttled out.
+            progress.Report(total / 50); // 2% — advances, fires.
+            progress.Report(total); // 100% of bytes clamps to 99% — advances, fires.
+            progress.Report(total * 2); // over-reported bytes still clamp to 99% — throttled out.
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            service.Dispose();
+        }
+
+        Assert.Equal(3, events.Count);
+        Assert.All(events, e => Assert.Equal(WhisperModel.SmallEn.Id, e.ModelId));
+        Assert.All(events, e => Assert.Equal(total, e.TotalBytes));
+        Assert.Equal(new long[] { 0, total / 50, total }, events.ConvertAll(e => e.BytesReceived));
+    }
+
+    [Fact]
+    public void CreateDownloadProgress_ZeroTotalSize_StaysAtZeroPercentAndReportsOnce()
+    {
+        // A model with no known size can't yield a percentage, so the throttle pins percent at 0 and
+        // only the first report gets through — guarding the total > 0 branch against a divide-by-zero.
+        var model = WhisperModel.SmallEn with { SizeBytes = 0 };
+        var service = new WhisperTranscriptionService(new RecordingStatusReporter(), NewPaths(), model);
+        var events = new List<ModelDownloadProgressEventArgs>();
+        service.DownloadProgressChanged += (_, e) => events.Add(e);
+
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new InlineSynchronizationContext());
+        try
+        {
+            IProgress<long> progress = service.CreateDownloadProgress();
+
+            progress.Report(0);
+            progress.Report(1_000);
+            progress.Report(2_000);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            service.Dispose();
+        }
+
+        Assert.Single(events);
+        Assert.Equal(0, events[0].BytesReceived);
+        Assert.Equal(0, events[0].TotalBytes);
+    }
+
+    [Fact]
+    public void Dispose_CalledTwice_IsIdempotent()
+    {
+        // The second Dispose must hit the _disposed guard and return without touching the already-
+        // disposed processor/factory/semaphore.
+        var service = NewService();
+
+        service.Dispose();
+        service.Dispose();
+
+        Assert.False(service.IsReady);
+    }
+
+    private static WhisperTranscriptionService NewService() =>
+        new(new RecordingStatusReporter(), NewPaths(), WhisperModel.SmallEn);
+
+    private static AppPaths NewPaths() =>
+        new(Path.Combine(Path.GetTempPath(), "roaming"), Path.Combine(Path.GetTempPath(), "local"));
+
+    // Runs Progress<T> callbacks inline on the reporting thread so the download throttle can be
+    // driven synchronously, rather than posted to the thread pool where assertions would race.
+    private sealed class InlineSynchronizationContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => d(state);
+
+        public override void Send(SendOrPostCallback d, object? state) => d(state);
     }
 
     private sealed class CapturingProgress : IProgress<long>

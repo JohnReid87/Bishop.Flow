@@ -379,7 +379,7 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
     /// derived against the model's approximate total, so the caller clamps it for display. Constructed
     /// on the warm-up thread, so <see cref="Progress{T}"/> marshals callbacks to that context.
     /// </summary>
-    private IProgress<long> CreateDownloadProgress()
+    internal IProgress<long> CreateDownloadProgress()
     {
         int lastPercent = -1;
         long lastReportMs = 0;
