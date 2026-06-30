@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Serilog;
 
 namespace Bishop.Flow.Input;
@@ -28,7 +27,6 @@ internal sealed class KeyReleaser : IKeyReleaser
     public const ushort VK_LWIN = 0x5B;
     public const ushort VK_RWIN = 0x5C;
 
-    private const uint INPUT_KEYBOARD = 1;
     private const uint KEYEVENTF_KEYUP = 0x0002;
 
     /// <summary>The two Windows keys — the only modifiers the PTT hook itself can leak, so the only
@@ -48,82 +46,16 @@ internal sealed class KeyReleaser : IKeyReleaser
             return;
         }
 
-        var inputs = new INPUT[virtualKeys.Count];
+        var events = new KeyboardInput.KeyboardEvent[virtualKeys.Count];
         for (int i = 0; i < virtualKeys.Count; i++)
         {
-            inputs[i] = new INPUT
-            {
-                type = INPUT_KEYBOARD,
-                u = new InputUnion
-                {
-                    ki = new KEYBDINPUT
-                    {
-                        wVk = virtualKeys[i],
-                        dwFlags = KEYEVENTF_KEYUP,
-                    },
-                },
-            };
+            events[i] = new KeyboardInput.KeyboardEvent(virtualKeys[i], 0, KEYEVENTF_KEYUP);
         }
 
-        uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
-        if (sent != inputs.Length)
+        uint sent = KeyboardInput.Send(events);
+        if (sent != events.Length)
         {
-            Log.Error("SendInput released {Sent} of {Total} keys", sent, inputs.Length);
+            Log.Error("SendInput released {Sent} of {Total} keys", sent, events.Length);
         }
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct INPUT
-    {
-        public uint type;
-        public InputUnion u;
-    }
-
-    // The union must carry all three input shapes even though only KEYBDINPUT is used: Windows
-    // sizes INPUT to the largest member (MOUSEINPUT), and SendInput rejects every input — returning
-    // 0 — when the cbSize we pass doesn't match its own sizeof(INPUT) (40 bytes on x64).
-    [StructLayout(LayoutKind.Explicit)]
-    private struct InputUnion
-    {
-        [FieldOffset(0)]
-        public MOUSEINPUT mi;
-
-        [FieldOffset(0)]
-        public KEYBDINPUT ki;
-
-        [FieldOffset(0)]
-        public HARDWAREINPUT hi;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MOUSEINPUT
-    {
-        public int dx;
-        public int dy;
-        public uint mouseData;
-        public uint dwFlags;
-        public uint time;
-        public IntPtr dwExtraInfo;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct KEYBDINPUT
-    {
-        public ushort wVk;
-        public ushort wScan;
-        public uint dwFlags;
-        public uint time;
-        public IntPtr dwExtraInfo;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct HARDWAREINPUT
-    {
-        public uint uMsg;
-        public ushort wParamL;
-        public ushort wParamH;
-    }
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 }
