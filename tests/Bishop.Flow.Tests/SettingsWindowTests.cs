@@ -12,14 +12,14 @@ public class SettingsWindowTests
     [InlineData(0x41, "A")]            // VK_A maps straight through to Key.A
     public void DescribeKey_KnownCodes_RenderReadableLabels(int vk, string expected)
     {
-        Assert.Equal(expected, SettingsWindow.DescribeKey(vk));
+        Assert.Equal(expected, SettingsFormLogic.DescribeKey(vk));
     }
 
     [Fact]
     public void DescribeKey_UnmappedCode_FallsBackToHexLabel()
     {
         // VK 0 maps to Key.None, so the switch falls through to the raw-hex fallback.
-        Assert.Equal("Key 0x00", SettingsWindow.DescribeKey(0x00));
+        Assert.Equal("Key 0x00", SettingsFormLogic.DescribeKey(0x00));
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public class SettingsWindowTests
     {
         var device = new AudioDeviceOption("Headset", "Headset Microphone");
 
-        AppSettings settings = SettingsWindow.BuildSettings(
+        AppSettings settings = SettingsFormLogic.BuildSettings(
             pttKey: 0x42,
             model: WhisperModel.TinyEn,
             minClipText: "500",
@@ -92,7 +92,7 @@ public class SettingsWindowTests
         IReadOnlyList<AudioDeviceOption> connected = Connected();
 
         (List<AudioDeviceOption> options, AudioDeviceOption selected) =
-            SettingsWindow.ResolveAudioDeviceSelection(connected, "Headset");
+            SettingsFormLogic.ResolveAudioDeviceSelection(connected, "Headset");
 
         Assert.Equal(connected.Count, options.Count);
         Assert.Equal("Headset", selected.DeviceName);
@@ -102,7 +102,7 @@ public class SettingsWindowTests
     public void ResolveAudioDeviceSelection_MatchesCaseInsensitively()
     {
         (_, AudioDeviceOption selected) =
-            SettingsWindow.ResolveAudioDeviceSelection(Connected(), "headset");
+            SettingsFormLogic.ResolveAudioDeviceSelection(Connected(), "headset");
 
         Assert.Equal("Headset", selected.DeviceName);
     }
@@ -111,7 +111,7 @@ public class SettingsWindowTests
     public void ResolveAudioDeviceSelection_EmptySavedDevice_SelectsTheLeadingDefault()
     {
         (List<AudioDeviceOption> options, AudioDeviceOption selected) =
-            SettingsWindow.ResolveAudioDeviceSelection(Connected(), "");
+            SettingsFormLogic.ResolveAudioDeviceSelection(Connected(), "");
 
         Assert.Same(options[0], selected);
         Assert.Equal("", selected.DeviceName);
@@ -123,7 +123,7 @@ public class SettingsWindowTests
         IReadOnlyList<AudioDeviceOption> connected = Connected();
 
         (List<AudioDeviceOption> options, AudioDeviceOption selected) =
-            SettingsWindow.ResolveAudioDeviceSelection(connected, "Old Mic");
+            SettingsFormLogic.ResolveAudioDeviceSelection(connected, "Old Mic");
 
         Assert.Equal(connected.Count + 1, options.Count);
         Assert.Same(options[^1], selected);
@@ -138,7 +138,7 @@ public class SettingsWindowTests
         bool? showIndicator = true,
         AudioDeviceOption? audioDevice = null,
         bool discordModeEnabled = false) =>
-        SettingsWindow.BuildSettings(
+        SettingsFormLogic.BuildSettings(
             pttKey, model, minClipText, showIndicator, audioDevice, discordModeEnabled);
 
     private static IReadOnlyList<AudioDeviceOption> Connected() =>

@@ -8,7 +8,7 @@ public class SettingsWindowGlossaryTests
     [Fact]
     public void ParseGlossary_SplitsLinesTrimsAndDropsBlanks()
     {
-        List<string> terms = SettingsWindow.ParseGlossary("  MediatR \n\nCQRS\r\n   \nEF Core");
+        List<string> terms = SettingsFormLogic.ParseGlossary("  MediatR \n\nCQRS\r\n   \nEF Core");
 
         Assert.Equal(new[] { "MediatR", "CQRS", "EF Core" }, terms);
     }
@@ -16,7 +16,7 @@ public class SettingsWindowGlossaryTests
     [Fact]
     public void ParseGlossary_RemovesCaseInsensitiveDuplicatesKeepingFirst()
     {
-        List<string> terms = SettingsWindow.ParseGlossary("MediatR\nmediatr\nCQRS\nMediatR");
+        List<string> terms = SettingsFormLogic.ParseGlossary("MediatR\nmediatr\nCQRS\nMediatR");
 
         Assert.Equal(new[] { "MediatR", "CQRS" }, terms);
     }
@@ -24,19 +24,19 @@ public class SettingsWindowGlossaryTests
     [Fact]
     public void ParseGlossary_EmptyText_ReturnsEmptyList()
     {
-        Assert.Empty(SettingsWindow.ParseGlossary(""));
+        Assert.Empty(SettingsFormLogic.ParseGlossary(""));
     }
 
     [Fact]
     public void DescribeGlossaryBudget_EmptyText_ReportsNoTerms()
     {
-        Assert.Equal("No glossary terms.", SettingsWindow.DescribeGlossaryBudget(""));
+        Assert.Equal("No glossary terms.", SettingsFormLogic.DescribeGlossaryBudget(""));
     }
 
     [Fact]
     public void DescribeGlossaryBudget_SingleTerm_UsesSingularAndReassures()
     {
-        Assert.Equal("1 term — well within budget.", SettingsWindow.DescribeGlossaryBudget("MediatR"));
+        Assert.Equal("1 term — well within budget.", SettingsFormLogic.DescribeGlossaryBudget("MediatR"));
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class SettingsWindowGlossaryTests
     {
         string text = string.Join('\n', new[] { "MediatR", "CQRS", "EF Core" });
 
-        Assert.Equal("3 terms — well within budget.", SettingsWindow.DescribeGlossaryBudget(text));
+        Assert.Equal("3 terms — well within budget.", SettingsFormLogic.DescribeGlossaryBudget(text));
     }
 
     [Fact]
@@ -53,9 +53,9 @@ public class SettingsWindowGlossaryTests
         // Far more terms than fit the curation budget; the hint must warn and name how many survive.
         string text = string.Join('\n', Enumerable.Range(0, 500).Select(i => $"LongJargonTerm{i}"));
 
-        string hint = SettingsWindow.DescribeGlossaryBudget(text);
+        string hint = SettingsFormLogic.DescribeGlossaryBudget(text);
 
-        int kept = GlossaryPrompt.Curate(SettingsWindow.ParseGlossary(text)).Count;
+        int kept = GlossaryPrompt.Curate(SettingsFormLogic.ParseGlossary(text)).Count;
         Assert.Equal($"500 terms — only the first {kept} will be used.", hint);
     }
 }
