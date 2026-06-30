@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -8,6 +9,9 @@ namespace Bishop.Flow.Settings;
 /// Switches a window's native title bar to dark mode via DWM. WPF themes the window's own content
 /// but not the OS-drawn caption, so without this the title bar stays light against the dark body.
 /// </summary>
+// A thin DWM P/Invoke against a live HWND — no extractable pure logic, and exercising it means
+// driving a real window. Excluded from coverage like the other window-bound bootstrap code.
+[ExcludeFromCodeCoverage]
 internal static class DarkTitleBar
 {
     // DWMWA_USE_IMMERSIVE_DARK_MODE — attribute 20 on Windows 10 2004+ / 11, 19 on the 1809–1909
