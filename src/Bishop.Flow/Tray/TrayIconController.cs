@@ -1,6 +1,4 @@
-using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using Hardcodet.Wpf.TaskbarNotification;
 
 namespace Bishop.Flow.Tray;
@@ -32,30 +30,16 @@ public sealed class TrayIconController : IDisposable
 
         _icon = new TaskbarIcon
         {
-            // A string ToolTipText renders as a library-built light tooltip that ignores the app
-            // theme; a custom dark element keeps it in step with the rest of the UI.
-            TrayToolTip = BuildToolTip(),
+            // ToolTipText renders the native OS notification-area tooltip, so it matches the
+            // position and look of every other tray icon (card 25's dark element spawned below
+            // the icon and looked out of place).
+            ToolTipText = "Bishop Flow",
             IconSource = TrayIconImageFactory.Create(stateMachine.Current),
             ContextMenu = BuildContextMenu(),
         };
 
         _stateMachine.StateChanged += OnStateChanged;
     }
-
-    /// <summary>Builds the dark tray tooltip from the shared theme palette.</summary>
-    private static UIElement BuildToolTip() =>
-        new Border
-        {
-            Background = (Brush)Application.Current.Resources["SurfaceBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["BorderBrush"],
-            BorderThickness = new Thickness(1),
-            Child = new TextBlock
-            {
-                Text = "Bishop Flow",
-                Foreground = (Brush)Application.Current.Resources["TextBrush"],
-                Margin = new Thickness(8, 4, 8, 4),
-            },
-        };
 
     /// <summary>Shows an informational tray balloon.</summary>
     public void ShowBalloon(string title, string message) =>
