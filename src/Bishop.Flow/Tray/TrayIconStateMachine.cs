@@ -5,7 +5,7 @@ namespace Bishop.Flow.Tray;
 /// when it changes. Pure state — the WPF tray icon subscribes and renders; this type
 /// has no UI dependencies so the transition logic can be exercised in isolation.
 /// </summary>
-public sealed class TrayIconStateMachine
+public sealed class TrayIconStateMachine : IStatusReporter
 {
     private readonly object _lock = new();
 
@@ -35,4 +35,10 @@ public sealed class TrayIconStateMachine
             StateChanged?.Invoke(this, state);
         }
     }
+
+    /// <summary>
+    /// <see cref="IStatusReporter"/> entry point — relays a reported status onto
+    /// <see cref="TransitionTo"/> so services can drive the tray without naming this type.
+    /// </summary>
+    public void Report(TrayIconState state) => TransitionTo(state);
 }

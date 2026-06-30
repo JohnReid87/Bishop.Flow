@@ -22,7 +22,10 @@ public class WhisperTranscriptionServiceTests
             Path.Combine(paths.ModelsDirectory, WhisperModel.SmallEn.FileName),
             new byte[] { 0x00, 0x01, 0x02, 0x03 }); // not a valid GGML model — FromPath throws.
 
-        var service = new WhisperTranscriptionService(new TrayIconStateMachine(), paths, WhisperModel.SmallEn);
+        // The warm-up path is exercised through the narrow IStatusReporter seam — no TrayIconStateMachine
+        // (or any tray machinery) needs constructing to test the service (card 68).
+        var status = new RecordingStatusReporter();
+        var service = new WhisperTranscriptionService(status, paths, WhisperModel.SmallEn);
         bool loadFailed = false;
         service.ModelLoadFailed += (_, _) => loadFailed = true;
 
@@ -32,6 +35,8 @@ public class WhisperTranscriptionServiceTests
 
             Assert.True(loadFailed);
             Assert.False(service.IsReady);
+            // A failed load resets the tray to Idle via the reporter rather than naming the state machine.
+            Assert.Contains(TrayIconState.Idle, status.Reported);
         }
         finally
         {
@@ -159,5 +164,12 @@ public class WhisperTranscriptionServiceTests
         public List<long> Reports { get; } = [];
 
         public void Report(long value) => Reports.Add(value);
+    }
+
+    private sealed class RecordingStatusReporter : IStatusReporter
+    {
+        public List<TrayIconState> Reported { get; } = [];
+
+        public void Report(TrayIconState state) => Reported.Add(state);
     }
 }

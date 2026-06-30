@@ -33,7 +33,7 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
     /// </summary>
     private static readonly int InferenceThreads = Math.Max(1, Environment.ProcessorCount / 2);
 
-    private readonly TrayIconStateMachine _trayState;
+    private readonly IStatusReporter _status;
     private readonly AppPaths _paths;
     private readonly WhisperModel _model;
     private readonly string? _initialPrompt;
@@ -76,9 +76,9 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
     /// spellings. A <c>null</c> or blank value leaves the prompt unset.
     /// </param>
     public WhisperTranscriptionService(
-        TrayIconStateMachine trayState, AppPaths paths, WhisperModel model, string? initialPrompt = null)
+        IStatusReporter status, AppPaths paths, WhisperModel model, string? initialPrompt = null)
     {
-        _trayState = trayState;
+        _status = status;
         _paths = paths;
         _model = model;
         _initialPrompt = initialPrompt;
@@ -217,7 +217,7 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
 
         if (!File.Exists(modelPath))
         {
-            _trayState.TransitionTo(TrayIconState.Downloading);
+            _status.Report(TrayIconState.Downloading);
             DownloadStarted?.Invoke(this, new ModelDownloadProgressEventArgs(_model.Id, 0, _model.SizeBytes));
             try
             {
@@ -226,7 +226,7 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
             catch (Exception ex)
             {
                 Log.Error(ex, "Whisper model download failed");
-                _trayState.TransitionTo(TrayIconState.Idle);
+                _status.Report(TrayIconState.Idle);
                 ModelDownloadFailed?.Invoke(this, EventArgs.Empty);
                 return;
             }
@@ -282,13 +282,13 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
         catch (Exception ex)
         {
             Log.Error(ex, "Whisper model load failed ({Model})", _model.Id);
-            _trayState.TransitionTo(TrayIconState.Idle);
+            _status.Report(TrayIconState.Idle);
             ModelLoadFailed?.Invoke(this, EventArgs.Empty);
             return;
         }
 
         _ready = true;
-        _trayState.TransitionTo(TrayIconState.Idle);
+        _status.Report(TrayIconState.Idle);
         Log.Information("Whisper model ready ({Model})", _model.Id);
         ModelReady?.Invoke(this, EventArgs.Empty);
     }
@@ -305,7 +305,7 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
             return null;
         }
 
-        _trayState.TransitionTo(TrayIconState.Processing);
+        _status.Report(TrayIconState.Processing);
         try
         {
             return await Task.Run(() => RunTranscription(wav));
@@ -317,7 +317,7 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
         }
         finally
         {
-            _trayState.TransitionTo(TrayIconState.Idle);
+            _status.Report(TrayIconState.Idle);
         }
     }
 

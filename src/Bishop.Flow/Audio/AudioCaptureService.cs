@@ -36,7 +36,7 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     /// <summary>Default minimum clip duration; captures shorter than this are treated as taps.</summary>
     internal static readonly TimeSpan MinimumClipDuration = TimeSpan.FromMilliseconds(300);
 
-    private readonly TrayIconStateMachine _trayState;
+    private readonly IStatusReporter _status;
     private readonly TimeSpan _minimumClipDuration;
     private readonly Func<string>? _audioDeviceProvider;
 
@@ -58,11 +58,11 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     /// restart; when null or empty/unresolved, capture uses device 0 (the prior behaviour).
     /// </summary>
     public AudioCaptureService(
-        TrayIconStateMachine trayState,
+        IStatusReporter status,
         TimeSpan? minimumClipDuration = null,
         Func<string>? audioDeviceProvider = null)
     {
-        _trayState = trayState;
+        _status = status;
         _minimumClipDuration = minimumClipDuration ?? MinimumClipDuration;
         _audioDeviceProvider = audioDeviceProvider;
     }
@@ -106,7 +106,7 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
             return;
         }
 
-        _trayState.TransitionTo(TrayIconState.Recording);
+        _status.Report(TrayIconState.Recording);
         Log.Information("Recording started");
     }
 
@@ -123,7 +123,7 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     {
         byte[] pcm = _buffer?.ToArray() ?? [];
         TeardownRecorder();
-        _trayState.TransitionTo(TrayIconState.Idle);
+        _status.Report(TrayIconState.Idle);
 
         if (e.Exception is not null)
         {
