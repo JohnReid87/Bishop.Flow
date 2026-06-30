@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 using Serilog;
@@ -6,10 +7,12 @@ using Serilog;
 namespace Bishop.Flow.Injection;
 
 /// <summary>
-/// Drops a transcript into whatever field currently has focus by setting the clipboard and
-/// synthesising Ctrl+V through <c>SendInput</c>. Clipboard paste is used over a per-character
-/// <c>SendInput</c> of the text because paste lands reliably across every target app — editors,
-/// Slack, Notepad — regardless of input-rate or IME quirks.
+/// Drops a transcript into whatever field currently has focus. The path is chosen by the focused
+/// window's class: recognised terminals (Windows Terminal, legacy console/conhost) get the text
+/// typed as Unicode keystrokes via <c>SendInput</c>, because terminals don't bind Ctrl+V to paste
+/// so a synthesised paste is a silent no-op there. Every other window falls back to setting the
+/// clipboard and synthesising Ctrl+V, which lands reliably across GUI targets — editors, Slack,
+/// Notepad — regardless of input-rate or IME quirks.
 /// </summary>
 /// <remarks>
 /// The clipboard is an STA resource, so <see cref="Inject"/> marshals the set onto the WPF UI
@@ -26,6 +29,19 @@ public sealed class TextInjector : ITextInjector
     private const ushort VK_V = 0x56;
     private const uint INPUT_KEYBOARD = 1;
     private const uint KEYEVENTF_KEYUP = 0x0002;
+    private const uint KEYEVENTF_UNICODE = 0x0004;
+
+    /// <summary>
+    /// Window classes treated as terminals — routed through Unicode keystroke typing rather than
+    /// clipboard + Ctrl+V, which terminals leave unbound. <c>CASCADIA_HOSTING_WINDOW_CLASS</c> is
+    /// Windows Terminal; <c>ConsoleWindowClass</c> covers the legacy console host (conhost /
+    /// OpenConsole), i.e. cmd or PowerShell in a classic console window.
+    /// </summary>
+    private static readonly string[] TerminalWindowClasses =
+    [
+        "CASCADIA_HOSTING_WINDOW_CLASS",
+        "ConsoleWindowClass",
+    ];
 
     /// <summary>High bit of a <see cref="GetAsyncKeyState"/> result: set while the key is down.</summary>
     private const short KeyDownMask = unchecked((short)0x8000);
@@ -42,9 +58,10 @@ public sealed class TextInjector : ITextInjector
     public TextInjector(Dispatcher dispatcher) => _dispatcher = dispatcher;
 
     /// <summary>
-    /// Sets <paramref name="text"/> on the clipboard (on the STA UI thread) and pastes it into
-    /// the focused field with Ctrl+V. Null, empty, or whitespace-only text is ignored. The prior
-    /// clipboard contents are snapshotted first and restored once the paste has had time to land.
+    /// Injects <paramref name="text"/> into the focused field. The path is chosen by the foreground
+    /// window's class: recognised terminals are typed as Unicode keystrokes (leaving the clipboard
+    /// untouched); every other window gets clipboard + Ctrl+V with snapshot/restore. Null, empty, or
+    /// whitespace-only text is ignored. Runs on the STA UI thread because the clipboard path needs it.
     /// </summary>
     public void Inject(string? text)
     {
@@ -57,17 +74,53 @@ public sealed class TextInjector : ITextInjector
         {
             try
             {
-                DataObject? snapshot = SnapshotClipboard();
-                Clipboard.SetText(text);
-                SendCtrlV();
-                Log.Information("Injected transcript ({Length} chars)", text.Length);
-                ScheduleClipboardRestore(snapshot);
+                string windowClass = GetForegroundWindowClass();
+                if (IsTerminalWindowClass(windowClass))
+                {
+                    InjectAsUnicode(text, windowClass);
+                }
+                else
+                {
+                    InjectViaClipboard(text, windowClass);
+                }
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "Text injection failed");
             }
         });
+    }
+
+    /// <summary>
+    /// Sets <paramref name="text"/> on the clipboard and pastes it with Ctrl+V, snapshotting the
+    /// prior clipboard contents first and restoring them once the paste has had time to land. This
+    /// is the default path for any non-terminal (GUI) window.
+    /// </summary>
+    private void InjectViaClipboard(string text, string windowClass)
+    {
+        DataObject? snapshot = SnapshotClipboard();
+        Clipboard.SetText(text);
+        SendCtrlV();
+        Log.Information(
+            "Injected transcript ({Length} chars) via clipboard+Ctrl+V (window class {WindowClass})",
+            text.Length,
+            windowClass);
+        ScheduleClipboardRestore(snapshot);
+    }
+
+    /// <summary>
+    /// Types <paramref name="text"/> into a terminal as Unicode keystrokes via a single
+    /// <c>SendInput</c> batch, leaving the clipboard untouched. Embedded newlines are flattened to
+    /// spaces first so a stray line break can't submit the prompt early.
+    /// </summary>
+    private static void InjectAsUnicode(string text, string windowClass)
+    {
+        string flattened = FlattenNewlines(text);
+        SendUnicode(flattened);
+        Log.Information(
+            "Injected transcript ({Length} chars) via Unicode typing (terminal window class {WindowClass})",
+            flattened.Length,
+            windowClass);
     }
 
     /// <summary>
@@ -186,6 +239,95 @@ public sealed class TextInjector : ITextInjector
         (false, false) => null,
     };
 
+    /// <summary>
+    /// Returns the window class of the current foreground window, or the empty string when there is
+    /// no foreground window or its class can't be read. Used to pick the injection path.
+    /// </summary>
+    private static string GetForegroundWindowClass()
+    {
+        IntPtr hwnd = GetForegroundWindow();
+        if (hwnd == IntPtr.Zero)
+        {
+            return string.Empty;
+        }
+
+        var buffer = new StringBuilder(256);
+        int length = GetClassName(hwnd, buffer, buffer.Capacity);
+        return length > 0 ? buffer.ToString() : string.Empty;
+    }
+
+    /// <summary>
+    /// True when <paramref name="windowClass"/> is a recognised terminal (see
+    /// <see cref="TerminalWindowClasses"/>), which is typed as Unicode keystrokes rather than pasted.
+    /// Match is case-sensitive (Win32 class names are exact) and pure so the decision can be unit-tested.
+    /// </summary>
+    internal static bool IsTerminalWindowClass(string? windowClass) =>
+        !string.IsNullOrEmpty(windowClass)
+        && Array.IndexOf(TerminalWindowClasses, windowClass) >= 0;
+
+    /// <summary>
+    /// Flattens every <c>\r\n</c>, <c>\r</c>, and <c>\n</c> in <paramref name="text"/> to a single
+    /// space so a stray newline can't submit a terminal prompt early. Pure so it can be unit-tested.
+    /// </summary>
+    internal static string FlattenNewlines(string text) =>
+        text.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
+
+    /// <summary>
+    /// Expands <paramref name="text"/> into a Unicode keystroke sequence: a keydown then keyup per
+    /// UTF-16 code unit (so characters outside the BMP go out as their surrogate pair, which Windows
+    /// reconstructs). Pure so the expansion can be unit-tested without sending input.
+    /// </summary>
+    internal static IReadOnlyList<(ushort ScanCode, bool KeyUp)> UnicodeKeystrokes(string text)
+    {
+        var keystrokes = new List<(ushort ScanCode, bool KeyUp)>(text.Length * 2);
+        foreach (char c in text)
+        {
+            keystrokes.Add(((ushort)c, false));
+            keystrokes.Add(((ushort)c, true));
+        }
+
+        return keystrokes;
+    }
+
+    /// <summary>
+    /// Types <paramref name="text"/> as Unicode keystrokes through a single <c>SendInput</c> batch.
+    /// Each unit is a <c>wVk = 0</c>, <c>wScan = unit</c> keyboard event flagged
+    /// <c>KEYEVENTF_UNICODE</c> — so it injects the literal character regardless of layout and never
+    /// lands as a hotkey chord.
+    /// </summary>
+    private static void SendUnicode(string text)
+    {
+        IReadOnlyList<(ushort ScanCode, bool KeyUp)> keystrokes = UnicodeKeystrokes(text);
+        if (keystrokes.Count == 0)
+        {
+            return;
+        }
+
+        var inputs = new INPUT[keystrokes.Count];
+        for (int i = 0; i < keystrokes.Count; i++)
+        {
+            inputs[i] = new INPUT
+            {
+                type = INPUT_KEYBOARD,
+                u = new InputUnion
+                {
+                    ki = new KEYBDINPUT
+                    {
+                        wVk = 0,
+                        wScan = keystrokes[i].ScanCode,
+                        dwFlags = KEYEVENTF_UNICODE | (keystrokes[i].KeyUp ? KEYEVENTF_KEYUP : 0),
+                    },
+                },
+            };
+        }
+
+        uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+        if (sent != inputs.Length)
+        {
+            Log.Error("SendInput delivered {Sent} of {Total} Unicode keystrokes", sent, inputs.Length);
+        }
+    }
+
     private static void SendCtrlV()
     {
         WarnIfWinKeyHeld();
@@ -288,4 +430,10 @@ public sealed class TextInjector : ITextInjector
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
 }
