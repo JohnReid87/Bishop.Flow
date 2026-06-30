@@ -36,10 +36,17 @@ public static class AudioDeviceEnumerator
     /// <summary>
     /// The settings-dropdown options: a leading "system default" entry plus every connected device.
     /// </summary>
-    public static IReadOnlyList<AudioDeviceOption> EnumerateOptions()
+    public static IReadOnlyList<AudioDeviceOption> EnumerateOptions() => EnumerateOptions(DeviceNames());
+
+    /// <summary>
+    /// Testable core of <see cref="EnumerateOptions()"/>: prepends the "system default" entry to
+    /// <paramref name="deviceNames"/>, each mapped to an <see cref="AudioDeviceOption"/> whose
+    /// persisted name equals its display name.
+    /// </summary>
+    internal static IReadOnlyList<AudioDeviceOption> EnumerateOptions(IReadOnlyList<string> deviceNames)
     {
         var options = new List<AudioDeviceOption> { new(SystemDefaultLabel, AppSettingsAudioDeviceDefault) };
-        foreach (string name in DeviceNames())
+        foreach (string name in deviceNames)
         {
             options.Add(new AudioDeviceOption(name, name));
         }

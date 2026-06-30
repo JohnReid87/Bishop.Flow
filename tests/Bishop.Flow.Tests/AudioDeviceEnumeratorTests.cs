@@ -40,4 +40,48 @@ public class AudioDeviceEnumeratorTests
     {
         Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber("Anything", []));
     }
+
+    [Fact]
+    public void EnumerateOptions_PrependsSystemDefaultThenEachDevice()
+    {
+        IReadOnlyList<AudioDeviceOption> options = AudioDeviceEnumerator.EnumerateOptions(Devices);
+
+        Assert.Equal(Devices.Count + 1, options.Count);
+        Assert.Equal(AudioDeviceEnumerator.SystemDefaultLabel, options[0].DisplayName);
+        Assert.Equal("", options[0].DeviceName); // empty name = "follow Windows default"
+        Assert.Equal(new AudioDeviceOption("Webcam Mic", "Webcam Mic"), options[2]);
+    }
+
+    [Fact]
+    public void EnumerateOptions_NoDevices_IsJustTheSystemDefaultEntry()
+    {
+        AudioDeviceOption only = Assert.Single(AudioDeviceEnumerator.EnumerateOptions([]));
+
+        Assert.Equal(AudioDeviceEnumerator.SystemDefaultLabel, only.DisplayName);
+        Assert.Equal("", only.DeviceName);
+    }
+
+    [Fact]
+    public void DeviceNames_QueryingLiveDevices_ReturnsANonNullList()
+    {
+        // Exercises the hardware-backed enumeration; the count depends on the box but the call must
+        // always return a usable (never null) list.
+        Assert.NotNull(AudioDeviceEnumerator.DeviceNames());
+    }
+
+    [Fact]
+    public void EnumerateOptions_QueryingLiveDevices_LeadsWithTheSystemDefault()
+    {
+        IReadOnlyList<AudioDeviceOption> options = AudioDeviceEnumerator.EnumerateOptions();
+
+        Assert.Equal(AudioDeviceEnumerator.SystemDefaultLabel, options[0].DisplayName);
+        Assert.Equal("", options[0].DeviceName);
+    }
+
+    [Fact]
+    public void ResolveDeviceNumber_QueryingLiveDevices_EmptyNameResolvesToZero()
+    {
+        // The single-arg overload resolves against the live device list; an empty name is always device 0.
+        Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber(""));
+    }
 }

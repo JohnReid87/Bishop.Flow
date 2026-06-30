@@ -37,10 +37,11 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     internal static readonly TimeSpan MinimumClipDuration = TimeSpan.FromMilliseconds(300);
 
     private readonly IStatusReporter _status;
+    private readonly ICaptureDeviceFactory _deviceFactory;
     private readonly TimeSpan _minimumClipDuration;
     private readonly Func<string>? _audioDeviceProvider;
 
-    private WaveInEvent? _waveIn;
+    private ICaptureDevice? _device;
     private MemoryStream? _buffer;
     private bool _disposed;
 
@@ -61,8 +62,23 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
         IStatusReporter status,
         TimeSpan? minimumClipDuration = null,
         Func<string>? audioDeviceProvider = null)
+        : this(status, new WaveInCaptureDeviceFactory(), minimumClipDuration, audioDeviceProvider)
+    {
+    }
+
+    /// <summary>
+    /// Test seam: as the public constructor, but with the capture device behind
+    /// <paramref name="deviceFactory"/> so the start/stop/finalize orchestration runs against a fake
+    /// device with no real microphone.
+    /// </summary>
+    internal AudioCaptureService(
+        IStatusReporter status,
+        ICaptureDeviceFactory deviceFactory,
+        TimeSpan? minimumClipDuration = null,
+        Func<string>? audioDeviceProvider = null)
     {
         _status = status;
+        _deviceFactory = deviceFactory;
         _minimumClipDuration = minimumClipDuration ?? MinimumClipDuration;
         _audioDeviceProvider = audioDeviceProvider;
     }
@@ -73,12 +89,12 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     /// </summary>
     public void Start()
     {
-        if (_disposed || _waveIn is not null)
+        if (_disposed || _device is not null)
         {
             return;
         }
 
-        if (WaveInEvent.DeviceCount == 0)
+        if (_deviceFactory.DeviceCount == 0)
         {
             Log.Error("No microphone available; cannot capture audio");
             MicrophoneUnavailable?.Invoke(this, EventArgs.Empty);
@@ -87,16 +103,17 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 
         // Resolve the saved device name → index fresh per capture: indices shift on plug/unplug, and
         // re-reading here means a settings change (or a reconnected mic) takes effect on the next press.
-        int deviceNumber = AudioDeviceEnumerator.ResolveDeviceNumber(_audioDeviceProvider?.Invoke() ?? string.Empty);
+        int deviceNumber = AudioDeviceEnumerator.ResolveDeviceNumber(
+            _audioDeviceProvider?.Invoke() ?? string.Empty, _deviceFactory.DeviceNames());
 
         _buffer = new MemoryStream();
-        _waveIn = new WaveInEvent { WaveFormat = CaptureFormat, DeviceNumber = deviceNumber };
-        _waveIn.DataAvailable += OnDataAvailable;
-        _waveIn.RecordingStopped += OnRecordingStopped;
+        _device = _deviceFactory.Create(deviceNumber);
+        _device.DataAvailable += OnDataAvailable;
+        _device.RecordingStopped += OnRecordingStopped;
 
         try
         {
-            _waveIn.StartRecording();
+            _device.Start();
         }
         catch (Exception ex)
         {
@@ -114,20 +131,19 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     /// Stops capturing. The buffered audio is finalized in <see cref="OnRecordingStopped"/>
     /// once the device flushes. A no-op if not currently recording.
     /// </summary>
-    public void Stop() => _waveIn?.StopRecording();
+    public void Stop() => _device?.Stop();
 
-    private void OnDataAvailable(object? sender, WaveInEventArgs e) =>
-        _buffer?.Write(e.Buffer, 0, e.BytesRecorded);
+    private void OnDataAvailable(byte[] chunk) => _buffer?.Write(chunk, 0, chunk.Length);
 
-    private void OnRecordingStopped(object? sender, StoppedEventArgs e)
+    private void OnRecordingStopped(Exception? error)
     {
         byte[] pcm = _buffer?.ToArray() ?? [];
         TeardownRecorder();
         _status.Report(TrayIconState.Idle);
 
-        if (e.Exception is not null)
+        if (error is not null)
         {
-            Log.Error(e.Exception, "Recording stopped with an error");
+            Log.Error(error, "Recording stopped with an error");
             return;
         }
 
@@ -167,12 +183,12 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 
     private void TeardownRecorder()
     {
-        if (_waveIn is not null)
+        if (_device is not null)
         {
-            _waveIn.DataAvailable -= OnDataAvailable;
-            _waveIn.RecordingStopped -= OnRecordingStopped;
-            _waveIn.Dispose();
-            _waveIn = null;
+            _device.DataAvailable -= OnDataAvailable;
+            _device.RecordingStopped -= OnRecordingStopped;
+            _device.Dispose();
+            _device = null;
         }
 
         _buffer?.Dispose();
