@@ -19,3 +19,4 @@ coverage/
 
 # Transient WPF temp project emitted during build
 *_wpftmp.csproj
+.slopwatch/

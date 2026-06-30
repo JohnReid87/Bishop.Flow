@@ -1,27 +1,26 @@
-using System.Windows.Controls;
+using System.Diagnostics.CodeAnalysis;
 using System.Windows.Media;
-using System.Windows.Threading;
-using Hardcodet.Wpf.TaskbarNotification;
 
 namespace Bishop.Flow.Tray;
 
 /// <summary>
-/// Owns the Hardcodet <see cref="TaskbarIcon"/> and its context menu, and keeps the
-/// shown icon in sync with a <see cref="TrayIconStateMachine"/>. The icon is UI-thread bound;
-/// transitions can now be raised from background threads (the PTT capture worker and the Whisper
-/// task), so <see cref="OnStateChanged"/> marshals back onto the UI thread before touching the icon.
+/// Owns the tray surface (<see cref="ITrayIconSurface"/>) and its context menu, and keeps the shown
+/// glyph in sync with a <see cref="TrayIconStateMachine"/>. The surface is UI-thread bound;
+/// transitions can be raised from background threads (the PTT capture worker and the Whisper task),
+/// so <see cref="OnStateChanged"/> marshals back onto the UI thread (via <see cref="ITrayIconSurface.Post"/>)
+/// before touching the glyph. The menu structure and the state→glyph logic live here so they can be
+/// exercised against a fake surface; the real WPF objects live in <see cref="WpfTrayIconSurface"/>.
 /// </summary>
 public sealed class TrayIconController : IDisposable
 {
     /// <summary>The idle tooltip, restored whenever no model download is in flight.</summary>
     private const string DefaultToolTip = "Bishop Flow";
 
-    private readonly TaskbarIcon _icon;
+    private readonly ITrayIconSurface _surface;
     private readonly TrayIconStateMachine _stateMachine;
 
-    // Cycles the current state's pre-built frames to animate the glyph (breathing ring / orbiting
-    // arc), mirroring the cursor overlay. Runs only while an animated state is shown; stopped at Idle.
-    private readonly DispatcherTimer _animationTimer;
+    // The current state's pre-built frames; the surface's animation tick cycles them to animate the
+    // glyph (breathing ring / orbiting arc), mirroring the cursor overlay. A single-frame state is static.
     private IReadOnlyList<ImageSource> _frames = Array.Empty<ImageSource>();
     private int _frameIndex;
 
@@ -39,30 +38,42 @@ public sealed class TrayIconController : IDisposable
     /// new checked state so the host can apply it live and persist it.</summary>
     public event EventHandler<bool>? DiscordModeToggled;
 
+    // Pure WPF bootstrap: wires the live tray surface and delegates to the testable constructor.
+    // Excluded from coverage like the app's other WPF shell entry points (App.xaml.cs).
+    [ExcludeFromCodeCoverage]
     public TrayIconController(TrayIconStateMachine stateMachine, bool discordModeEnabled)
+        : this(stateMachine, discordModeEnabled, new WpfTrayIconSurface())
+    {
+    }
+
+    internal TrayIconController(TrayIconStateMachine stateMachine, bool discordModeEnabled, ITrayIconSurface surface)
     {
         _stateMachine = stateMachine;
+        _surface = surface;
 
-        _icon = new TaskbarIcon
-        {
-            // ToolTipText renders the native OS notification-area tooltip, so it matches the
-            // position and look of every other tray icon (card 25's dark element spawned below
-            // the icon and looked out of place).
-            ToolTipText = DefaultToolTip,
-            ContextMenu = BuildContextMenu(discordModeEnabled),
-        };
-
-        _animationTimer = new DispatcherTimer { Interval = TrayIconImageFactory.FrameInterval };
-        _animationTimer.Tick += OnAnimationTick;
+        _surface.ToolTipText = DefaultToolTip;
+        _surface.BuildMenu(BuildMenuModel(discordModeEnabled));
+        _surface.CommandInvoked += OnCommandInvoked;
+        _surface.AnimationTick += OnAnimationTick;
 
         ApplyState(stateMachine.Current);
 
         _stateMachine.StateChanged += OnStateChanged;
     }
 
+    /// <summary>The fixed tray context-menu structure, with the <c>Discord Mode</c> tick reflecting
+    /// <paramref name="discordModeEnabled"/>.</summary>
+    internal static IReadOnlyList<TrayMenuItem> BuildMenuModel(bool discordModeEnabled) =>
+    [
+        TrayMenuItem.Action("Settings…", TrayCommand.Settings),
+        TrayMenuItem.Checkable("Discord Mode", TrayCommand.DiscordMode, discordModeEnabled),
+        TrayMenuItem.Action("Release stuck keys", TrayCommand.ReleaseStuckKeys),
+        TrayMenuItem.Separator,
+        TrayMenuItem.Action("Quit", TrayCommand.Quit),
+    ];
+
     /// <summary>Shows an informational tray balloon.</summary>
-    public void ShowBalloon(string title, string message) =>
-        _icon.ShowBalloonTip(title, message, BalloonIcon.Info);
+    public void ShowBalloon(string title, string message) => _surface.ShowBalloon(title, message);
 
     /// <summary>
     /// Sets the tray tooltip to live model-download progress, e.g.
@@ -100,74 +111,51 @@ public sealed class TrayIconController : IDisposable
         return $"{DefaultToolTip} - downloading {modelId} {receivedMb}/{totalMb} MB ({percent}%)";
     }
 
-    private void SetToolTip(string text)
+    private void SetToolTip(string text) => _surface.Post(() => _surface.ToolTipText = text);
+
+    private void OnCommandInvoked(object? sender, TrayMenuCommand command)
     {
-        if (_icon.Dispatcher.CheckAccess())
+        switch (command.Command)
         {
-            _icon.ToolTipText = text;
-            return;
+            case TrayCommand.Settings:
+                SettingsRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case TrayCommand.DiscordMode:
+                DiscordModeToggled?.Invoke(this, command.IsChecked);
+                break;
+            case TrayCommand.ReleaseStuckKeys:
+                ReleaseStuckKeysRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case TrayCommand.Quit:
+                QuitRequested?.Invoke(this, EventArgs.Empty);
+                break;
         }
-
-        _icon.Dispatcher.BeginInvoke(() => _icon.ToolTipText = text);
-    }
-
-    private ContextMenu BuildContextMenu(bool discordModeEnabled)
-    {
-        var menu = new ContextMenu();
-
-        var settings = new MenuItem { Header = "Settings…" };
-        settings.Click += (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty);
-
-        // IsCheckable flips the tick itself on click, so the menu item is the source of truth for the
-        // new state — read it back to the host rather than tracking a parallel bool here.
-        var discordMode = new MenuItem { Header = "Discord Mode", IsCheckable = true, IsChecked = discordModeEnabled };
-        discordMode.Click += (_, _) => DiscordModeToggled?.Invoke(this, discordMode.IsChecked);
-
-        var releaseStuckKeys = new MenuItem { Header = "Release stuck keys" };
-        releaseStuckKeys.Click += (_, _) => ReleaseStuckKeysRequested?.Invoke(this, EventArgs.Empty);
-
-        var quit = new MenuItem { Header = "Quit" };
-        quit.Click += (_, _) => QuitRequested?.Invoke(this, EventArgs.Empty);
-
-        menu.Items.Add(settings);
-        menu.Items.Add(discordMode);
-        menu.Items.Add(releaseStuckKeys);
-        menu.Items.Add(new Separator());
-        menu.Items.Add(quit);
-        return menu;
     }
 
     private void OnStateChanged(object? sender, TrayIconState state)
     {
-        // Capture (the PTT worker) and transcription drive transitions off the UI thread; the
-        // WPF-bound IconSource and the DispatcherTimer can only be touched on the thread that owns
-        // the icon, so marshal first.
-        if (_icon.Dispatcher.CheckAccess())
-        {
-            ApplyState(state);
-            return;
-        }
-
-        _icon.Dispatcher.BeginInvoke(() => ApplyState(state));
+        // Capture (the PTT worker) and transcription drive transitions off the UI thread; the glyph
+        // and the animation clock can only be touched on the thread that owns the surface, so marshal.
+        _surface.Post(() => ApplyState(state));
     }
 
     /// <summary>
     /// Loads the frames for <paramref name="state"/>, shows the first one, and starts or stops the
-    /// animation timer depending on whether the state is animated. Must run on the UI thread.
+    /// animation depending on whether the state is animated. Must run on the UI thread.
     /// </summary>
     private void ApplyState(TrayIconState state)
     {
         _frames = TrayIconImageFactory.CreateFrames(state);
         _frameIndex = 0;
-        _icon.IconSource = _frames[0];
+        _surface.Icon = _frames[0];
 
         if (_frames.Count > 1)
         {
-            _animationTimer.Start();
+            _surface.StartAnimation();
         }
         else
         {
-            _animationTimer.Stop();
+            _surface.StopAnimation();
         }
     }
 
@@ -176,19 +164,20 @@ public sealed class TrayIconController : IDisposable
         // Guard against a stale tick that slips in after the state went static.
         if (_frames.Count <= 1)
         {
-            _animationTimer.Stop();
+            _surface.StopAnimation();
             return;
         }
 
         _frameIndex = (_frameIndex + 1) % _frames.Count;
-        _icon.IconSource = _frames[_frameIndex];
+        _surface.Icon = _frames[_frameIndex];
     }
 
     public void Dispose()
     {
         _stateMachine.StateChanged -= OnStateChanged;
-        _animationTimer.Stop();
-        _animationTimer.Tick -= OnAnimationTick;
-        _icon.Dispose();
+        _surface.CommandInvoked -= OnCommandInvoked;
+        _surface.AnimationTick -= OnAnimationTick;
+        _surface.StopAnimation();
+        _surface.Dispose();
     }
 }
