@@ -88,6 +88,23 @@ mis-spell. It ships with a set of common .NET terms and is editable from the
 Settings window; the term count and a token-budget hint are shown there. It is
 stored at `%APPDATA%\Bishop\Flow\glossary\glossary.json`.
 
+### Discord Mode
+
+Discord is a lowercase, punctuation-light place — typing perfectly cased,
+fully-punctuated sentences there reads stiff. **Discord Mode** rewrites each
+dictation to that casual style: everything is lowercased and `.`/`,` are
+stripped (a decimal point or thousands separator between digits, like `3.5` or
+`1,000`, is kept, and `?`/`!` are left alone since they carry tone).
+
+Toggle it from the tray icon's menu. It's **window-aware** — the transform only
+fires while a Discord client (stable, Canary, or PTB) is the foreground window,
+so it's a no-op in every other app. Because leaving it on is harmless elsewhere,
+the toggle is **persisted** and survives a restart (`DiscordModeEnabled` in
+`settings.json`).
+
+It does not apply to Discord open in a browser (the detection keys off the
+desktop client's process name).
+
 ### On-disk locations
 
 | What | Path |
