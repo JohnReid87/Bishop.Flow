@@ -25,4 +25,8 @@
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Resource Include="Assets\icon-dictation.ico" />
+  </ItemGroup>
+
 </Project>
