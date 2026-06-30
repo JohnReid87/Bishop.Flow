@@ -87,41 +87,38 @@ public partial class RecordingIndicatorWindow : Window
         Render(state);
     }
 
-    private void Render(TrayIconState state)
+    private void Render(TrayIconState state) => Apply(OverlayMotion.For(state));
+
+    private void Apply(OverlayMotion motion)
     {
-        switch (state)
+        if (!motion.ShowDot)
         {
-            case TrayIconState.Recording:
-                ShowRecording();
-                break;
-            case TrayIconState.Processing:
-                ShowProcessing();
-                break;
-            default:
-                HideDot();
-                break;
+            HideDot();
+            return;
         }
-    }
 
-    private void ShowRecording()
-    {
-        // Snap to the cursor now, then follow it (the timer keeps re-positioning each tick).
-        EnsureDotVisible(reposition: true);
+        // Recording always re-snaps to the cursor; Processing carries on following and only re-snaps
+        // if the dot somehow isn't already on screen. The breathing-ring motion marks the Recording
+        // case, so it doubles as the "always reposition" flag.
+        EnsureDotVisible(reposition: motion.BreatheRing || Dot.Visibility != Visibility.Visible);
 
-        // Recording: the steady core dot inside a breathing ring, no orbit arc.
-        StopSpin();
-        StartRingPulse();
-    }
+        if (motion.BreatheRing)
+        {
+            StartRingPulse();
+        }
+        else
+        {
+            StopRingPulse();
+        }
 
-    private void ShowProcessing()
-    {
-        // Carry on following the cursor through transcription; only re-snap if we somehow reach
-        // Processing without the dot already on screen.
-        EnsureDotVisible(reposition: Dot.Visibility != Visibility.Visible);
-
-        // Processing: the same core dot with a bright arc sweeping clockwise, no breathing ring.
-        StopRingPulse();
-        StartSpin();
+        if (motion.SpinArc)
+        {
+            StartSpin();
+        }
+        else
+        {
+            StopSpin();
+        }
     }
 
     private void EnsureDotVisible(bool reposition)
@@ -218,25 +215,20 @@ public partial class RecordingIndicatorWindow : Window
 
         IntPtr monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
         double scale = DpiScaleFor(monitor);
-
-        int dot = (int)Math.Round(DotDiameter * scale);
-        int win = (int)Math.Round(WindowDiameter * scale);
-        int gap = (int)Math.Round(CursorGap * scale);
-
-        // The artwork is centred in the larger window, so its on-screen spot is unchanged: compute
-        // the dot's placement exactly as before, then back off by the surrounding pad to get the
-        // window origin. The motion stage (ring/arc) then has room to sit around the core dot.
-        int pad = (win - dot) / 2;
-
         RECT work = WorkAreaFor(monitor);
-        (int x, int y) = IndicatorPlacement.Compute(
-            cursor.X, cursor.Y, gap, dot,
+
+        // The artwork is centred in the larger window, so its on-screen spot is unchanged: the dot's
+        // placement is computed exactly as before, then backed off by the surrounding pad so the
+        // motion stage (ring/arc) has room to sit around the core dot. See OverlayMetrics.
+        OverlayMetrics.WindowRect rect = OverlayMetrics.Compute(
+            cursor.X, cursor.Y, scale,
+            DotDiameter, WindowDiameter, CursorGap,
             work.Left, work.Top, work.Right, work.Bottom);
 
         // Re-assert HWND_TOPMOST on every tick (no SWP_NOZORDER): if another window grabs the
         // foreground and pushes us down the z-order mid-recording, the next ~60Hz reposition
         // raises the dot back into the topmost band, so it self-heals over a normal app window.
-        SetWindowPos(_hwnd, HWND_TOPMOST, x - pad, y - pad, win, win, SWP_NOACTIVATE);
+        SetWindowPos(_hwnd, HWND_TOPMOST, rect.X, rect.Y, rect.Size, rect.Size, SWP_NOACTIVATE);
     }
 
     protected override void OnClosed(EventArgs e)
@@ -311,12 +303,8 @@ public partial class RecordingIndicatorWindow : Window
 
     private static double DpiScaleFor(IntPtr monitor)
     {
-        if (GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, out uint dpiX, out _) == 0 && dpiX != 0)
-        {
-            return dpiX / 96.0;
-        }
-
-        return 1.0;
+        int hr = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, out uint dpiX, out _);
+        return OverlayMetrics.DpiScaleFromRaw(hr, dpiX);
     }
 
     private static RECT WorkAreaFor(IntPtr monitor)
