@@ -39,6 +39,20 @@ internal sealed class KeyReleaser : IKeyReleaser
     public static readonly IReadOnlyList<ushort> AllModifiers =
         [VK_LWIN, VK_RWIN, VK_CONTROL, VK_SHIFT, VK_MENU];
 
+    // Sends the synthesised key-ups. Defaults to the real SendInput batch; injected so tests can
+    // assert the composed events (and the partial-send error path) without touching the host keyboard.
+    private readonly Func<IReadOnlyList<KeyboardInput.KeyboardEvent>, uint> _send;
+
+    public KeyReleaser()
+        : this(KeyboardInput.Send)
+    {
+    }
+
+    internal KeyReleaser(Func<IReadOnlyList<KeyboardInput.KeyboardEvent>, uint> send)
+    {
+        _send = send;
+    }
+
     public void Release(IReadOnlyList<ushort> virtualKeys)
     {
         if (virtualKeys.Count == 0)
@@ -52,7 +66,7 @@ internal sealed class KeyReleaser : IKeyReleaser
             events[i] = new KeyboardInput.KeyboardEvent(virtualKeys[i], 0, KEYEVENTF_KEYUP);
         }
 
-        uint sent = KeyboardInput.Send(events);
+        uint sent = _send(events);
         if (sent != events.Length)
         {
             Log.Error("SendInput released {Sent} of {Total} keys", sent, events.Length);

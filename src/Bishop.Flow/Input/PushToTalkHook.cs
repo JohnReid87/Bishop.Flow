@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Serilog;
@@ -25,7 +24,6 @@ namespace Bishop.Flow.Input;
 /// </remarks>
 public sealed class PushToTalkHook : IDisposable
 {
-    private const int WH_KEYBOARD_LL = 13;
     private const int HC_ACTION = 0;
     private const int WM_KEYDOWN = 0x0100;
     private const int WM_KEYUP = 0x0101;
@@ -55,6 +53,10 @@ public sealed class PushToTalkHook : IDisposable
     // without sending real input.
     private readonly IKeyReleaser _keyReleaser;
 
+    // The native hook seam (install / uninstall / chain). Injected so tests can drive the
+    // install/dispose/callback paths with a fake instead of the real keyboard subsystem.
+    private readonly IKeyboardHook _hook;
+
     // Held in a field so the GC can't collect the delegate while the native hook still
     // holds a pointer to it — otherwise the callback would be reclaimed and crash the
     // process the next time a key is pressed.
@@ -75,16 +77,24 @@ public sealed class PushToTalkHook : IDisposable
     /// Right Windows (<c>VK_RWIN</c>) when not specified.
     /// </summary>
     public PushToTalkHook(int pushToTalkKey = VK_RWIN)
-        : this(pushToTalkKey, new KeyReleaser())
+        : this(pushToTalkKey, new KeyReleaser(), new Win32KeyboardHook())
     {
     }
 
     // Test seam: lets the unit tests supply a fake releaser so the auto-release on PTT release/dispose
     // can be asserted without SendInput touching the host's real keyboard state.
     internal PushToTalkHook(int pushToTalkKey, IKeyReleaser keyReleaser)
+        : this(pushToTalkKey, keyReleaser, new Win32KeyboardHook())
+    {
+    }
+
+    // Test seam: also fakes the native hook so Install/Dispose/HookCallback can run without touching
+    // the real keyboard subsystem.
+    internal PushToTalkHook(int pushToTalkKey, IKeyReleaser keyReleaser, IKeyboardHook hook)
     {
         _pttKey = pushToTalkKey;
         _keyReleaser = keyReleaser;
+        _hook = hook;
         _proc = HookCallback;
     }
 
@@ -100,17 +110,12 @@ public sealed class PushToTalkHook : IDisposable
             return;
         }
 
-        using Process process = Process.GetCurrentProcess();
-        using ProcessModule module = process.MainModule!;
-        _hookHandle = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(module.ModuleName), 0);
-
-        if (_hookHandle == IntPtr.Zero)
-        {
-            throw new Win32Exception(Marshal.GetLastWin32Error());
-        }
+        _hookHandle = _hook.Install(_proc);
     }
 
-    private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    // Internal (not private) so tests can drive the marshalling + timing wrapper directly with a
+    // crafted KBDLLHOOKSTRUCT pointer, rather than only the inner ProcessKey decision logic.
+    internal IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
     {
         long startTimestamp = Stopwatch.GetTimestamp();
         try
@@ -129,7 +134,7 @@ public sealed class PushToTalkHook : IDisposable
                 }
             }
 
-            return CallNextHookEx(_hookHandle, nCode, wParam, lParam);
+            return _hook.CallNext(_hookHandle, nCode, wParam, lParam);
         }
         finally
         {
@@ -208,23 +213,8 @@ public sealed class PushToTalkHook : IDisposable
 
         if (_hookHandle != IntPtr.Zero)
         {
-            UnhookWindowsHookEx(_hookHandle);
+            _hook.Uninstall(_hookHandle);
             _hookHandle = IntPtr.Zero;
         }
     }
-
-    private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
-
-    [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool UnhookWindowsHookEx(IntPtr hhk);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    private static extern IntPtr GetModuleHandle(string lpModuleName);
 }
