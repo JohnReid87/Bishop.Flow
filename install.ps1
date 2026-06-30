@@ -204,6 +204,22 @@ $shortcut.Description      = 'Bishop.Flow push-to-talk dictation'
 $shortcut.Save()
 Write-Ok "Shortcut created at $shortcutPath"
 
+# --- Start Menu shortcut -------------------------------------------------------------------------
+# Per-user Programs (not all-users CommonPrograms) because install.ps1 runs unelevated, matching
+# the Startup shortcut above. A flat Programs\Bishop.Flow.lnk keeps the app fully searchable from
+# the Start menu. No IconLocation — the shortcut inherits the embedded exe icon, so there's a
+# single source of truth. Re-running overwrites in place, leaving no stale/duplicate entry.
+Write-Step 'Creating Start Menu shortcut'
+$programsDir       = [Environment]::GetFolderPath('Programs')
+$startMenuShortcut = Join-Path $programsDir 'Bishop.Flow.lnk'
+
+$menuShortcut = $wshShell.CreateShortcut($startMenuShortcut)
+$menuShortcut.TargetPath       = $ExePath
+$menuShortcut.WorkingDirectory = $InstallDir
+$menuShortcut.Description      = 'Bishop.Flow push-to-talk dictation'
+$menuShortcut.Save()
+Write-Ok "Shortcut created at $startMenuShortcut"
+
 # --- Launch --------------------------------------------------------------------------------------
 Write-Step 'Launching Bishop.Flow'
 Start-Process -FilePath $ExePath
