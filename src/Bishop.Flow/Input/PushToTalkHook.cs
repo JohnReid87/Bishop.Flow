@@ -25,10 +25,6 @@ namespace Bishop.Flow.Input;
 public sealed class PushToTalkHook : IDisposable
 {
     private const int HC_ACTION = 0;
-    private const int WM_KEYDOWN = 0x0100;
-    private const int WM_KEYUP = 0x0101;
-    private const int WM_SYSKEYDOWN = 0x0104;
-    private const int WM_SYSKEYUP = 0x0105;
     private const int VK_RWIN = 0x5C;
 
     // KBDLLHOOKSTRUCT.flags bit set when the event was synthesised (e.g. our own SendInput releases)
@@ -45,8 +41,9 @@ public sealed class PushToTalkHook : IDisposable
     // thread instead of marshalling off it) shows up in the log.
     private static readonly TimeSpan CallbackWarnThreshold = TimeSpan.FromMilliseconds(50);
 
-    // The virtual-key code this hook treats as push-to-talk. Configurable so the user can rebind.
-    private readonly int _pttKey;
+    // The push-to-talk key state machine (down/up/auto-repeat decisions). Owns the held state and the
+    // configurable PTT key; this hook acts on its decisions (raise events, release keys, swallow).
+    private readonly PttKeyGate _gate;
 
     // Releases the Win keys after each PTT release and on dispose, as a safety net against a rare
     // hook timeout leaving the PTT key logically held. Injected so tests can verify the behaviour
@@ -63,7 +60,6 @@ public sealed class PushToTalkHook : IDisposable
     private readonly LowLevelKeyboardProc _proc;
 
     private IntPtr _hookHandle;
-    private bool _isHeld;
     private bool _disposed;
 
     /// <summary>Raised once when Right Windows is first pressed (auto-repeat is ignored).</summary>
@@ -92,7 +88,7 @@ public sealed class PushToTalkHook : IDisposable
     // the real keyboard subsystem.
     internal PushToTalkHook(int pushToTalkKey, IKeyReleaser keyReleaser, IKeyboardHook hook)
     {
-        _pttKey = pushToTalkKey;
+        _gate = new PttKeyGate(pushToTalkKey);
         _keyReleaser = keyReleaser;
         _hook = hook;
         _proc = HookCallback;
@@ -161,35 +157,21 @@ public sealed class PushToTalkHook : IDisposable
     /// </param>
     internal bool ProcessKey(int message, int vkCode, bool isInjected = false)
     {
-        if (isInjected || vkCode != _pttKey)
+        switch (_gate.Evaluate(message, vkCode, isInjected))
         {
-            return false;
-        }
-
-        switch (message)
-        {
-            case WM_KEYDOWN:
-            case WM_SYSKEYDOWN:
-                if (!_isHeld)
-                {
-                    _isHeld = true;
-                    PttPressed?.Invoke(this, EventArgs.Empty);
-                }
-
+            case PttKeyAction.Press:
+                PttPressed?.Invoke(this, EventArgs.Empty);
                 return true;
 
-            case WM_KEYUP:
-            case WM_SYSKEYUP:
-                if (_isHeld)
-                {
-                    _isHeld = false;
-                    PttReleased?.Invoke(this, EventArgs.Empty);
-                    // Safety net: even though the user just released the PTT key, a prior hook timeout
-                    // could have leaked a Win-key-down un-swallowed. Clear both Win keys so the next
-                    // keystroke can't land as Win+<something>.
-                    _keyReleaser.Release(KeyReleaser.WinKeys);
-                }
+            case PttKeyAction.Release:
+                PttReleased?.Invoke(this, EventArgs.Empty);
+                // Safety net: even though the user just released the PTT key, a prior hook timeout
+                // could have leaked a Win-key-down un-swallowed. Clear both Win keys so the next
+                // keystroke can't land as Win+<something>.
+                _keyReleaser.Release(KeyReleaser.WinKeys);
+                return true;
 
+            case PttKeyAction.Swallow:
                 return true;
 
             default:
