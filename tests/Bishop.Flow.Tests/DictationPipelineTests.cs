@@ -12,12 +12,15 @@ public class DictationPipelineTests
     private const int WM_KEYUP = 0x0101;
     private const int VK_RWIN = 0x5C;
 
+    // Moron mode disabled — the default for every test that isn't exercising the transform.
+    private static readonly Func<bool> MoronOff = () => false;
+
     [Fact]
     public void PttPressed_WhenTranscriptionReady_StartsCapture()
     {
         var capture = new FakeCapture();
         var transcription = new FakeTranscription { IsReady = true };
-        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector());
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), MoronOff);
         var hook = new PushToTalkHook();
         pipeline.Attach(hook);
 
@@ -33,7 +36,7 @@ public class DictationPipelineTests
     {
         var capture = new FakeCapture();
         var transcription = new FakeTranscription { IsReady = false };
-        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector());
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), MoronOff);
         var hook = new PushToTalkHook();
         pipeline.Attach(hook);
 
@@ -51,7 +54,7 @@ public class DictationPipelineTests
     {
         var capture = new FakeCapture();
         var transcription = new FakeTranscription { IsReady = true };
-        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector());
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), MoronOff);
         var hook = new PushToTalkHook();
         pipeline.Attach(hook);
 
@@ -68,7 +71,7 @@ public class DictationPipelineTests
         var capture = new FakeCapture();
         var transcription = new FakeTranscription { IsReady = true, Result = "hello world" };
         var injector = new FakeInjector();
-        using var pipeline = new DictationPipeline(capture, transcription, injector);
+        using var pipeline = new DictationPipeline(capture, transcription, injector, MoronOff);
         byte[] wav = [1, 2, 3];
 
         await pipeline.ProcessCaptureAsync(wav);
@@ -78,12 +81,55 @@ public class DictationPipelineTests
     }
 
     [Fact]
+    public async Task ProcessCapture_WhenMoronModeOn_InjectsTransformedTranscript()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription
+        {
+            IsReady = true,
+            Result = "I'll meet John at 3.5 today, see you.",
+        };
+        var injector = new FakeInjector();
+        using var pipeline = new DictationPipeline(capture, transcription, injector, () => true);
+
+        await pipeline.ProcessCaptureAsync([1, 2, 3]);
+
+        Assert.Equal("i'll meet john at 3.5 today see you", Assert.Single(injector.Injected));
+    }
+
+    [Fact]
+    public async Task ProcessCapture_WhenMoronModeOff_InjectsTranscriptUnchanged()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true, Result = "Hello, World." };
+        var injector = new FakeInjector();
+        using var pipeline = new DictationPipeline(capture, transcription, injector, MoronOff);
+
+        await pipeline.ProcessCaptureAsync([1, 2, 3]);
+
+        Assert.Equal("Hello, World.", Assert.Single(injector.Injected));
+    }
+
+    [Fact]
+    public async Task ProcessCapture_WhenMoronModeOnAndTranscriptNull_InjectsNullWithoutThrowing()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true, Result = null };
+        var injector = new FakeInjector();
+        using var pipeline = new DictationPipeline(capture, transcription, injector, () => true);
+
+        await pipeline.ProcessCaptureAsync([1, 2, 3]);
+
+        Assert.Null(Assert.Single(injector.Injected));
+    }
+
+    [Fact]
     public void CaptureCompleted_DrivesTranscribeAndInject()
     {
         var capture = new FakeCapture();
         var transcription = new FakeTranscription { IsReady = true, Result = "captured text" };
         var injector = new FakeInjector();
-        using var pipeline = new DictationPipeline(capture, transcription, injector);
+        using var pipeline = new DictationPipeline(capture, transcription, injector, MoronOff);
 
         // The fake transcriber completes synchronously, so the fire-and-forget handler runs to
         // completion before the event raise returns.
@@ -97,7 +143,7 @@ public class DictationPipelineTests
     {
         var capture = new FakeCapture();
         var transcription = new FakeTranscription { IsReady = true };
-        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector());
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), MoronOff);
         var hook = new PushToTalkHook();
         pipeline.Attach(hook);
 

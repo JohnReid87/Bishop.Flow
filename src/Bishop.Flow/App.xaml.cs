@@ -92,12 +92,13 @@ public partial class App : Application
         _glossaryStore = new GlossaryStore(paths);
         _glossary = _glossaryStore.Load();
 
-        _tray = new TrayIconController(TrayState);
+        _tray = new TrayIconController(TrayState, _settings.MoronMode);
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
         // Manual recovery: clear the full modifier set (Win/Ctrl/Shift/Alt) on demand, in case one is
         // left logically held, without needing a reboot.
         _tray.ReleaseStuckKeysRequested += (_, _) => _keyReleaser.Release(KeyReleaser.AllModifiers);
+        _tray.MoronModeToggled += OnMoronModeToggled;
 
         if (load.Status != JsonFileLoadStatus.Loaded)
         {
@@ -141,8 +142,9 @@ public partial class App : Application
         var injector = new TextInjector(Dispatcher);
 
         // The pipeline owns the PTT -> capture -> transcribe -> inject wiring; App just builds the
-        // services and hands them over.
-        _pipeline = new DictationPipeline(_audioCapture, _transcription, injector);
+        // services and hands them over. The moron-mode flag is read through a closure (like the audio
+        // device, card 40) so the tray's live toggle takes effect on the next dictation.
+        _pipeline = new DictationPipeline(_audioCapture, _transcription, injector, () => _settings.MoronMode);
 
         // Installed on the UI thread so its low-level callbacks ride the WPF message pump.
         _pttHook = new PushToTalkHook(_settings.PushToTalkKey, _keyReleaser);
@@ -284,6 +286,27 @@ public partial class App : Application
             _glossary = args.Glossary;
         };
         _settingsWindow.Show();
+    }
+
+    /// <summary>
+    /// Applies a tray "Moron mode" toggle live: updates the in-memory flag the pipeline reads on the
+    /// next dictation, persists it so the choice survives a restart, and confirms via a balloon. A
+    /// failed save is logged but never crashes the toggle — the worst case is the choice not persisting.
+    /// </summary>
+    private void OnMoronModeToggled(object? sender, bool enabled)
+    {
+        _settings.MoronMode = enabled;
+
+        try
+        {
+            _settingsStore?.Save(_settings);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to persist moron-mode toggle");
+        }
+
+        _tray?.ShowBalloon("Bishop Flow", $"Moron mode {(enabled ? "on" : "off")}");
     }
 
     protected override void OnExit(ExitEventArgs e)

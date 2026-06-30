@@ -21,6 +21,10 @@ public partial class SettingsWindow : Window
     private int _pttKey;
     private bool _capturingHotkey;
 
+    // Moron mode is toggled live from the tray, not on this form, so it isn't bound to a control.
+    // Carry the incoming value through Save so a "Save & Restart" doesn't silently reset it.
+    private bool _moronMode;
+
     /// <summary>
     /// Raised after a successful "Save &amp; Restart" so the host can relaunch the app to apply the
     /// just-saved settings. The host owns the restart mechanics; this window only signals intent.
@@ -42,6 +46,7 @@ public partial class SettingsWindow : Window
         InitializeComponent();
 
         _pttKey = settings.PushToTalkKey;
+        _moronMode = settings.MoronMode;
         UpdateHotkeyButton();
 
         ModelCombo.ItemsSource = WhisperModel.All;
@@ -181,6 +186,7 @@ public partial class SettingsWindow : Window
             Model = model.Id,
             ShowRecordingIndicator = ShowIndicatorCheck.IsChecked ?? AppSettings.DefaultShowRecordingIndicator,
             AudioDevice = audioDevice,
+            MoronMode = _moronMode,
         };
 
         var glossary = new Glossary { Terms = ParseGlossary(GlossaryBox.Text) };

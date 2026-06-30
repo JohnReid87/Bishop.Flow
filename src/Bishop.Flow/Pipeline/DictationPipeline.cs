@@ -37,6 +37,7 @@ public sealed class DictationPipeline : IDisposable
     private readonly IAudioCaptureService _capture;
     private readonly ITranscriptionService _transcription;
     private readonly ITextInjector _injector;
+    private readonly Func<bool> _isMoronModeEnabled;
 
     private readonly Channel<PttSignal> _signals =
         Channel.CreateUnbounded<PttSignal>(new UnboundedChannelOptions { SingleReader = true });
@@ -46,11 +47,17 @@ public sealed class DictationPipeline : IDisposable
     private bool _disposed;
 
     public DictationPipeline(
-        IAudioCaptureService capture, ITranscriptionService transcription, ITextInjector injector)
+        IAudioCaptureService capture,
+        ITranscriptionService transcription,
+        ITextInjector injector,
+        Func<bool> isMoronModeEnabled)
     {
         _capture = capture;
         _transcription = transcription;
         _injector = injector;
+        // A getter rather than a captured bool so the tray's live toggle is read at injection time,
+        // matching how the device provider closes over the current settings (card 40).
+        _isMoronModeEnabled = isMoronModeEnabled;
         _capture.CaptureCompleted += OnCaptureCompleted;
         _worker = Task.Run(DrainSignalsAsync);
     }
@@ -134,6 +141,11 @@ public sealed class DictationPipeline : IDisposable
     internal async Task ProcessCaptureAsync(byte[] wav)
     {
         string? transcript = await _transcription.TranscribeAsync(wav);
+        if (transcript is not null && _isMoronModeEnabled())
+        {
+            transcript = MoronModeFormatter.Apply(transcript);
+        }
+
         _injector.Inject(transcript);
     }
 

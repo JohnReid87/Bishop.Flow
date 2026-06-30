@@ -27,7 +27,11 @@ public sealed class TrayIconController : IDisposable
     /// hatch to clear a modifier left logically held, without a reboot.</summary>
     public event EventHandler? ReleaseStuckKeysRequested;
 
-    public TrayIconController(TrayIconStateMachine stateMachine)
+    /// <summary>Raised when the user toggles the checkable <c>Moron mode</c> menu item, carrying the
+    /// new checked state so the host can apply it live and persist it.</summary>
+    public event EventHandler<bool>? MoronModeToggled;
+
+    public TrayIconController(TrayIconStateMachine stateMachine, bool moronModeEnabled)
     {
         _stateMachine = stateMachine;
 
@@ -38,7 +42,7 @@ public sealed class TrayIconController : IDisposable
             // the icon and looked out of place).
             ToolTipText = DefaultToolTip,
             IconSource = TrayIconImageFactory.Create(stateMachine.Current),
-            ContextMenu = BuildContextMenu(),
+            ContextMenu = BuildContextMenu(moronModeEnabled),
         };
 
         _stateMachine.StateChanged += OnStateChanged;
@@ -95,12 +99,17 @@ public sealed class TrayIconController : IDisposable
         _icon.Dispatcher.BeginInvoke(() => _icon.ToolTipText = text);
     }
 
-    private ContextMenu BuildContextMenu()
+    private ContextMenu BuildContextMenu(bool moronModeEnabled)
     {
         var menu = new ContextMenu();
 
         var settings = new MenuItem { Header = "Settings…" };
         settings.Click += (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty);
+
+        // IsCheckable flips the tick itself on click, so the menu item is the source of truth for the
+        // new state — read it back to the host rather than tracking a parallel bool here.
+        var moronMode = new MenuItem { Header = "Moron mode", IsCheckable = true, IsChecked = moronModeEnabled };
+        moronMode.Click += (_, _) => MoronModeToggled?.Invoke(this, moronMode.IsChecked);
 
         var releaseStuckKeys = new MenuItem { Header = "Release stuck keys" };
         releaseStuckKeys.Click += (_, _) => ReleaseStuckKeysRequested?.Invoke(this, EventArgs.Empty);
@@ -109,6 +118,7 @@ public sealed class TrayIconController : IDisposable
         quit.Click += (_, _) => QuitRequested?.Invoke(this, EventArgs.Empty);
 
         menu.Items.Add(settings);
+        menu.Items.Add(moronMode);
         menu.Items.Add(releaseStuckKeys);
         menu.Items.Add(new Separator());
         menu.Items.Add(quit);
