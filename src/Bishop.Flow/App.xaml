@@ -241,7 +241,7 @@
                                 Padding="10,5"
                                 SnapsToDevicePixels="True">
                             <StackPanel Orientation="Horizontal">
-                                <!-- A leading tick for checkable items (e.g. "Moron mode"). Collapsed
+                                <!-- A leading tick for checkable items (e.g. "Discord Mode"). Collapsed
                                      takes no width, so plain header-only items keep the gutter-free look
                                      card 25 introduced; the IsChecked trigger reveals it only when on. -->
                                 <TextBlock x:Name="Check"

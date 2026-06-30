@@ -23,6 +23,9 @@ public sealed class AppSettings
     /// <summary>An empty audio-device name means "follow the system default" — the fresh-install default.</summary>
     public const string DefaultAudioDevice = "";
 
+    /// <summary>Discord mode is off on a fresh install — opt-in, then persisted once toggled.</summary>
+    public const bool DefaultDiscordModeEnabled = false;
+
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
     public int PushToTalkKey { get; set; } = DefaultPushToTalkKey;
 
@@ -45,4 +48,11 @@ public sealed class AppSettings
     /// default when the saved device is absent.
     /// </summary>
     public string AudioDevice { get; set; } = DefaultAudioDevice;
+
+    /// <summary>
+    /// Whether Discord mode is on. When set, dictated text is lowercased and punctuation-stripped, but
+    /// only while a Discord client is the foreground window (the transform is a no-op everywhere else),
+    /// so leaving it on is safe. Persisted because that scoping makes it harmless outside Discord.
+    /// </summary>
+    public bool DiscordModeEnabled { get; set; } = DefaultDiscordModeEnabled;
 }

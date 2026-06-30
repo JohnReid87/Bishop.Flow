@@ -27,11 +27,11 @@ public sealed class TrayIconController : IDisposable
     /// hatch to clear a modifier left logically held, without a reboot.</summary>
     public event EventHandler? ReleaseStuckKeysRequested;
 
-    /// <summary>Raised when the user toggles the checkable <c>Moron mode</c> menu item, carrying the
+    /// <summary>Raised when the user toggles the checkable <c>Discord Mode</c> menu item, carrying the
     /// new checked state so the host can apply it live and persist it.</summary>
-    public event EventHandler<bool>? MoronModeToggled;
+    public event EventHandler<bool>? DiscordModeToggled;
 
-    public TrayIconController(TrayIconStateMachine stateMachine, bool moronModeEnabled)
+    public TrayIconController(TrayIconStateMachine stateMachine, bool discordModeEnabled)
     {
         _stateMachine = stateMachine;
 
@@ -42,7 +42,7 @@ public sealed class TrayIconController : IDisposable
             // the icon and looked out of place).
             ToolTipText = DefaultToolTip,
             IconSource = TrayIconImageFactory.Create(stateMachine.Current),
-            ContextMenu = BuildContextMenu(moronModeEnabled),
+            ContextMenu = BuildContextMenu(discordModeEnabled),
         };
 
         _stateMachine.StateChanged += OnStateChanged;
@@ -99,7 +99,7 @@ public sealed class TrayIconController : IDisposable
         _icon.Dispatcher.BeginInvoke(() => _icon.ToolTipText = text);
     }
 
-    private ContextMenu BuildContextMenu(bool moronModeEnabled)
+    private ContextMenu BuildContextMenu(bool discordModeEnabled)
     {
         var menu = new ContextMenu();
 
@@ -108,8 +108,8 @@ public sealed class TrayIconController : IDisposable
 
         // IsCheckable flips the tick itself on click, so the menu item is the source of truth for the
         // new state — read it back to the host rather than tracking a parallel bool here.
-        var moronMode = new MenuItem { Header = "Moron mode", IsCheckable = true, IsChecked = moronModeEnabled };
-        moronMode.Click += (_, _) => MoronModeToggled?.Invoke(this, moronMode.IsChecked);
+        var discordMode = new MenuItem { Header = "Discord Mode", IsCheckable = true, IsChecked = discordModeEnabled };
+        discordMode.Click += (_, _) => DiscordModeToggled?.Invoke(this, discordMode.IsChecked);
 
         var releaseStuckKeys = new MenuItem { Header = "Release stuck keys" };
         releaseStuckKeys.Click += (_, _) => ReleaseStuckKeysRequested?.Invoke(this, EventArgs.Empty);
@@ -118,7 +118,7 @@ public sealed class TrayIconController : IDisposable
         quit.Click += (_, _) => QuitRequested?.Invoke(this, EventArgs.Empty);
 
         menu.Items.Add(settings);
-        menu.Items.Add(moronMode);
+        menu.Items.Add(discordMode);
         menu.Items.Add(releaseStuckKeys);
         menu.Items.Add(new Separator());
         menu.Items.Add(quit);

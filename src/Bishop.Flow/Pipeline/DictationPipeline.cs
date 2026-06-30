@@ -37,7 +37,8 @@ public sealed class DictationPipeline : IDisposable
     private readonly IAudioCaptureService _capture;
     private readonly ITranscriptionService _transcription;
     private readonly ITextInjector _injector;
-    private readonly Func<bool> _isMoronModeEnabled;
+    private readonly Func<bool> _isDiscordModeEnabled;
+    private readonly Func<bool> _isDiscordForeground;
 
     private readonly Channel<PttSignal> _signals =
         Channel.CreateUnbounded<PttSignal>(new UnboundedChannelOptions { SingleReader = true });
@@ -50,14 +51,17 @@ public sealed class DictationPipeline : IDisposable
         IAudioCaptureService capture,
         ITranscriptionService transcription,
         ITextInjector injector,
-        Func<bool> isMoronModeEnabled)
+        Func<bool> isDiscordModeEnabled,
+        Func<bool> isDiscordForeground)
     {
         _capture = capture;
         _transcription = transcription;
         _injector = injector;
-        // A getter rather than a captured bool so the tray's live toggle is read at injection time,
-        // matching how the device provider closes over the current settings (card 40).
-        _isMoronModeEnabled = isMoronModeEnabled;
+        // Getters rather than captured bools so both the tray's live toggle and the current foreground
+        // window are read at injection time, matching how the device provider closes over the current
+        // settings (card 40). The formatter only fires when Discord mode is on AND Discord is foreground.
+        _isDiscordModeEnabled = isDiscordModeEnabled;
+        _isDiscordForeground = isDiscordForeground;
         _capture.CaptureCompleted += OnCaptureCompleted;
         _worker = Task.Run(DrainSignalsAsync);
     }
@@ -141,9 +145,9 @@ public sealed class DictationPipeline : IDisposable
     internal async Task ProcessCaptureAsync(byte[] wav)
     {
         string? transcript = await _transcription.TranscribeAsync(wav);
-        if (transcript is not null && _isMoronModeEnabled())
+        if (transcript is not null && _isDiscordModeEnabled() && _isDiscordForeground())
         {
-            transcript = MoronModeFormatter.Apply(transcript);
+            transcript = DiscordModeFormatter.Apply(transcript);
         }
 
         _injector.Inject(transcript);

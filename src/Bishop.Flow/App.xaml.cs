@@ -45,11 +45,11 @@ public partial class App : Application
     private DictationPipeline? _pipeline;
 
     /// <summary>
-    /// Whether moron mode (lowercase, punctuation-light output) is on. Deliberately a session-only
-    /// runtime flag rather than a persisted setting: it always starts off and is opt-in per run,
-    /// toggled live from the tray. See card 60.
+    /// Whether Discord mode (lowercase, punctuation-light output while Discord is foreground) is on.
+    /// Loaded from settings at startup and persisted on every tray toggle: the transform is a no-op
+    /// outside Discord, so leaving it on is safe and convenient. See cards 60 and 62.
     /// </summary>
-    private bool _moronMode;
+    private bool _discordMode;
 
     /// <summary>
     /// The id of the model currently being downloaded, or <c>null</c> when no download is in flight.
@@ -93,19 +93,20 @@ public partial class App : Application
         _settingsStore = new SettingsStore(paths);
         JsonFileLoadResult<AppSettings> load = _settingsStore.Load();
         _settings = load.Value;
+        _discordMode = _settings.DiscordModeEnabled;
 
         // The glossary primes Whisper's decoder toward .NET spellings. Like settings, a missing or
         // corrupt file falls back to the seeded defaults so startup always has a usable list.
         _glossaryStore = new GlossaryStore(paths);
         _glossary = _glossaryStore.Load();
 
-        _tray = new TrayIconController(TrayState, _moronMode);
+        _tray = new TrayIconController(TrayState, _discordMode);
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
         // Manual recovery: clear the full modifier set (Win/Ctrl/Shift/Alt) on demand, in case one is
         // left logically held, without needing a reboot.
         _tray.ReleaseStuckKeysRequested += (_, _) => _keyReleaser.Release(KeyReleaser.AllModifiers);
-        _tray.MoronModeToggled += OnMoronModeToggled;
+        _tray.DiscordModeToggled += OnDiscordModeToggled;
 
         if (load.Status != JsonFileLoadStatus.Loaded)
         {
@@ -149,9 +150,15 @@ public partial class App : Application
         var injector = new TextInjector(Dispatcher);
 
         // The pipeline owns the PTT -> capture -> transcribe -> inject wiring; App just builds the
-        // services and hands them over. The moron-mode flag is read through a closure so the tray's
-        // live toggle takes effect on the next dictation.
-        _pipeline = new DictationPipeline(_audioCapture, _transcription, injector, () => _moronMode);
+        // services and hands them over. The Discord-mode flag and the foreground-window check are read
+        // through closures so the tray's live toggle and the focused app both take effect on the next
+        // dictation — the formatter only fires when the toggle is on and Discord is foreground.
+        _pipeline = new DictationPipeline(
+            _audioCapture,
+            _transcription,
+            injector,
+            () => _discordMode,
+            () => ForegroundWindow.IsDiscord(ForegroundWindow.ProcessName()));
 
         // Installed on the UI thread so its low-level callbacks ride the WPF message pump.
         _pttHook = new PushToTalkHook(_settings.PushToTalkKey, _keyReleaser);
@@ -296,14 +303,15 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Applies a tray "Moron mode" toggle live: updates the in-memory flag the pipeline reads on the
-    /// next dictation and confirms via a balloon. Intentionally not persisted — moron mode always
-    /// starts off and is opt-in per run.
+    /// Applies a tray "Discord Mode" toggle live: updates the in-memory flag the pipeline reads on the
+    /// next dictation, persists it to settings so it survives a restart, and confirms via a balloon.
     /// </summary>
-    private void OnMoronModeToggled(object? sender, bool enabled)
+    private void OnDiscordModeToggled(object? sender, bool enabled)
     {
-        _moronMode = enabled;
-        _tray?.ShowBalloon("Bishop Flow", $"Moron mode {(enabled ? "on" : "off")}");
+        _discordMode = enabled;
+        _settings.DiscordModeEnabled = enabled;
+        _settingsStore?.Save(_settings);
+        _tray?.ShowBalloon("Bishop Flow", $"Discord mode {(enabled ? "on" : "off")}");
     }
 
     protected override void OnExit(ExitEventArgs e)
