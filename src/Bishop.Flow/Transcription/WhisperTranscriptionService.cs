@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -159,9 +160,16 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
 
             return process.ExitCode == 0;
         }
-        catch
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or UnauthorizedAccessException)
         {
             // nvidia-smi not on PATH (no NVIDIA driver installed) — the common, expected case.
+            return false;
+        }
+        catch (Exception ex)
+        {
+            // Anything else is unexpected (e.g. a programming error). Surface it as a warning rather
+            // than silently reporting "no GPU", which would only show up as a missing redist warning.
+            Log.Warning(ex, "Unexpected failure probing for an NVIDIA GPU; treating GPU as absent");
             return false;
         }
     }
