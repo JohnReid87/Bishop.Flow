@@ -45,6 +45,13 @@ public partial class App : Application
     private DictationPipeline? _pipeline;
 
     /// <summary>
+    /// Whether moron mode (lowercase, punctuation-light output) is on. Deliberately a session-only
+    /// runtime flag rather than a persisted setting: it always starts off and is opt-in per run,
+    /// toggled live from the tray. See card 60.
+    /// </summary>
+    private bool _moronMode;
+
+    /// <summary>
     /// The id of the model currently being downloaded, or <c>null</c> when no download is in flight.
     /// Set when a download starts and cleared once it warms up, so the "ready" balloon fires only for
     /// an actual download — a cached-model startup warms up without ever setting this.
@@ -92,7 +99,7 @@ public partial class App : Application
         _glossaryStore = new GlossaryStore(paths);
         _glossary = _glossaryStore.Load();
 
-        _tray = new TrayIconController(TrayState, _settings.MoronMode);
+        _tray = new TrayIconController(TrayState, _moronMode);
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
         // Manual recovery: clear the full modifier set (Win/Ctrl/Shift/Alt) on demand, in case one is
@@ -142,9 +149,9 @@ public partial class App : Application
         var injector = new TextInjector(Dispatcher);
 
         // The pipeline owns the PTT -> capture -> transcribe -> inject wiring; App just builds the
-        // services and hands them over. The moron-mode flag is read through a closure (like the audio
-        // device, card 40) so the tray's live toggle takes effect on the next dictation.
-        _pipeline = new DictationPipeline(_audioCapture, _transcription, injector, () => _settings.MoronMode);
+        // services and hands them over. The moron-mode flag is read through a closure so the tray's
+        // live toggle takes effect on the next dictation.
+        _pipeline = new DictationPipeline(_audioCapture, _transcription, injector, () => _moronMode);
 
         // Installed on the UI thread so its low-level callbacks ride the WPF message pump.
         _pttHook = new PushToTalkHook(_settings.PushToTalkKey, _keyReleaser);
@@ -290,22 +297,12 @@ public partial class App : Application
 
     /// <summary>
     /// Applies a tray "Moron mode" toggle live: updates the in-memory flag the pipeline reads on the
-    /// next dictation, persists it so the choice survives a restart, and confirms via a balloon. A
-    /// failed save is logged but never crashes the toggle — the worst case is the choice not persisting.
+    /// next dictation and confirms via a balloon. Intentionally not persisted — moron mode always
+    /// starts off and is opt-in per run.
     /// </summary>
     private void OnMoronModeToggled(object? sender, bool enabled)
     {
-        _settings.MoronMode = enabled;
-
-        try
-        {
-            _settingsStore?.Save(_settings);
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Failed to persist moron-mode toggle");
-        }
-
+        _moronMode = enabled;
         _tray?.ShowBalloon("Bishop Flow", $"Moron mode {(enabled ? "on" : "off")}");
     }
 

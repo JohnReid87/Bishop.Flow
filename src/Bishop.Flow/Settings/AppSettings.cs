@@ -23,9 +23,6 @@ public sealed class AppSettings
     /// <summary>An empty audio-device name means "follow the system default" — the fresh-install default.</summary>
     public const string DefaultAudioDevice = "";
 
-    /// <summary>Moron mode is off by default, so transcripts keep Whisper's casing and punctuation.</summary>
-    public const bool DefaultMoronMode = false;
-
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
     public int PushToTalkKey { get; set; } = DefaultPushToTalkKey;
 
@@ -48,11 +45,4 @@ public sealed class AppSettings
     /// default when the saved device is absent.
     /// </summary>
     public string AudioDevice { get; set; } = DefaultAudioDevice;
-
-    /// <summary>
-    /// When <c>true</c>, the finished transcript is rewritten to lowercase, punctuation-light text
-    /// (see <see cref="Transcription.MoronModeFormatter"/>) to match casual chat tone. Toggled live
-    /// from the tray menu, so it changes between dictations without a restart.
-    /// </summary>
-    public bool MoronMode { get; set; } = DefaultMoronMode;
 }
