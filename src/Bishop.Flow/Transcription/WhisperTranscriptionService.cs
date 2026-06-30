@@ -53,6 +53,15 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
     /// <summary>Raised once the model is loaded and warm.</summary>
     public event EventHandler? ModelReady;
 
+    /// <summary>Raised when a background model download begins, carrying the model's approximate total size.</summary>
+    public event EventHandler<ModelDownloadProgressEventArgs>? DownloadStarted;
+
+    /// <summary>
+    /// Raised as a background model download advances, throttled to a &gt;=1% advance or ~500 ms so the
+    /// tray tooltip can't thrash. Bytes received are clamped against the model's approximate total.
+    /// </summary>
+    public event EventHandler<ModelDownloadProgressEventArgs>? DownloadProgressChanged;
+
     /// <summary>Raised when the first-run model download fails (typically: offline).</summary>
     public event EventHandler? ModelDownloadFailed;
 
@@ -206,9 +215,10 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
         if (!File.Exists(modelPath))
         {
             _trayState.TransitionTo(TrayIconState.Downloading);
+            DownloadStarted?.Invoke(this, new ModelDownloadProgressEventArgs(_model.Id, 0, _model.SizeBytes));
             try
             {
-                await DownloadModelAsync(_model, modelPath);
+                await DownloadModelAsync(_model, modelPath, CreateDownloadProgress());
             }
             catch (Exception ex)
             {
@@ -337,7 +347,36 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
         }
     }
 
-    private static async Task DownloadModelAsync(WhisperModel model, string modelPath)
+    /// <summary>
+    /// Builds the throttled <see cref="IProgress{T}"/> that drives <see cref="DownloadProgressChanged"/>.
+    /// Reports only when the percentage advances by at least 1% or ~500 ms has elapsed since the last
+    /// report, so a fast download can't spam the event (and the tray repaint behind it). Percentage is
+    /// derived against the model's approximate total, so the caller clamps it for display. Constructed
+    /// on the warm-up thread, so <see cref="Progress{T}"/> marshals callbacks to that context.
+    /// </summary>
+    private IProgress<long> CreateDownloadProgress()
+    {
+        int lastPercent = -1;
+        long lastReportMs = 0;
+        var stopwatch = Stopwatch.StartNew();
+
+        return new Progress<long>(bytesReceived =>
+        {
+            long total = _model.SizeBytes;
+            int percent = total > 0 ? (int)Math.Clamp(bytesReceived * 100 / total, 0, 99) : 0;
+            long elapsedMs = stopwatch.ElapsedMilliseconds;
+
+            if (percent > lastPercent || elapsedMs - lastReportMs >= 500)
+            {
+                lastPercent = percent;
+                lastReportMs = elapsedMs;
+                DownloadProgressChanged?.Invoke(
+                    this, new ModelDownloadProgressEventArgs(_model.Id, bytesReceived, total));
+            }
+        });
+    }
+
+    private static async Task DownloadModelAsync(WhisperModel model, string modelPath, IProgress<long>? progress)
     {
         Log.Information("Downloading Whisper model {Model}", model.Id);
 
@@ -348,11 +387,30 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
         string tempPath = modelPath + ".download";
         await using (FileStream fileWriter = File.Create(tempPath))
         {
-            await modelStream.CopyToAsync(fileWriter);
+            await CopyWithProgressAsync(modelStream, fileWriter, progress);
         }
 
         File.Move(tempPath, modelPath, overwrite: true);
         Log.Information("Whisper model downloaded to {Path}", modelPath);
+    }
+
+    /// <summary>
+    /// Copies <paramref name="source"/> to <paramref name="destination"/> in chunks, reporting the
+    /// running byte count to <paramref name="progress"/> after each write. The Whisper.net downloader
+    /// hands back a bare stream with no length, so a counting copy loop is the only way to surface
+    /// progress — a plain <c>CopyToAsync</c> would report nothing until it finished.
+    /// </summary>
+    internal static async Task CopyWithProgressAsync(Stream source, Stream destination, IProgress<long>? progress)
+    {
+        byte[] buffer = new byte[81920]; // The framework CopyToAsync default; large enough to keep syscall overhead low.
+        long totalRead = 0;
+        int read;
+        while ((read = await source.ReadAsync(buffer)) > 0)
+        {
+            await destination.WriteAsync(buffer.AsMemory(0, read));
+            totalRead += read;
+            progress?.Report(totalRead);
+        }
     }
 
     public void Dispose()

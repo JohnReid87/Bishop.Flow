@@ -117,4 +117,47 @@ public class WhisperTranscriptionServiceTests
         // A GPU backend loaded (or none reported yet) — the redist warning only applies to a CPU load.
         Assert.Null(WhisperTranscriptionService.DescribeMissingCudaRedist(loaded, nvidiaGpuPresent: true));
     }
+
+    [Fact]
+    public async Task CopyWithProgressAsync_CopiesAllBytesAndReportsRunningTotal()
+    {
+        byte[] payload = new byte[200_000]; // Larger than the 81,920-byte buffer, so it spans multiple reads.
+        for (int i = 0; i < payload.Length; i++)
+        {
+            payload[i] = (byte)(i % 256);
+        }
+
+        using var source = new MemoryStream(payload, writable: false);
+        using var destination = new MemoryStream();
+        // A synchronous IProgress (not Progress<T>) so reports land in order during the copy, not posted later.
+        var progress = new CapturingProgress();
+
+        await WhisperTranscriptionService.CopyWithProgressAsync(source, destination, progress);
+
+        Assert.Equal(payload, destination.ToArray());
+        Assert.NotEmpty(progress.Reports);
+        Assert.Equal(payload.Length, progress.Reports[^1]);
+        Assert.True(
+            progress.Reports.SequenceEqual(progress.Reports.OrderBy(value => value)),
+            "Reported totals must be monotonic.");
+    }
+
+    [Fact]
+    public async Task CopyWithProgressAsync_NullProgress_StillCopies()
+    {
+        byte[] payload = [1, 2, 3, 4, 5];
+        using var source = new MemoryStream(payload, writable: false);
+        using var destination = new MemoryStream();
+
+        await WhisperTranscriptionService.CopyWithProgressAsync(source, destination, progress: null);
+
+        Assert.Equal(payload, destination.ToArray());
+    }
+
+    private sealed class CapturingProgress : IProgress<long>
+    {
+        public List<long> Reports { get; } = [];
+
+        public void Report(long value) => Reports.Add(value);
+    }
 }

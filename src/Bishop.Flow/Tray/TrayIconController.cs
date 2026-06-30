@@ -11,6 +11,9 @@ namespace Bishop.Flow.Tray;
 /// </summary>
 public sealed class TrayIconController : IDisposable
 {
+    /// <summary>The idle tooltip, restored whenever no model download is in flight.</summary>
+    private const string DefaultToolTip = "Bishop Flow";
+
     private readonly TaskbarIcon _icon;
     private readonly TrayIconStateMachine _stateMachine;
 
@@ -33,7 +36,7 @@ public sealed class TrayIconController : IDisposable
             // ToolTipText renders the native OS notification-area tooltip, so it matches the
             // position and look of every other tray icon (card 25's dark element spawned below
             // the icon and looked out of place).
-            ToolTipText = "Bishop Flow",
+            ToolTipText = DefaultToolTip,
             IconSource = TrayIconImageFactory.Create(stateMachine.Current),
             ContextMenu = BuildContextMenu(),
         };
@@ -44,6 +47,40 @@ public sealed class TrayIconController : IDisposable
     /// <summary>Shows an informational tray balloon.</summary>
     public void ShowBalloon(string title, string message) =>
         _icon.ShowBalloonTip(title, message, BalloonIcon.Info);
+
+    /// <summary>
+    /// Sets the tray tooltip to live model-download progress, e.g.
+    /// <c>Bishop Flow - downloading small.en 142/466 MB (30%)</c>. Marshals to the UI thread since
+    /// download progress is reported off it.
+    /// </summary>
+    public void SetDownloadProgress(string modelId, long bytesReceived, long totalBytes) =>
+        SetToolTip(FormatDownloadToolTip(modelId, bytesReceived, totalBytes));
+
+    /// <summary>Reverts the tray tooltip to the idle <c>Bishop Flow</c> text once a download ends.</summary>
+    public void ClearDownloadProgress() => SetToolTip(DefaultToolTip);
+
+    /// <summary>
+    /// Formats the live download tooltip. Sizes are decimal megabytes (÷1,000,000) and the percentage
+    /// is clamped to 0–99% until the bytes finish, since the total is only approximate.
+    /// </summary>
+    internal static string FormatDownloadToolTip(string modelId, long bytesReceived, long totalBytes)
+    {
+        long receivedMb = bytesReceived / 1_000_000;
+        long totalMb = totalBytes / 1_000_000;
+        int percent = totalBytes > 0 ? (int)Math.Clamp(bytesReceived * 100 / totalBytes, 0, 99) : 0;
+        return $"{DefaultToolTip} - downloading {modelId} {receivedMb}/{totalMb} MB ({percent}%)";
+    }
+
+    private void SetToolTip(string text)
+    {
+        if (_icon.Dispatcher.CheckAccess())
+        {
+            _icon.ToolTipText = text;
+            return;
+        }
+
+        _icon.Dispatcher.BeginInvoke(() => _icon.ToolTipText = text);
+    }
 
     private ContextMenu BuildContextMenu()
     {

@@ -43,4 +43,18 @@ public class WhisperModelTests
             [WhisperModel.TinyEn, WhisperModel.BaseEn, WhisperModel.SmallEn, WhisperModel.MediumEn],
             WhisperModel.All);
     }
+
+    [Fact]
+    public void SmallEn_SizeReadsAsTheAdvertised466Mb()
+    {
+        // The download tooltip/balloon divides by 1,000,000, so the constant must round to "466 MB".
+        Assert.Equal(466, WhisperModel.SmallEn.SizeBytes / 1_000_000);
+    }
+
+    [Fact]
+    public void EveryModel_HasAPositiveApproximateSize()
+    {
+        // A zero/negative size would divide-by-zero the percentage and break the progress tooltip.
+        Assert.All(WhisperModel.All, model => Assert.True(model.SizeBytes > 0));
+    }
 }

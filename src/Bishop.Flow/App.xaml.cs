@@ -44,6 +44,13 @@ public partial class App : Application
     private WhisperTranscriptionService? _transcription;
     private DictationPipeline? _pipeline;
 
+    /// <summary>
+    /// The id of the model currently being downloaded, or <c>null</c> when no download is in flight.
+    /// Set when a download starts and cleared once it warms up, so the "ready" balloon fires only for
+    /// an actual download — a cached-model startup warms up without ever setting this.
+    /// </summary>
+    private string? _downloadingModelId;
+
     /// <summary>The tray state machine. Later cards drive transitions through this.</summary>
     private TrayIconStateMachine TrayState { get; } = new();
 
@@ -118,6 +125,9 @@ public partial class App : Application
         string? glossaryPrompt = GlossaryPrompt.Build(_glossary.Terms);
         _transcription = new WhisperTranscriptionService(
             TrayState, paths, WhisperModel.FromId(_settings.Model), glossaryPrompt);
+        _transcription.DownloadStarted += OnDownloadStarted;
+        _transcription.DownloadProgressChanged += OnDownloadProgressChanged;
+        _transcription.ModelReady += OnModelReady;
         _transcription.ModelDownloadFailed += OnModelDownloadFailed;
         _transcription.ModelLoadFailed += OnModelLoadFailed;
         // WarmUpAsync surfaces expected failures via events; a continuation logs anything unexpected
@@ -197,11 +207,44 @@ public partial class App : Application
         Shutdown();
     }
 
-    private void OnModelDownloadFailed(object? sender, EventArgs e) =>
-        _tray?.ShowBalloon("Bishop Flow", "Model download failed — check your connection");
+    private void OnDownloadStarted(object? sender, ModelDownloadProgressEventArgs e)
+    {
+        _downloadingModelId = e.ModelId;
+        _tray?.ShowBalloon("Bishop Flow", $"Downloading {e.ModelId} ({e.TotalBytes / 1_000_000} MB)...");
+        _tray?.SetDownloadProgress(e.ModelId, 0, e.TotalBytes);
+    }
 
-    private void OnModelLoadFailed(object? sender, EventArgs e) =>
+    private void OnDownloadProgressChanged(object? sender, ModelDownloadProgressEventArgs e) =>
+        _tray?.SetDownloadProgress(e.ModelId, e.BytesReceived, e.TotalBytes);
+
+    private void OnModelReady(object? sender, EventArgs e)
+    {
+        // Only balloon when this warm-up followed an actual download; a cached-model startup leaves
+        // _downloadingModelId null. "Ready" fires here (after warm-up), not at byte-completion, so it
+        // honestly means dictation works.
+        if (_downloadingModelId is not { } modelId)
+        {
+            return;
+        }
+
+        _downloadingModelId = null;
+        _tray?.ClearDownloadProgress();
+        _tray?.ShowBalloon("Bishop Flow", $"{modelId} ready");
+    }
+
+    private void OnModelDownloadFailed(object? sender, EventArgs e)
+    {
+        _downloadingModelId = null;
+        _tray?.ClearDownloadProgress();
+        _tray?.ShowBalloon("Bishop Flow", "Model download failed — check your connection");
+    }
+
+    private void OnModelLoadFailed(object? sender, EventArgs e)
+    {
+        _downloadingModelId = null;
+        _tray?.ClearDownloadProgress();
         _tray?.ShowBalloon("Bishop Flow", "Model failed to load — it may be corrupt; reinstall to re-download");
+    }
 
     private void OnMicrophoneUnavailable(object? sender, EventArgs e) =>
         // Raised from the capture worker thread now, so marshal the tray balloon back to the UI thread.
