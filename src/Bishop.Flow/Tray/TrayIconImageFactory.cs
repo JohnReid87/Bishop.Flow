@@ -28,6 +28,41 @@ public static class TrayIconImageFactory
     private static readonly Color ProcessingTrack = Color.FromArgb(0x29, 0x00, 0xFF, 0x41);
     private static readonly Color DownloadingTrack = Color.FromArgb(0x2E, 0x3E, 0x9B, 0xFF);
 
+    // Per-state visual data: signal colour, frame count (≈ desired cycle ÷ FrameInterval(80ms):
+    // Recording breathe ~1.6s, Processing sweep ~1.0s, Downloading sweep ~1.1s; Idle is static),
+    // and the function that draws one frame at a given cycle phase. Holding all three in one table
+    // keeps the per-state switch out of ColorFor / FrameCountFor / BuildFrame.
+    private sealed record StateProfile(Color Color, int FrameCount, Func<double, ImageSource> Frame);
+
+    // Idle: a single static hollow grey ring. Also the fallback for any unmapped state.
+    private static readonly StateProfile IdleProfile =
+        new(Idle, 1, _ => CreateIcon(Ring(Centre, 6.2, Idle, 1.4)));
+
+    private static readonly IReadOnlyDictionary<TrayIconState, StateProfile> Profiles =
+        new Dictionary<TrayIconState, StateProfile>
+        {
+            [TrayIconState.Idle] = IdleProfile,
+
+            // Recording: the faint halo breathes around the solid disc — the tray echo of the
+            // overlay's breathing ring (swell out + fade as it grows, then back).
+            [TrayIconState.Recording] = new(SignalGreen, 20, RecordingFrame),
+
+            // Processing: a green arc sweeping clockwise around a faint track ring.
+            [TrayIconState.Processing] = new(SignalGreen, 12, phase => CreateIcon(
+                Ring(Centre, 6.2, ProcessingTrack, 1.5),
+                ArcStroke(Centre, 6.2, startDeg: -90 + 360 * phase, sweepDeg: 90, SignalGreen, 2.0))),
+
+            // Downloading: a blue arc sweeping around a faint track ring, with the static download
+            // chevron at the centre — per the design brief's animated downloading glyph.
+            [TrayIconState.Downloading] = new(SignalBlue, 14, phase => CreateIcon(
+                Ring(Centre, 6.2, DownloadingTrack, 1.5),
+                ArcStroke(Centre, 6.2, startDeg: -90 + 360 * phase, sweepDeg: 90, SignalBlue, 1.8),
+                Chevron(SignalBlue))),
+        };
+
+    private static StateProfile ProfileFor(TrayIconState state) =>
+        Profiles.TryGetValue(state, out var profile) ? profile : IdleProfile;
+
     // One frozen frame list per state, built once at class load. Glyph geometry never changes per
     // state, so the frames are reused across every transition rather than re-allocated.
     private static readonly IReadOnlyDictionary<TrayIconState, IReadOnlyList<ImageSource>> Frames =
@@ -48,58 +83,23 @@ public static class TrayIconImageFactory
     public static bool IsAnimated(TrayIconState state) => FrameCountFor(state) > 1;
 
     /// <summary>The signal colour used for <paramref name="state"/> (also read by the cursor overlay dot).</summary>
-    public static Color ColorFor(TrayIconState state) => state switch
-    {
-        TrayIconState.Idle => Idle,
-        TrayIconState.Recording => SignalGreen,
-        TrayIconState.Processing => SignalGreen,
-        TrayIconState.Downloading => SignalBlue,
-        _ => Idle,
-    };
+    public static Color ColorFor(TrayIconState state) => ProfileFor(state).Color;
 
-    // Frame counts ≈ desired cycle ÷ FrameInterval(80ms): Recording breathe ~1.6s, Processing
-    // sweep ~1.0s, Downloading sweep ~1.1s. Idle is static (one frame).
-    private static int FrameCountFor(TrayIconState state) => state switch
-    {
-        TrayIconState.Recording => 20,
-        TrayIconState.Processing => 12,
-        TrayIconState.Downloading => 14,
-        _ => 1,
-    };
+    private static int FrameCountFor(TrayIconState state) => ProfileFor(state).FrameCount;
 
     private static IReadOnlyList<ImageSource> BuildFrames(TrayIconState state)
     {
-        int count = FrameCountFor(state);
+        StateProfile profile = ProfileFor(state);
+        int count = profile.FrameCount;
         var frames = new ImageSource[count];
         for (int i = 0; i < count; i++)
         {
-            frames[i] = BuildFrame(state, (double)i / count);
+            // phase is the position in the cycle, 0 (inclusive) to 1 (exclusive). Ignored for Idle.
+            frames[i] = profile.Frame((double)i / count);
         }
 
         return frames;
     }
-
-    // phase is the position in the cycle, 0 (inclusive) to 1 (exclusive). Ignored for Idle.
-    private static ImageSource BuildFrame(TrayIconState state, double phase) => state switch
-    {
-        // Recording: the faint halo breathes around the solid disc — the tray echo of the overlay's
-        // breathing ring (swell out + fade as it grows, then back).
-        TrayIconState.Recording => RecordingFrame(phase),
-
-        // Processing: a green arc sweeping clockwise around a faint track ring.
-        TrayIconState.Processing => CreateIcon(
-            Ring(Centre, 6.2, ProcessingTrack, 1.5),
-            ArcStroke(Centre, 6.2, startDeg: -90 + 360 * phase, sweepDeg: 90, SignalGreen, 2.0)),
-
-        // Downloading: a blue arc sweeping around a faint track ring, with the static download
-        // chevron at the centre — per the design brief's animated downloading glyph.
-        TrayIconState.Downloading => CreateIcon(
-            Ring(Centre, 6.2, DownloadingTrack, 1.5),
-            ArcStroke(Centre, 6.2, startDeg: -90 + 360 * phase, sweepDeg: 90, SignalBlue, 1.8),
-            Chevron(SignalBlue)),
-
-        _ => CreateIcon(Ring(Centre, 6.2, Idle, 1.4)), // Idle: hollow grey ring
-    };
 
     private static ImageSource RecordingFrame(double phase)
     {
