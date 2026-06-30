@@ -67,6 +67,7 @@ public partial class App : Application
         }
 
         AppPaths paths = AppPaths.CreateDefault();
+        paths.EnsureDirectoriesExist();
         _logger = LoggingBootstrap.Configure(paths);
         Log.Information("Bishop Flow starting");
 

@@ -14,6 +14,7 @@ public class SettingsStoreTests : IDisposable
     {
         _root = Path.Combine(Path.GetTempPath(), "bishop-flow-tests", Guid.NewGuid().ToString("N"));
         _paths = new AppPaths(Path.Combine(_root, "roaming"), Path.Combine(_root, "local"));
+        _paths.EnsureDirectoriesExist();
         _store = new SettingsStore(_paths);
     }
 

@@ -10,8 +10,9 @@ namespace Bishop.Flow.Infrastructure;
 /// downloaded models and logs.
 /// </summary>
 /// <remarks>
-/// Directory-returning members create the directory on first use, so callers can
-/// resolve a path and immediately write into it.
+/// Directory-returning members are pure — they compute a path without touching the
+/// filesystem. Call <see cref="EnsureDirectoriesExist"/> once at startup before writing
+/// into any of them.
 /// </remarks>
 public sealed class AppPaths
 {
@@ -40,21 +41,27 @@ public sealed class AppPaths
             Path.Combine(localAppData, Vendor, Product));
     }
 
-    /// <summary>Holds user settings. Created on first use.</summary>
-    public string SettingsDirectory => Ensure(Path.Combine(RoamingRoot, "settings"));
+    /// <summary>Holds user settings.</summary>
+    public string SettingsDirectory => Path.Combine(RoamingRoot, "settings");
 
-    /// <summary>Holds the user glossary. Created on first use.</summary>
-    public string GlossaryDirectory => Ensure(Path.Combine(RoamingRoot, "glossary"));
+    /// <summary>Holds the user glossary.</summary>
+    public string GlossaryDirectory => Path.Combine(RoamingRoot, "glossary");
 
-    /// <summary>Holds downloaded models. Created on first use.</summary>
-    public string ModelsDirectory => Ensure(Path.Combine(LocalRoot, "models"));
+    /// <summary>Holds downloaded models.</summary>
+    public string ModelsDirectory => Path.Combine(LocalRoot, "models");
 
-    /// <summary>Holds rolling log files. Created on first use.</summary>
-    public string LogsDirectory => Ensure(Path.Combine(LocalRoot, "logs"));
+    /// <summary>Holds rolling log files.</summary>
+    public string LogsDirectory => Path.Combine(LocalRoot, "logs");
 
-    private static string Ensure(string path)
+    /// <summary>
+    /// Creates every directory this instance resolves. Call once at startup before any code
+    /// writes into the resolved paths; the directory-returning properties themselves are pure.
+    /// </summary>
+    public void EnsureDirectoriesExist()
     {
-        Directory.CreateDirectory(path);
-        return path;
+        Directory.CreateDirectory(SettingsDirectory);
+        Directory.CreateDirectory(GlossaryDirectory);
+        Directory.CreateDirectory(ModelsDirectory);
+        Directory.CreateDirectory(LogsDirectory);
     }
 }

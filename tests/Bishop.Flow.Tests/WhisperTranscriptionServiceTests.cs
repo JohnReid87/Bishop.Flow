@@ -17,6 +17,7 @@ public class WhisperTranscriptionServiceTests
         // silently faulted warm-up task that leaves PTT inert (card 36).
         string root = Path.Combine(Path.GetTempPath(), "bishop-flow-tests", Guid.NewGuid().ToString("N"));
         var paths = new AppPaths(root, root);
+        paths.EnsureDirectoriesExist();
         File.WriteAllBytes(
             Path.Combine(paths.ModelsDirectory, WhisperModel.SmallEn.FileName),
             new byte[] { 0x00, 0x01, 0x02, 0x03 }); // not a valid GGML model — FromPath throws.

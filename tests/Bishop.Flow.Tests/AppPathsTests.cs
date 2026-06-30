@@ -29,8 +29,25 @@ public class AppPathsTests : IDisposable
     }
 
     [Fact]
-    public void Directories_AreCreatedOnFirstUse()
+    public void DirectoryProperties_PerformNoIo()
     {
+        // Reading every directory property must not touch the filesystem.
+        _ = _paths.SettingsDirectory;
+        _ = _paths.GlossaryDirectory;
+        _ = _paths.ModelsDirectory;
+        _ = _paths.LogsDirectory;
+
+        Assert.False(Directory.Exists(_paths.SettingsDirectory));
+        Assert.False(Directory.Exists(_paths.GlossaryDirectory));
+        Assert.False(Directory.Exists(_paths.ModelsDirectory));
+        Assert.False(Directory.Exists(_paths.LogsDirectory));
+    }
+
+    [Fact]
+    public void EnsureDirectoriesExist_CreatesEveryDirectory()
+    {
+        _paths.EnsureDirectoriesExist();
+
         Assert.True(Directory.Exists(_paths.SettingsDirectory));
         Assert.True(Directory.Exists(_paths.GlossaryDirectory));
         Assert.True(Directory.Exists(_paths.ModelsDirectory));
