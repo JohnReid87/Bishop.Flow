@@ -42,6 +42,24 @@ public class AudioDeviceEnumeratorTests
     }
 
     [Fact]
+    public void ResolveDeviceNumber_Provider_YieldsTheNameItReturns()
+    {
+        Assert.Equal(1, AudioDeviceEnumerator.ResolveDeviceNumber(() => "Webcam Mic", Devices));
+    }
+
+    [Fact]
+    public void ResolveDeviceNumber_NullProvider_FallsBackToDeviceZero()
+    {
+        Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber((Func<string>?)null, Devices));
+    }
+
+    [Fact]
+    public void ResolveDeviceNumber_ProviderYieldingEmpty_FallsBackToDeviceZero()
+    {
+        Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber(() => string.Empty, Devices));
+    }
+
+    [Fact]
     public void EnumerateOptions_PrependsSystemDefaultThenEachDevice()
     {
         IReadOnlyList<AudioDeviceOption> options = AudioDeviceEnumerator.EnumerateOptions(Devices);

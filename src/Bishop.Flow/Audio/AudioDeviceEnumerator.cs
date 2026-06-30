@@ -61,6 +61,14 @@ public static class AudioDeviceEnumerator
     public static int ResolveDeviceNumber(string deviceName) => ResolveDeviceNumber(deviceName, DeviceNames());
 
     /// <summary>
+    /// Resolves a lazily-supplied saved device name to a capture index against <paramref name="deviceNames"/>.
+    /// A null provider, or one yielding an empty/absent name, resolves to device 0. Lets a caller defer reading
+    /// the saved name to capture time without owning the null/empty-default plumbing itself.
+    /// </summary>
+    internal static int ResolveDeviceNumber(Func<string>? deviceNameProvider, IReadOnlyList<string> deviceNames) =>
+        ResolveDeviceNumber(deviceNameProvider?.Invoke() ?? string.Empty, deviceNames);
+
+    /// <summary>
     /// Testable core of <see cref="ResolveDeviceNumber(string)"/>: matches <paramref name="deviceName"/>
     /// case-insensitively against <paramref name="deviceNames"/>, falling back to device 0 when the name
     /// is empty or absent.

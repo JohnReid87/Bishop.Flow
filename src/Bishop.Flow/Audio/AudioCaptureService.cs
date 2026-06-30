@@ -97,14 +97,14 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
         if (_deviceFactory.DeviceCount == 0)
         {
             Log.Error("No microphone available; cannot capture audio");
-            MicrophoneUnavailable?.Invoke(this, EventArgs.Empty);
+            RaiseMicrophoneUnavailable();
             return;
         }
 
         // Resolve the saved device name → index fresh per capture: indices shift on plug/unplug, and
         // re-reading here means a settings change (or a reconnected mic) takes effect on the next press.
         int deviceNumber = AudioDeviceEnumerator.ResolveDeviceNumber(
-            _audioDeviceProvider?.Invoke() ?? string.Empty, _deviceFactory.DeviceNames());
+            _audioDeviceProvider, _deviceFactory.DeviceNames());
 
         _buffer = new MemoryStream();
         _device = _deviceFactory.Create(deviceNumber);
@@ -119,13 +119,15 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
         {
             Log.Error(ex, "Failed to start microphone capture");
             TeardownRecorder();
-            MicrophoneUnavailable?.Invoke(this, EventArgs.Empty);
+            RaiseMicrophoneUnavailable();
             return;
         }
 
         _status.Report(TrayIconState.Recording);
         Log.Information("Recording started");
     }
+
+    private void RaiseMicrophoneUnavailable() => MicrophoneUnavailable?.Invoke(this, EventArgs.Empty);
 
     /// <summary>
     /// Stops capturing. The buffered audio is finalized in <see cref="OnRecordingStopped"/>
@@ -137,48 +139,14 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 
     private void OnRecordingStopped(Exception? error)
     {
-        byte[] pcm = _buffer?.ToArray() ?? [];
+        byte[] pcm = _buffer is { } buffer ? buffer.ToArray() : [];
         TeardownRecorder();
         _status.Report(TrayIconState.Idle);
 
-        if (error is not null)
+        if (CaptureClip.FromRecording(pcm, error, _minimumClipDuration) is { } wav)
         {
-            Log.Error(error, "Recording stopped with an error");
-            return;
+            CaptureCompleted?.Invoke(this, wav);
         }
-
-        TimeSpan duration = DurationOf(pcm.LongLength);
-        if (duration < _minimumClipDuration)
-        {
-            Log.Information("Clip too short ({Milliseconds:F0} ms); skipping", duration.TotalMilliseconds);
-            return;
-        }
-
-        byte[] wav = BuildWav(pcm);
-        Log.Information("Captured {Milliseconds:F0} ms ({Bytes} bytes WAV)", duration.TotalMilliseconds, wav.Length);
-        CaptureCompleted?.Invoke(this, wav);
-    }
-
-    /// <summary>The real-time duration of <paramref name="byteCount"/> bytes at the capture format.</summary>
-    internal static TimeSpan DurationOf(long byteCount) =>
-        TimeSpan.FromSeconds(byteCount / (double)CaptureFormat.AverageBytesPerSecond);
-
-    /// <summary>
-    /// Wraps raw PCM in an in-memory WAV (capture-format header) for the transcriber, avoiding
-    /// a disk write-then-reopen on the latency path.
-    /// </summary>
-    internal static byte[] BuildWav(byte[] pcm)
-    {
-        using var memory = new MemoryStream();
-
-        // WaveFileWriter back-fills the RIFF chunk sizes on dispose, so close it before reading
-        // the buffer. MemoryStream.ToArray works after close, so the bytes survive the dispose.
-        using (var writer = new WaveFileWriter(memory, CaptureFormat))
-        {
-            writer.Write(pcm, 0, pcm.Length);
-        }
-
-        return memory.ToArray();
     }
 
     private void TeardownRecorder()
