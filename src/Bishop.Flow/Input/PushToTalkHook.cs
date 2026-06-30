@@ -33,6 +33,13 @@ public sealed class PushToTalkHook : IDisposable
     private const int WM_SYSKEYUP = 0x0105;
     private const int VK_RWIN = 0x5C;
 
+    // KBDLLHOOKSTRUCT.flags bit set when the event was synthesised (e.g. our own SendInput releases)
+    // rather than typed on a physical keyboard.
+    private const int LLKHF_INJECTED = 0x10;
+
+    // Byte offset of the flags field in KBDLLHOOKSTRUCT: vkCode (4) + scanCode (4) = 8.
+    private const int KbdLlHookStructFlagsOffset = 8;
+
     // Windows silently removes a low-level hook whose callback overruns LowLevelHooksTimeout (300 ms by
     // default) and then delivers the keystroke un-swallowed — which is how a slow callback leaves the
     // PTT key logically stuck. The callback only raises events, so it should return in microseconds;
@@ -42,6 +49,11 @@ public sealed class PushToTalkHook : IDisposable
 
     // The virtual-key code this hook treats as push-to-talk. Configurable so the user can rebind.
     private readonly int _pttKey;
+
+    // Releases the Win keys after each PTT release and on dispose, as a safety net against a rare
+    // hook timeout leaving the PTT key logically held. Injected so tests can verify the behaviour
+    // without sending real input.
+    private readonly IKeyReleaser _keyReleaser;
 
     // Held in a field so the GC can't collect the delegate while the native hook still
     // holds a pointer to it — otherwise the callback would be reclaimed and crash the
@@ -63,8 +75,16 @@ public sealed class PushToTalkHook : IDisposable
     /// Right Windows (<c>VK_RWIN</c>) when not specified.
     /// </summary>
     public PushToTalkHook(int pushToTalkKey = VK_RWIN)
+        : this(pushToTalkKey, new KeyReleaser())
+    {
+    }
+
+    // Test seam: lets the unit tests supply a fake releaser so the auto-release on PTT release/dispose
+    // can be asserted without SendInput touching the host's real keyboard state.
+    internal PushToTalkHook(int pushToTalkKey, IKeyReleaser keyReleaser)
     {
         _pttKey = pushToTalkKey;
+        _keyReleaser = keyReleaser;
         _proc = HookCallback;
     }
 
@@ -95,12 +115,18 @@ public sealed class PushToTalkHook : IDisposable
         long startTimestamp = Stopwatch.GetTimestamp();
         try
         {
-            // KBDLLHOOKSTRUCT.vkCode is the first field, so it sits at the start of lParam.
-            if (nCode == HC_ACTION && ProcessKey((int)wParam, Marshal.ReadInt32(lParam)))
+            // KBDLLHOOKSTRUCT.vkCode is the first field, so it sits at the start of lParam; the flags
+            // field (carrying LLKHF_INJECTED) sits a further two DWORDs in.
+            if (nCode == HC_ACTION)
             {
-                // Non-zero swallows the key: it never reaches the focused app or the shell,
-                // which is what suppresses the Start-menu-on-tap.
-                return 1;
+                int vkCode = Marshal.ReadInt32(lParam);
+                bool isInjected = (Marshal.ReadInt32(lParam, KbdLlHookStructFlagsOffset) & LLKHF_INJECTED) != 0;
+                if (ProcessKey((int)wParam, vkCode, isInjected))
+                {
+                    // Non-zero swallows the key: it never reaches the focused app or the shell,
+                    // which is what suppresses the Start-menu-on-tap.
+                    return 1;
+                }
             }
 
             return CallNextHookEx(_hookHandle, nCode, wParam, lParam);
@@ -118,13 +144,19 @@ public sealed class PushToTalkHook : IDisposable
     }
 
     /// <summary>
-    /// Pure decision logic for a single keyboard message, split out from the native callback
-    /// so the down/up/auto-repeat behaviour can be unit-tested without installing a hook.
-    /// Raises the PTT events and returns <c>true</c> when the key should be swallowed.
+    /// Decision logic for a single keyboard message, split out from the native callback so the
+    /// down/up/auto-repeat behaviour can be unit-tested without installing a hook. Raises the PTT
+    /// events and returns <c>true</c> when the key should be swallowed.
     /// </summary>
-    internal bool ProcessKey(int message, int vkCode)
+    /// <param name="isInjected">
+    /// <c>true</c> when the event was synthesised (LLKHF_INJECTED) rather than physically typed.
+    /// Injected events are always passed through un-swallowed so the app's own <c>SendInput</c>
+    /// releases reach the OS — without this, our defensive Win-key release would be swallowed by our
+    /// own hook and never clear a stuck key.
+    /// </param>
+    internal bool ProcessKey(int message, int vkCode, bool isInjected = false)
     {
-        if (vkCode != _pttKey)
+        if (isInjected || vkCode != _pttKey)
         {
             return false;
         }
@@ -147,6 +179,10 @@ public sealed class PushToTalkHook : IDisposable
                 {
                     _isHeld = false;
                     PttReleased?.Invoke(this, EventArgs.Empty);
+                    // Safety net: even though the user just released the PTT key, a prior hook timeout
+                    // could have leaked a Win-key-down un-swallowed. Clear both Win keys so the next
+                    // keystroke can't land as Win+<something>.
+                    _keyReleaser.Release(KeyReleaser.WinKeys);
                 }
 
                 return true;
@@ -164,6 +200,11 @@ public sealed class PushToTalkHook : IDisposable
         }
 
         _disposed = true;
+
+        // Release the Win keys before tearing the hook down: on exit the app must not leave a key it
+        // controls logically held. Done while the hook is still installed so the injected key-ups pass
+        // through it (LLKHF_INJECTED) rather than being swallowed.
+        _keyReleaser.Release(KeyReleaser.WinKeys);
 
         if (_hookHandle != IntPtr.Zero)
         {

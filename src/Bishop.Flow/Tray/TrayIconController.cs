@@ -22,6 +22,10 @@ public sealed class TrayIconController : IDisposable
     /// <summary>Raised when the user clicks the <c>Quit</c> menu item.</summary>
     public event EventHandler? QuitRequested;
 
+    /// <summary>Raised when the user clicks the <c>Release stuck keys</c> menu item — a manual escape
+    /// hatch to clear a modifier left logically held, without a reboot.</summary>
+    public event EventHandler? ReleaseStuckKeysRequested;
+
     public TrayIconController(TrayIconStateMachine stateMachine)
     {
         _stateMachine = stateMachine;
@@ -64,10 +68,14 @@ public sealed class TrayIconController : IDisposable
         var settings = new MenuItem { Header = "Settings…" };
         settings.Click += (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty);
 
+        var releaseStuckKeys = new MenuItem { Header = "Release stuck keys" };
+        releaseStuckKeys.Click += (_, _) => ReleaseStuckKeysRequested?.Invoke(this, EventArgs.Empty);
+
         var quit = new MenuItem { Header = "Quit" };
         quit.Click += (_, _) => QuitRequested?.Invoke(this, EventArgs.Empty);
 
         menu.Items.Add(settings);
+        menu.Items.Add(releaseStuckKeys);
         menu.Items.Add(new Separator());
         menu.Items.Add(quit);
         return menu;

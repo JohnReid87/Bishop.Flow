@@ -39,6 +39,7 @@ public partial class App : Application
     private TrayIconController? _tray;
     private RecordingIndicatorWindow? _recordingIndicator;
     private PushToTalkHook? _pttHook;
+    private readonly KeyReleaser _keyReleaser = new();
     private AudioCaptureService? _audioCapture;
     private WhisperTranscriptionService? _transcription;
     private DictationPipeline? _pipeline;
@@ -87,6 +88,9 @@ public partial class App : Application
         _tray = new TrayIconController(TrayState);
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
+        // Manual recovery: clear the full modifier set (Win/Ctrl/Shift/Alt) on demand, in case one is
+        // left logically held, without needing a reboot.
+        _tray.ReleaseStuckKeysRequested += (_, _) => _keyReleaser.Release(KeyReleaser.AllModifiers);
 
         if (load.Status != JsonFileLoadStatus.Loaded)
         {
@@ -131,7 +135,7 @@ public partial class App : Application
         _pipeline = new DictationPipeline(_audioCapture, _transcription, injector);
 
         // Installed on the UI thread so its low-level callbacks ride the WPF message pump.
-        _pttHook = new PushToTalkHook(_settings.PushToTalkKey);
+        _pttHook = new PushToTalkHook(_settings.PushToTalkKey, _keyReleaser);
         _pipeline.Attach(_pttHook);
         _pttHook.Install();
     }
