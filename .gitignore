@@ -1,5 +1,6 @@
 .bishop/
-.slopwatch/
+.slopwatch/*
+!.slopwatch/baseline.json
 
 # .NET build output
 [Bb]in/
