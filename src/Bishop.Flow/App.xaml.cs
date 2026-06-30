@@ -223,6 +223,13 @@ public partial class App : Application
         _settingsWindow = new SettingsWindow(_settings, _settingsStore, _glossary, _glossaryStore);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.RestartRequested += (_, _) => RequestRestart();
+        // Keep our cached copies current so reopening the window reflects the just-saved values,
+        // even without a restart. The settings still only take effect live on the next launch.
+        _settingsWindow.SettingsSaved += (_, args) =>
+        {
+            _settings = args.Settings;
+            _glossary = args.Glossary;
+        };
         _settingsWindow.Show();
     }
 

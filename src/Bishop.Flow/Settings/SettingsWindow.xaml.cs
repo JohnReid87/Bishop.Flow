@@ -25,6 +25,13 @@ public partial class SettingsWindow : Window
     /// </summary>
     public event EventHandler? RestartRequested;
 
+    /// <summary>
+    /// Raised after any successful save (with or without restart) carrying the persisted values, so
+    /// the host can refresh its in-memory copies. Without this the host's cached settings go stale
+    /// and reopening the window rebuilds it from pre-save values.
+    /// </summary>
+    public event EventHandler<SettingsSavedEventArgs>? SettingsSaved;
+
     public SettingsWindow(AppSettings settings, SettingsStore store, Glossary glossary, GlossaryStore glossaryStore)
     {
         _store = store;
@@ -156,6 +163,7 @@ public partial class SettingsWindow : Window
             Log.Information(
                 "Settings saved (key {Key}, model {Model}, minClip {MinClip} ms, {GlossaryCount} glossary terms)",
                 _pttKey, model.Id, minClipMs, glossary.Terms.Count);
+            SettingsSaved?.Invoke(this, new SettingsSavedEventArgs(settings, glossary));
             return true;
         }
         catch (Exception ex)
