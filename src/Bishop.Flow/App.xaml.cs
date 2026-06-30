@@ -211,7 +211,9 @@ public partial class App : Application
     {
         _downloadingModelId = e.ModelId;
         _tray?.ShowBalloon("Bishop Flow", $"Downloading {e.ModelId} ({e.TotalBytes / 1_000_000} MB)...");
-        _tray?.SetDownloadProgress(e.ModelId, 0, e.TotalBytes);
+        // The connection is still opening, so there are no bytes to count yet — show "connecting..."
+        // rather than a static 0% (which reads as stuck). The first progress tick replaces it.
+        _tray?.SetConnecting(e.ModelId);
     }
 
     private void OnDownloadProgressChanged(object? sender, ModelDownloadProgressEventArgs e) =>

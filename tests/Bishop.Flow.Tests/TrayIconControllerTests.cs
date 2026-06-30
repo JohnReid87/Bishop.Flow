@@ -5,6 +5,16 @@ namespace Bishop.Flow.Tests;
 public class TrayIconControllerTests
 {
     [Fact]
+    public void FormatConnectingToolTip_ShowsConnectingBeforeBytesFlow()
+    {
+        // Shown between a download starting and the first byte landing, when a static 0% would read
+        // as "stuck" rather than "connecting".
+        string tooltip = TrayIconController.FormatConnectingToolTip("small.en");
+
+        Assert.Equal("Bishop Flow - downloading small.en — connecting...", tooltip);
+    }
+
+    [Fact]
     public void FormatDownloadToolTip_ShowsModelReceivedTotalAndPercent()
     {
         string tooltip = TrayIconController.FormatDownloadToolTip("small.en", 142_000_000, 466_000_000);

@@ -56,8 +56,21 @@ public sealed class TrayIconController : IDisposable
     public void SetDownloadProgress(string modelId, long bytesReceived, long totalBytes) =>
         SetToolTip(FormatDownloadToolTip(modelId, bytesReceived, totalBytes));
 
+    /// <summary>
+    /// Sets the tray tooltip to <c>Bishop Flow - downloading small.en — connecting...</c> for the gap
+    /// between a download starting and the first byte landing — the HTTP connection is opening and
+    /// there are genuinely no bytes to count yet, so a static <c>0%</c> would read as "stuck". The
+    /// first <see cref="SetDownloadProgress"/> tick replaces it.
+    /// </summary>
+    public void SetConnecting(string modelId) => SetToolTip(FormatConnectingToolTip(modelId));
+
     /// <summary>Reverts the tray tooltip to the idle <c>Bishop Flow</c> text once a download ends.</summary>
     public void ClearDownloadProgress() => SetToolTip(DefaultToolTip);
+
+    /// <summary>Formats the pre-bytes "connecting" tooltip shown between download start and the first
+    /// progress report.</summary>
+    internal static string FormatConnectingToolTip(string modelId) =>
+        $"{DefaultToolTip} - downloading {modelId} — connecting...";
 
     /// <summary>
     /// Formats the live download tooltip. Sizes are decimal megabytes (÷1,000,000) and the percentage
