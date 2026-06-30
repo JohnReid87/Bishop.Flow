@@ -1,12 +1,44 @@
+using System;
 using System.IO;
+using System.Threading.Tasks;
 using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Transcription;
+using Bishop.Flow.Tray;
 using Whisper.net.LibraryLoader;
 
 namespace Bishop.Flow.Tests;
 
 public class WhisperTranscriptionServiceTests
 {
+    [Fact]
+    public async Task WarmUpAsync_CorruptModelFile_RaisesModelLoadFailedAndStaysNotReady()
+    {
+        // A truncated/corrupt model on disk must surface as a logged failure + event rather than a
+        // silently faulted warm-up task that leaves PTT inert (card 36).
+        string root = Path.Combine(Path.GetTempPath(), "bishop-flow-tests", Guid.NewGuid().ToString("N"));
+        var paths = new AppPaths(root, root);
+        File.WriteAllBytes(
+            Path.Combine(paths.ModelsDirectory, WhisperModel.SmallEn.FileName),
+            new byte[] { 0x00, 0x01, 0x02, 0x03 }); // not a valid GGML model — FromPath throws.
+
+        var service = new WhisperTranscriptionService(new TrayIconStateMachine(), paths, WhisperModel.SmallEn);
+        bool loadFailed = false;
+        service.ModelLoadFailed += (_, _) => loadFailed = true;
+
+        try
+        {
+            await service.WarmUpAsync();
+
+            Assert.True(loadFailed);
+            Assert.False(service.IsReady);
+        }
+        finally
+        {
+            service.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void ResolveModelPath_SitsUnderModelsDirectoryWithModelFileName()
     {

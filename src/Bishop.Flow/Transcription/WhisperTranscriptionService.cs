@@ -55,6 +55,9 @@ public sealed class WhisperTranscriptionService : IDisposable
     /// <summary>Raised when the first-run model download fails (typically: offline).</summary>
     public event EventHandler? ModelDownloadFailed;
 
+    /// <summary>Raised when the on-disk model is present but fails to load (typically: corrupt/truncated file).</summary>
+    public event EventHandler? ModelLoadFailed;
+
     /// <param name="initialPrompt">
     /// Optional Whisper initial prompt (typically the glossary) used to bias decoding toward known
     /// spellings. A <c>null</c> or blank value leaves the prompt unset.
@@ -181,7 +184,7 @@ public sealed class WhisperTranscriptionService : IDisposable
     /// <summary>
     /// Ensures the model is on disk (downloading it on a cache miss) and loads it warm. Safe to
     /// fire-and-forget from startup: failures are logged and surfaced via <see cref="ModelDownloadFailed"/>
-    /// rather than thrown. A no-op once already ready.
+    /// or <see cref="ModelLoadFailed"/> rather than thrown. A no-op once already ready.
     /// </summary>
     public async Task WarmUpAsync()
     {
@@ -210,44 +213,58 @@ public sealed class WhisperTranscriptionService : IDisposable
 
         // Loading the model into memory is CPU-bound; offload it so the UI thread stays free.
         // FromPath triggers the native load, during which Whisper.net selects a backend: it probes
-        // the CUDA runtime first and falls back to CPU when no capable GPU is present.
-        _factory = await Task.Run(() => WhisperFactory.FromPath(modelPath));
-
-        Log.Information(
-            "Whisper inference backend: {Backend}",
-            DescribeBackend(RuntimeOptions.LoadedLibrary));
-
-        // A CPU load on a machine with an NVIDIA GPU means the CUDA redist DLLs are missing — warn
-        // with the exact fix rather than silently running slow. The nvidia-smi probe only runs on
-        // the CPU path, so machines that already loaded a GPU backend pay nothing. It runs on a
-        // background thread because this continuation resumes on the UI thread: nvidia-smi can block
-        // for seconds (or hang) when the driver is busy, and doing it inline would freeze the tray
-        // and the push-to-talk keyboard hook, which share this thread's message pump.
-        if (RuntimeOptions.LoadedLibrary == RuntimeLibrary.Cpu)
+        // the CUDA runtime first and falls back to CPU when no capable GPU is present. A corrupt or
+        // truncated model surfaces lazily — FromPath succeeds and the load only fails when the factory
+        // is first used (CreateBuilder) — so the whole load-and-build is guarded together. On failure
+        // surface it like a download failure rather than leaving the warm-up task faulted and PTT
+        // silently inert.
+        try
         {
-            string? redistWarning = await Task.Run(
-                () => DescribeMissingCudaRedist(RuntimeLibrary.Cpu, NvidiaGpuPresent()));
-            if (redistWarning is not null)
+            _factory = await Task.Run(() => WhisperFactory.FromPath(modelPath));
+
+            Log.Information(
+                "Whisper inference backend: {Backend}",
+                DescribeBackend(RuntimeOptions.LoadedLibrary));
+
+            // A CPU load on a machine with an NVIDIA GPU means the CUDA redist DLLs are missing — warn
+            // with the exact fix rather than silently running slow. The nvidia-smi probe only runs on
+            // the CPU path, so machines that already loaded a GPU backend pay nothing. It runs on a
+            // background thread because this continuation resumes on the UI thread: nvidia-smi can block
+            // for seconds (or hang) when the driver is busy, and doing it inline would freeze the tray
+            // and the push-to-talk keyboard hook, which share this thread's message pump.
+            if (RuntimeOptions.LoadedLibrary == RuntimeLibrary.Cpu)
             {
-                Log.Warning("{CudaRedistWarning}", redistWarning);
+                string? redistWarning = await Task.Run(
+                    () => DescribeMissingCudaRedist(RuntimeLibrary.Cpu, NvidiaGpuPresent()));
+                if (redistWarning is not null)
+                {
+                    Log.Warning("{CudaRedistWarning}", redistWarning);
+                }
             }
+
+            // Build the processor once here and reuse it for every press, rather than paying the
+            // builder cost on each transcription.
+            WhisperProcessorBuilder builder = _factory.CreateBuilder()
+                .WithLanguage("en")
+                .WithGreedySamplingStrategy() // Greedy beats beam search on latency at no cost for short clips.
+                .WithThreads(InferenceThreads);
+
+            // The glossary prompt biases decoding toward known spellings (e.g. "CQRS", "MediatR"). Only
+            // applied when present, so an empty glossary leaves Whisper's default unprimed behaviour.
+            if (!string.IsNullOrWhiteSpace(_initialPrompt))
+            {
+                builder = builder.WithPrompt(_initialPrompt);
+            }
+
+            _processor = builder.Build(); // Token timestamps stay off (the default) — we only need the text.
         }
-
-        // Build the processor once here and reuse it for every press, rather than paying the
-        // builder cost on each transcription.
-        WhisperProcessorBuilder builder = _factory.CreateBuilder()
-            .WithLanguage("en")
-            .WithGreedySamplingStrategy() // Greedy beats beam search on latency at no cost for short clips.
-            .WithThreads(InferenceThreads);
-
-        // The glossary prompt biases decoding toward known spellings (e.g. "CQRS", "MediatR"). Only
-        // applied when present, so an empty glossary leaves Whisper's default unprimed behaviour.
-        if (!string.IsNullOrWhiteSpace(_initialPrompt))
+        catch (Exception ex)
         {
-            builder = builder.WithPrompt(_initialPrompt);
+            Log.Error(ex, "Whisper model load failed ({Model})", _model.Id);
+            _trayState.TransitionTo(TrayIconState.Idle);
+            ModelLoadFailed?.Invoke(this, EventArgs.Empty);
+            return;
         }
-
-        _processor = builder.Build(); // Token timestamps stay off (the default) — we only need the text.
 
         _ready = true;
         _trayState.TransitionTo(TrayIconState.Idle);

@@ -111,7 +111,12 @@ public partial class App : Application
         _transcription = new WhisperTranscriptionService(
             TrayState, paths, WhisperModel.FromId(_settings.Model), glossaryPrompt);
         _transcription.ModelDownloadFailed += OnModelDownloadFailed;
-        _ = _transcription.WarmUpAsync();
+        _transcription.ModelLoadFailed += OnModelLoadFailed;
+        // WarmUpAsync surfaces expected failures via events; a continuation logs anything unexpected
+        // so the task is never silently discarded and left faulted.
+        _ = _transcription.WarmUpAsync().ContinueWith(
+            t => Log.Error(t.Exception, "Whisper warm-up faulted"),
+            TaskContinuationOptions.OnlyOnFaulted);
 
         // Pastes the finished transcript into the focused field. Given the UI Dispatcher so its
         // clipboard set runs on this STA thread.
@@ -213,6 +218,9 @@ public partial class App : Application
 
     private void OnModelDownloadFailed(object? sender, EventArgs e) =>
         _tray?.ShowBalloon("Bishop Flow", "Model download failed — check your connection");
+
+    private void OnModelLoadFailed(object? sender, EventArgs e) =>
+        _tray?.ShowBalloon("Bishop Flow", "Model failed to load — it may be corrupt; reinstall to re-download");
 
     private void OnMicrophoneUnavailable(object? sender, EventArgs e) =>
         _tray?.ShowBalloon("Bishop Flow", "No microphone found — cannot capture audio");
