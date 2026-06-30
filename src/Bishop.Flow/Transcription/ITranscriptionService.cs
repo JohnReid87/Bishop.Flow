@@ -5,7 +5,7 @@ namespace Bishop.Flow.Transcription;
 /// orchestration can be exercised with a fake transcriber that returns canned text without
 /// loading a Whisper model.
 /// </summary>
-public interface ITranscriptionService
+internal interface ITranscriptionService
 {
     /// <summary>Whether the model is loaded and ready to transcribe. PTT stays inert until true.</summary>
     bool IsReady { get; }

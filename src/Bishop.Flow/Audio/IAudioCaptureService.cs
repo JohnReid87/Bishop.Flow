@@ -5,7 +5,7 @@ namespace Bishop.Flow.Audio;
 /// <see cref="CaptureCompleted"/> with an in-memory WAV. The seam the dictation pipeline depends
 /// on, so the orchestration can be exercised with a fake capture source and no real device.
 /// </summary>
-public interface IAudioCaptureService
+internal interface IAudioCaptureService
 {
     /// <summary>Raised on release with an in-memory WAV (capture-format header) ready to transcribe.</summary>
     event EventHandler<byte[]>? CaptureCompleted;

@@ -5,7 +5,7 @@ namespace Bishop.Flow.Injection;
 /// depends on, so the orchestration can be exercised with a fake injector that records the text
 /// instead of touching the clipboard or synthesising keystrokes.
 /// </summary>
-public interface ITextInjector
+internal interface ITextInjector
 {
     /// <summary>Injects <paramref name="text"/> into the focused field. Null/blank text is ignored.</summary>
     void Inject(string? text);

@@ -56,7 +56,7 @@ public sealed class DictationPipeline : IDisposable
     private readonly object _inFlightLock = new();
     private Task _inFlight = Task.CompletedTask;
 
-    public DictationPipeline(
+    internal DictationPipeline(
         IAudioCaptureService capture,
         ITranscriptionService transcription,
         ITextInjector injector,
