@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Bishop.Flow.Audio;
 using Bishop.Flow.Injection;
 using Bishop.Flow.Input;
@@ -14,17 +15,35 @@ namespace Bishop.Flow.Pipeline;
 /// capture/transcription/injection seams.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The pipeline subscribes to <see cref="IAudioCaptureService.CaptureCompleted"/> for its lifetime.
 /// The push-to-talk hook is attached separately via <see cref="Attach"/> / <see cref="Detach"/>
 /// because the hook is installed and torn down on the WPF UI thread by the host.
+/// </para>
+/// <para>
+/// <see cref="PushToTalkHook"/> raises its press/release events on the WPF UI thread itself. Doing the
+/// capture start/stop work there (device enumeration, <c>WaveInEvent</c> init, tray transition) blocks
+/// the keyboard system long enough that Windows times the hook out and delivers the PTT key
+/// un-swallowed, leaving it logically stuck. So the press/release handlers only enqueue onto an ordered
+/// queue drained on a dedicated background worker, where <see cref="IAudioCaptureService.Start"/> /
+/// <see cref="IAudioCaptureService.Stop"/> actually run. Enqueuing is non-blocking so the hook returns
+/// at once; one reader keeps Start-before-Stop ordering under fast taps. Posting to the UI thread
+/// (<c>Dispatcher.BeginInvoke</c>) instead would not help, since the work would still land on the very
+/// thread the hook is starving.
+/// </para>
 /// </remarks>
-public sealed class DictationPipeline
+public sealed class DictationPipeline : IDisposable
 {
     private readonly IAudioCaptureService _capture;
     private readonly ITranscriptionService _transcription;
     private readonly ITextInjector _injector;
 
+    private readonly Channel<PttSignal> _signals =
+        Channel.CreateUnbounded<PttSignal>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly Task _worker;
+
     private PushToTalkHook? _hook;
+    private bool _disposed;
 
     public DictationPipeline(
         IAudioCaptureService capture, ITranscriptionService transcription, ITextInjector injector)
@@ -33,6 +52,7 @@ public sealed class DictationPipeline
         _transcription = transcription;
         _injector = injector;
         _capture.CaptureCompleted += OnCaptureCompleted;
+        _worker = Task.Run(DrainSignalsAsync);
     }
 
     /// <summary>
@@ -61,14 +81,41 @@ public sealed class DictationPipeline
 
     private void OnPttPressed(object? sender, EventArgs e)
     {
-        // Until the model is warm, a press does nothing — there is nothing to transcribe into.
+        // Until the model is warm, a press does nothing — there is nothing to transcribe into. Both the
+        // readiness check and the enqueue are non-blocking, so the hook thread returns immediately and
+        // the actual _capture.Start() runs on the worker.
         if (_transcription.IsReady)
         {
-            _capture.Start();
+            _signals.Writer.TryWrite(PttSignal.Start);
         }
     }
 
-    private void OnPttReleased(object? sender, EventArgs e) => _capture.Stop();
+    private void OnPttReleased(object? sender, EventArgs e) => _signals.Writer.TryWrite(PttSignal.Stop);
+
+    // Drains press/release signals in order on a dedicated background thread, so the capture start/stop
+    // work never runs on the keyboard-hook (UI) thread. A faulting Start/Stop is logged and the worker
+    // keeps draining — one bad capture must not wedge every later press.
+    private async Task DrainSignalsAsync()
+    {
+        await foreach (PttSignal signal in _signals.Reader.ReadAllAsync())
+        {
+            try
+            {
+                if (signal == PttSignal.Start)
+                {
+                    _capture.Start();
+                }
+                else
+                {
+                    _capture.Stop();
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "PTT {Signal} handling failed", signal);
+            }
+        }
+    }
 
     // Event handlers can't be awaited, so we fire the pipeline and observe its Task rather than
     // letting it run as async void — an unobserved fault on this path (native Whisper crash, OOM)
@@ -88,5 +135,31 @@ public sealed class DictationPipeline
     {
         string? transcript = await _transcription.TranscribeAsync(wav);
         _injector.Inject(transcript);
+    }
+
+    /// <summary>
+    /// Unsubscribes from the hook and capture, then completes and drains the worker. Bounded so a
+    /// wedged capture can't hang shutdown.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        Detach();
+        _capture.CaptureCompleted -= OnCaptureCompleted;
+        _signals.Writer.TryComplete();
+        _worker.Wait(TimeSpan.FromSeconds(2));
+    }
+
+    // Press and release share one ordered queue rather than firing on the thread pool, so a Start is
+    // always processed before its matching Stop even when the user taps faster than capture can spin up.
+    private enum PttSignal
+    {
+        Start,
+        Stop,
     }
 }

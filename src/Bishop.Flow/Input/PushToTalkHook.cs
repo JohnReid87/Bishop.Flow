@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Serilog;
 
 namespace Bishop.Flow.Input;
 
@@ -31,6 +32,13 @@ public sealed class PushToTalkHook : IDisposable
     private const int WM_SYSKEYDOWN = 0x0104;
     private const int WM_SYSKEYUP = 0x0105;
     private const int VK_RWIN = 0x5C;
+
+    // Windows silently removes a low-level hook whose callback overruns LowLevelHooksTimeout (300 ms by
+    // default) and then delivers the keystroke un-swallowed — which is how a slow callback leaves the
+    // PTT key logically stuck. The callback only raises events, so it should return in microseconds;
+    // warn well below the OS ceiling so a machine that breaches it (a subscriber doing real work on this
+    // thread instead of marshalling off it) shows up in the log.
+    private static readonly TimeSpan CallbackWarnThreshold = TimeSpan.FromMilliseconds(50);
 
     // The virtual-key code this hook treats as push-to-talk. Configurable so the user can rebind.
     private readonly int _pttKey;
@@ -84,15 +92,29 @@ public sealed class PushToTalkHook : IDisposable
 
     private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
     {
-        // KBDLLHOOKSTRUCT.vkCode is the first field, so it sits at the start of lParam.
-        if (nCode == HC_ACTION && ProcessKey((int)wParam, Marshal.ReadInt32(lParam)))
+        long startTimestamp = Stopwatch.GetTimestamp();
+        try
         {
-            // Non-zero swallows the key: it never reaches the focused app or the shell,
-            // which is what suppresses the Start-menu-on-tap.
-            return 1;
-        }
+            // KBDLLHOOKSTRUCT.vkCode is the first field, so it sits at the start of lParam.
+            if (nCode == HC_ACTION && ProcessKey((int)wParam, Marshal.ReadInt32(lParam)))
+            {
+                // Non-zero swallows the key: it never reaches the focused app or the shell,
+                // which is what suppresses the Start-menu-on-tap.
+                return 1;
+            }
 
-        return CallNextHookEx(_hookHandle, nCode, wParam, lParam);
+            return CallNextHookEx(_hookHandle, nCode, wParam, lParam);
+        }
+        finally
+        {
+            TimeSpan elapsed = Stopwatch.GetElapsedTime(startTimestamp);
+            if (elapsed > CallbackWarnThreshold)
+            {
+                Log.Warning(
+                    "Keyboard-hook callback took {ElapsedMs:F1} ms to return (warn threshold {ThresholdMs:F0} ms); the PTT key risks being delivered un-swallowed",
+                    elapsed.TotalMilliseconds, CallbackWarnThreshold.TotalMilliseconds);
+            }
+        }
     }
 
     /// <summary>

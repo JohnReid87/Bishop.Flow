@@ -17,12 +17,14 @@ public class DictationPipelineTests
     {
         var capture = new FakeCapture();
         var transcription = new FakeTranscription { IsReady = true };
-        var pipeline = new DictationPipeline(capture, transcription, new FakeInjector());
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector());
         var hook = new PushToTalkHook();
         pipeline.Attach(hook);
 
         hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
 
+        // Start now runs on the pipeline's background worker, so wait for it to drain the press.
+        Assert.True(capture.WaitForStart());
         Assert.Equal(1, capture.StartCount);
     }
 
@@ -31,12 +33,16 @@ public class DictationPipelineTests
     {
         var capture = new FakeCapture();
         var transcription = new FakeTranscription { IsReady = false };
-        var pipeline = new DictationPipeline(capture, transcription, new FakeInjector());
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector());
         var hook = new PushToTalkHook();
         pipeline.Attach(hook);
 
+        // The release enqueues a Stop even when the press enqueued nothing; the queue is ordered and
+        // single-reader, so once Stop has been drained any Start that would have preceded it has too.
         hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+        hook.ProcessKey(WM_KEYUP, VK_RWIN);
 
+        Assert.True(capture.WaitForStop());
         Assert.Equal(0, capture.StartCount);
     }
 
@@ -45,13 +51,14 @@ public class DictationPipelineTests
     {
         var capture = new FakeCapture();
         var transcription = new FakeTranscription { IsReady = true };
-        var pipeline = new DictationPipeline(capture, transcription, new FakeInjector());
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector());
         var hook = new PushToTalkHook();
         pipeline.Attach(hook);
 
         hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
         hook.ProcessKey(WM_KEYUP, VK_RWIN);
 
+        Assert.True(capture.WaitForStop());
         Assert.Equal(1, capture.StopCount);
     }
 
@@ -61,7 +68,7 @@ public class DictationPipelineTests
         var capture = new FakeCapture();
         var transcription = new FakeTranscription { IsReady = true, Result = "hello world" };
         var injector = new FakeInjector();
-        var pipeline = new DictationPipeline(capture, transcription, injector);
+        using var pipeline = new DictationPipeline(capture, transcription, injector);
         byte[] wav = [1, 2, 3];
 
         await pipeline.ProcessCaptureAsync(wav);
@@ -76,7 +83,7 @@ public class DictationPipelineTests
         var capture = new FakeCapture();
         var transcription = new FakeTranscription { IsReady = true, Result = "captured text" };
         var injector = new FakeInjector();
-        _ = new DictationPipeline(capture, transcription, injector);
+        using var pipeline = new DictationPipeline(capture, transcription, injector);
 
         // The fake transcriber completes synchronously, so the fire-and-forget handler runs to
         // completion before the event raise returns.
@@ -90,26 +97,52 @@ public class DictationPipelineTests
     {
         var capture = new FakeCapture();
         var transcription = new FakeTranscription { IsReady = true };
-        var pipeline = new DictationPipeline(capture, transcription, new FakeInjector());
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector());
         var hook = new PushToTalkHook();
         pipeline.Attach(hook);
 
         pipeline.Detach();
         hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
 
+        // Detach unsubscribes the handler, so the press enqueues nothing — there is no worker activity
+        // to wait on and StartCount stays at zero.
+        Assert.False(capture.WaitForStart(TimeSpan.FromMilliseconds(200)));
         Assert.Equal(0, capture.StartCount);
     }
 
     private sealed class FakeCapture : IAudioCaptureService
     {
-        public int StartCount { get; private set; }
-        public int StopCount { get; private set; }
+        // Start/Stop run on the pipeline's worker thread, so the counts are read across threads and the
+        // semaphores let a test block until the worker has actually processed a signal.
+        private readonly SemaphoreSlim _started = new(0);
+        private readonly SemaphoreSlim _stopped = new(0);
+
+        private int _startCount;
+        private int _stopCount;
+
+        public int StartCount => Volatile.Read(ref _startCount);
+
+        public int StopCount => Volatile.Read(ref _stopCount);
 
         public event EventHandler<byte[]>? CaptureCompleted;
 
-        public void Start() => StartCount++;
+        public void Start()
+        {
+            Interlocked.Increment(ref _startCount);
+            _started.Release();
+        }
 
-        public void Stop() => StopCount++;
+        public void Stop()
+        {
+            Interlocked.Increment(ref _stopCount);
+            _stopped.Release();
+        }
+
+        public bool WaitForStart() => WaitForStart(TimeSpan.FromSeconds(2));
+
+        public bool WaitForStart(TimeSpan timeout) => _started.Wait(timeout);
+
+        public bool WaitForStop() => _stopped.Wait(TimeSpan.FromSeconds(2));
 
         public void RaiseCaptureCompleted(byte[] wav) => CaptureCompleted?.Invoke(this, wav);
     }

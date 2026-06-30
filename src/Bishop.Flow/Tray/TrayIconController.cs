@@ -7,7 +7,9 @@ namespace Bishop.Flow.Tray;
 
 /// <summary>
 /// Owns the Hardcodet <see cref="TaskbarIcon"/> and its context menu, and keeps the
-/// shown icon in sync with a <see cref="TrayIconStateMachine"/>. All UI-thread bound.
+/// shown icon in sync with a <see cref="TrayIconStateMachine"/>. The icon is UI-thread bound;
+/// transitions can now be raised from background threads (the PTT capture worker and the Whisper
+/// task), so <see cref="OnStateChanged"/> marshals back onto the UI thread before touching the icon.
 /// </summary>
 public sealed class TrayIconController : IDisposable
 {
@@ -71,8 +73,18 @@ public sealed class TrayIconController : IDisposable
         return menu;
     }
 
-    private void OnStateChanged(object? sender, TrayIconState state) =>
-        _icon.IconSource = TrayIconImageFactory.Create(state);
+    private void OnStateChanged(object? sender, TrayIconState state)
+    {
+        // Capture (the PTT worker) and transcription drive transitions off the UI thread; the
+        // WPF-bound IconSource can only be set on the thread that owns the icon, so marshal first.
+        if (_icon.Dispatcher.CheckAccess())
+        {
+            _icon.IconSource = TrayIconImageFactory.Create(state);
+            return;
+        }
+
+        _icon.Dispatcher.BeginInvoke(() => _icon.IconSource = TrayIconImageFactory.Create(state));
+    }
 
     public void Dispose()
     {

@@ -200,7 +200,8 @@ public partial class App : Application
         _tray?.ShowBalloon("Bishop Flow", "Model failed to load — it may be corrupt; reinstall to re-download");
 
     private void OnMicrophoneUnavailable(object? sender, EventArgs e) =>
-        _tray?.ShowBalloon("Bishop Flow", "No microphone found — cannot capture audio");
+        // Raised from the capture worker thread now, so marshal the tray balloon back to the UI thread.
+        Dispatcher.Invoke(() => _tray?.ShowBalloon("Bishop Flow", "No microphone found — cannot capture audio"));
 
     private void OnSecondInstanceAttempted(object? sender, EventArgs e) =>
         Dispatcher.Invoke(() =>
@@ -239,7 +240,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         Log.Information("Bishop Flow exiting");
-        _pipeline?.Detach();
+        _pipeline?.Dispose();
         _pttHook?.Dispose();
         _audioCapture?.Dispose();
         _transcription?.Dispose();

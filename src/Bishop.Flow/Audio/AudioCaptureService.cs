@@ -20,10 +20,12 @@ namespace Bishop.Flow.Audio;
 /// deterministic and needs no second, easily-mis-set threshold.
 /// </para>
 /// <para>
-/// Constructed on the WPF UI thread so <see cref="WaveInEvent"/> marshals its
-/// <c>DataAvailable</c> / <c>RecordingStopped</c> callbacks back onto that thread's
-/// synchronization context; the tray transitions and the completion event therefore run on
-/// the UI thread without extra dispatching.
+/// <see cref="Start"/> and <see cref="Stop"/> are invoked on the dictation pipeline's dedicated
+/// background worker, never the keyboard-hook UI thread, so the device enumeration and recorder
+/// init can't stall the hook. <see cref="WaveInEvent"/> is therefore created off the UI thread and
+/// raises its <c>DataAvailable</c> / <c>RecordingStopped</c> callbacks on its own thread; the tray
+/// transitions consequently run off the UI thread and the tray subscribers marshal them back
+/// themselves, while the completion event is consumed asynchronously by the pipeline.
 /// </para>
 /// </remarks>
 public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
