@@ -190,7 +190,16 @@ public partial class App : Application
         }
     }
 
-    private async void OnCaptureCompleted(object? sender, byte[] wav)
+    // Event handlers can't be awaited, so we fire the pipeline and observe its Task rather than
+    // letting it run as async void — an unobserved fault on this path (native Whisper crash, OOM)
+    // would otherwise reach the Dispatcher and terminate the process with no log. This is the
+    // hottest path in the app: it runs on every key release.
+    private void OnCaptureCompleted(object? sender, byte[] wav) =>
+        _ = ProcessCaptureAsync(wav).ContinueWith(
+            t => Log.Error(t.Exception, "Capture pipeline failed"),
+            TaskContinuationOptions.OnlyOnFaulted);
+
+    private async Task ProcessCaptureAsync(byte[] wav)
     {
         if (_transcription is null)
         {
