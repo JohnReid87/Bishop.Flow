@@ -18,8 +18,14 @@ namespace Bishop.Flow.Overlay;
 /// </summary>
 public partial class RecordingIndicatorWindow : Window
 {
-    // Logical (96-DPI) geometry, scaled to physical pixels against the cursor's monitor at show time.
+    // Logical (96-DPI) geometry. The core dot's centre is placed as if it were this size, so the
+    // indicator keeps the exact on-screen spot (up-left of the cursor) it has always had — even
+    // though the visible artwork is now a small dot inside a 28px ring.
     private const int DotDiameter = 14;
+
+    // The window is sized to the full motion stage so the ring/orbit arc never clip at the edge;
+    // the artwork is centred within it and the surface is offset so the centre keeps its old spot.
+    private const int WindowDiameter = 40;
     private const int CursorGap = 2;
 
     // Where the window sits while idle: a 1px surface parked far off any monitor, so nothing shows.
@@ -29,11 +35,17 @@ public partial class RecordingIndicatorWindow : Window
     private static readonly TimeSpan FollowInterval = TimeSpan.FromMilliseconds(16);
 
     private readonly TrayIconStateMachine _stateMachine;
-    private readonly Storyboard _pulse;
+    // Animated directly via BeginAnimation on the target transform/element rather than through a
+    // Storyboard: a Storyboard begun on the window does not resolve animations that target a child
+    // transform (ScaleTransform/RotateTransform), so those motions silently never ran.
+    private readonly DoubleAnimation _ringSwell;
+    private readonly DoubleAnimation _ringFade;
+    private readonly DoubleAnimation _spinRotate;
     private readonly DispatcherTimer _followTimer;
 
     private IntPtr _hwnd;
-    private bool _pulsing;
+    private bool _ringPulsing;
+    private bool _spinning;
 
     public RecordingIndicatorWindow(TrayIconStateMachine stateMachine)
     {
@@ -46,7 +58,11 @@ public partial class RecordingIndicatorWindow : Window
         _hwnd = new WindowInteropHelper(this).EnsureHandle();
         ApplyClickThroughStyles();
 
-        _pulse = BuildPulse();
+        PaintVisuals();
+
+        _ringSwell = BuildRingSwell();
+        _ringFade = BuildRingFade();
+        _spinRotate = BuildSpinRotate();
 
         // Runs only while the dot is shown (Recording/Processing); each tick re-snaps to the cursor.
         _followTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = FollowInterval };
@@ -76,13 +92,10 @@ public partial class RecordingIndicatorWindow : Window
         switch (state)
         {
             case TrayIconState.Recording:
-                // Snap to the cursor now, then follow it (the timer keeps re-positioning each tick).
-                ShowDot(state, reposition: true);
+                ShowRecording();
                 break;
             case TrayIconState.Processing:
-                // Carry on following the cursor through transcription; only re-snap if we somehow
-                // reach Processing without a dot already on screen.
-                ShowDot(state, reposition: Dot.Visibility != Visibility.Visible);
+                ShowProcessing();
                 break;
             default:
                 HideDot();
@@ -90,9 +103,29 @@ public partial class RecordingIndicatorWindow : Window
         }
     }
 
-    private void ShowDot(TrayIconState state, bool reposition)
+    private void ShowRecording()
     {
-        Dot.Fill = BrushFor(state);
+        // Snap to the cursor now, then follow it (the timer keeps re-positioning each tick).
+        EnsureDotVisible(reposition: true);
+
+        // Recording: the steady core dot inside a breathing ring, no orbit arc.
+        StopSpin();
+        StartRingPulse();
+    }
+
+    private void ShowProcessing()
+    {
+        // Carry on following the cursor through transcription; only re-snap if we somehow reach
+        // Processing without the dot already on screen.
+        EnsureDotVisible(reposition: Dot.Visibility != Visibility.Visible);
+
+        // Processing: the same core dot with a bright arc sweeping clockwise, no breathing ring.
+        StopRingPulse();
+        StartSpin();
+    }
+
+    private void EnsureDotVisible(bool reposition)
+    {
         Dot.Visibility = Visibility.Visible;
 
         if (reposition)
@@ -100,15 +133,9 @@ public partial class RecordingIndicatorWindow : Window
             PositionAtCursor();
         }
 
-        // Follow the cursor while the dot is up. Idempotent: re-entering ShowDot for Processing
-        // leaves an already-running timer alone.
+        // Follow the cursor while the dot is up. Idempotent: re-entering for Processing leaves an
+        // already-running timer alone.
         _followTimer.Start();
-
-        if (!_pulsing)
-        {
-            _pulse.Begin(Dot, isControllable: true);
-            _pulsing = true;
-        }
     }
 
     private void HideDot()
@@ -117,11 +144,8 @@ public partial class RecordingIndicatorWindow : Window
         // freezes wherever it last sat.
         _followTimer.Stop();
 
-        if (_pulsing)
-        {
-            _pulse.Stop(Dot);
-            _pulsing = false;
-        }
+        StopRingPulse();
+        StopSpin();
 
         Dot.Visibility = Visibility.Collapsed;
 
@@ -131,6 +155,53 @@ public partial class RecordingIndicatorWindow : Window
         }
 
         SetWindowPos(_hwnd, IntPtr.Zero, ParkedCoordinate, ParkedCoordinate, 1, 1, SWP_NOACTIVATE | SWP_NOZORDER);
+    }
+
+    private void StartRingPulse()
+    {
+        if (!_ringPulsing)
+        {
+            RecordingRing.Visibility = Visibility.Visible;
+            RingScale.BeginAnimation(ScaleTransform.ScaleXProperty, _ringSwell);
+            RingScale.BeginAnimation(ScaleTransform.ScaleYProperty, _ringSwell);
+            RecordingRing.BeginAnimation(OpacityProperty, _ringFade);
+            _ringPulsing = true;
+        }
+    }
+
+    private void StopRingPulse()
+    {
+        if (_ringPulsing)
+        {
+            // Hand the property back to its base value (scale 1, opacity 1) by clearing the animation.
+            RingScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            RingScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            RecordingRing.BeginAnimation(OpacityProperty, null);
+            _ringPulsing = false;
+        }
+
+        RecordingRing.Visibility = Visibility.Collapsed;
+    }
+
+    private void StartSpin()
+    {
+        if (!_spinning)
+        {
+            Spinner.Visibility = Visibility.Visible;
+            ArcRotate.BeginAnimation(RotateTransform.AngleProperty, _spinRotate);
+            _spinning = true;
+        }
+    }
+
+    private void StopSpin()
+    {
+        if (_spinning)
+        {
+            ArcRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            _spinning = false;
+        }
+
+        Spinner.Visibility = Visibility.Collapsed;
     }
 
     private void PositionAtCursor()
@@ -148,18 +219,24 @@ public partial class RecordingIndicatorWindow : Window
         IntPtr monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
         double scale = DpiScaleFor(monitor);
 
-        int size = (int)Math.Round(DotDiameter * scale);
+        int dot = (int)Math.Round(DotDiameter * scale);
+        int win = (int)Math.Round(WindowDiameter * scale);
         int gap = (int)Math.Round(CursorGap * scale);
+
+        // The artwork is centred in the larger window, so its on-screen spot is unchanged: compute
+        // the dot's placement exactly as before, then back off by the surrounding pad to get the
+        // window origin. The motion stage (ring/arc) then has room to sit around the core dot.
+        int pad = (win - dot) / 2;
 
         RECT work = WorkAreaFor(monitor);
         (int x, int y) = IndicatorPlacement.Compute(
-            cursor.X, cursor.Y, gap, size,
+            cursor.X, cursor.Y, gap, dot,
             work.Left, work.Top, work.Right, work.Bottom);
 
         // Re-assert HWND_TOPMOST on every tick (no SWP_NOZORDER): if another window grabs the
         // foreground and pushes us down the z-order mid-recording, the next ~60Hz reposition
         // raises the dot back into the topmost band, so it self-heals over a normal app window.
-        SetWindowPos(_hwnd, HWND_TOPMOST, x, y, size, size, SWP_NOACTIVATE);
+        SetWindowPos(_hwnd, HWND_TOPMOST, x - pad, y - pad, win, win, SWP_NOACTIVATE);
     }
 
     protected override void OnClosed(EventArgs e)
@@ -177,28 +254,53 @@ public partial class RecordingIndicatorWindow : Window
         SetWindowLongPtr(_hwnd, GWL_EXSTYLE, new IntPtr(ex));
     }
 
-    private Storyboard BuildPulse()
+    // Paint the static green visuals once from the shared tray colour source, so the dot, ring, and
+    // orbit arc track the same signal green as the tray glyphs.
+    private void PaintVisuals()
     {
-        var fade = new DoubleAnimation
-        {
-            From = 1.0,
-            To = 0.3,
-            Duration = new Duration(TimeSpan.FromMilliseconds(600)),
-            AutoReverse = true,
-            RepeatBehavior = RepeatBehavior.Forever,
-        };
-        Storyboard.SetTarget(fade, Dot);
-        Storyboard.SetTargetProperty(fade, new PropertyPath(OpacityProperty));
+        Color green = TrayIconImageFactory.ColorFor(TrayIconState.Recording);
+        Brush greenBrush = FreezeBrush(green);
 
-        var storyboard = new Storyboard();
-        storyboard.Children.Add(fade);
-        return storyboard;
+        Dot.Fill = greenBrush;
+        RecordingRing.Stroke = greenBrush;
+        Arc.Stroke = greenBrush;
+
+        // The full spinner track is a faint ghost of the same green; the bright arc orbits over it.
+        SpinnerTrack.Stroke = FreezeBrush(Color.FromArgb(0x33, green.R, green.G, green.B));
     }
 
-    // One frozen brush per state, built once at class load from the shared tray colour source.
-    // The dot's fill is constant per state, so there's no reason to re-allocate on every ShowDot.
-    private static readonly IReadOnlyDictionary<TrayIconState, Brush> Brushes =
-        Enum.GetValues<TrayIconState>().ToDictionary(state => state, state => FreezeBrush(TrayIconImageFactory.ColorFor(state)));
+    // Breathe the ring in place — a gentle swell (0.88 <-> 1.12), sine-eased so it slows at each
+    // extreme. One instance drives both ScaleX and ScaleY. Pairs with the opacity pulse below.
+    private static DoubleAnimation BuildRingSwell() => new()
+    {
+        From = 0.88,
+        To = 1.12,
+        Duration = new Duration(TimeSpan.FromMilliseconds(900)),
+        AutoReverse = true,
+        RepeatBehavior = RepeatBehavior.Forever,
+        EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+    };
+
+    // A clear opacity pulse (1.0 <-> 0.3) that carries the Recording motion even when the small
+    // scale swell is subtle. This is the Recording counterpart to Processing's sweeping arc.
+    private static DoubleAnimation BuildRingFade() => new()
+    {
+        From = 1.0,
+        To = 0.3,
+        Duration = new Duration(TimeSpan.FromMilliseconds(900)),
+        AutoReverse = true,
+        RepeatBehavior = RepeatBehavior.Forever,
+        EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+    };
+
+    // Linear sweep (no easing) so the orbit arc rotates at a steady rate.
+    private static DoubleAnimation BuildSpinRotate() => new()
+    {
+        From = 0.0,
+        To = 360.0,
+        Duration = new Duration(TimeSpan.FromMilliseconds(850)),
+        RepeatBehavior = RepeatBehavior.Forever,
+    };
 
     private static Brush FreezeBrush(Color color)
     {
@@ -206,9 +308,6 @@ public partial class RecordingIndicatorWindow : Window
         brush.Freeze();
         return brush;
     }
-
-    private static Brush BrushFor(TrayIconState state) =>
-        Brushes.TryGetValue(state, out var brush) ? brush : Brushes[TrayIconState.Idle];
 
     private static double DpiScaleFor(IntPtr monitor)
     {

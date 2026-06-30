@@ -15,8 +15,68 @@
         Width="1"
         Height="1">
     <Grid>
-        <Ellipse x:Name="Dot"
-                 Visibility="Collapsed"
-                 Stretch="Fill" />
+        <!-- A 40x40 stage centred in the window. Recording and Processing share the same shape — a
+             small core dot inside an 18px ring — and differ only in motion: Recording breathes the
+             whole ring; Processing sweeps a bright arc around it. -->
+        <Grid x:Name="Stage"
+              Width="40"
+              Height="40"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center">
+
+            <!-- Recording: the shared 18px ring around the core dot, breathing in place (a gentle
+                 swell plus an opacity pulse). The Recording counterpart to Processing's sweep. -->
+            <Ellipse x:Name="RecordingRing"
+                     Width="18"
+                     Height="18"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     Fill="Transparent"
+                     StrokeThickness="2.5"
+                     Visibility="Collapsed"
+                     RenderTransformOrigin="0.5,0.5">
+                <Ellipse.RenderTransform>
+                    <ScaleTransform x:Name="RingScale" ScaleX="1" ScaleY="1" />
+                </Ellipse.RenderTransform>
+            </Ellipse>
+
+            <!-- Processing: a faint full ring with a brighter arc orbiting clockwise around it. -->
+            <Grid x:Name="Spinner"
+                  Width="40"
+                  Height="40"
+                  Visibility="Collapsed">
+                <Ellipse x:Name="SpinnerTrack"
+                         Width="18"
+                         Height="18"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"
+                         StrokeThickness="2.5" />
+                <Path x:Name="Arc"
+                      Width="40"
+                      Height="40"
+                      Stretch="None"
+                      StrokeThickness="2.5"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      Data="M20,11 A9,9 0 0 1 29,20">
+                    <Path.RenderTransform>
+                        <RotateTransform x:Name="ArcRotate" Angle="0" CenterX="20" CenterY="20" />
+                    </Path.RenderTransform>
+                    <!-- A subtle neon edge on the thin arc stroke; kept faint so it reads as a
+                         luminous line rather than a haze over the small processing stage. -->
+                    <Path.Effect>
+                        <DropShadowEffect Color="#00FF41" BlurRadius="3" ShadowDepth="0" Opacity="0.5" />
+                    </Path.Effect>
+                </Path>
+            </Grid>
+
+            <!-- Shared core dot: a small, steady green anchor at the centre of both states. -->
+            <Ellipse x:Name="Dot"
+                     Width="6"
+                     Height="6"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     Visibility="Collapsed" />
+        </Grid>
     </Grid>
 </Window>
