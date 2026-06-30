@@ -1,4 +1,6 @@
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
 using Hardcodet.Wpf.TaskbarNotification;
 
 namespace Bishop.Flow.Tray;
@@ -16,6 +18,12 @@ public sealed class TrayIconController : IDisposable
 
     private readonly TaskbarIcon _icon;
     private readonly TrayIconStateMachine _stateMachine;
+
+    // Cycles the current state's pre-built frames to animate the glyph (breathing ring / orbiting
+    // arc), mirroring the cursor overlay. Runs only while an animated state is shown; stopped at Idle.
+    private readonly DispatcherTimer _animationTimer;
+    private IReadOnlyList<ImageSource> _frames = Array.Empty<ImageSource>();
+    private int _frameIndex;
 
     /// <summary>Raised when the user clicks the <c>Settings…</c> menu item.</summary>
     public event EventHandler? SettingsRequested;
@@ -41,9 +49,13 @@ public sealed class TrayIconController : IDisposable
             // position and look of every other tray icon (card 25's dark element spawned below
             // the icon and looked out of place).
             ToolTipText = DefaultToolTip,
-            IconSource = TrayIconImageFactory.Create(stateMachine.Current),
             ContextMenu = BuildContextMenu(discordModeEnabled),
         };
+
+        _animationTimer = new DispatcherTimer { Interval = TrayIconImageFactory.FrameInterval };
+        _animationTimer.Tick += OnAnimationTick;
+
+        ApplyState(stateMachine.Current);
 
         _stateMachine.StateChanged += OnStateChanged;
     }
@@ -128,19 +140,55 @@ public sealed class TrayIconController : IDisposable
     private void OnStateChanged(object? sender, TrayIconState state)
     {
         // Capture (the PTT worker) and transcription drive transitions off the UI thread; the
-        // WPF-bound IconSource can only be set on the thread that owns the icon, so marshal first.
+        // WPF-bound IconSource and the DispatcherTimer can only be touched on the thread that owns
+        // the icon, so marshal first.
         if (_icon.Dispatcher.CheckAccess())
         {
-            _icon.IconSource = TrayIconImageFactory.Create(state);
+            ApplyState(state);
             return;
         }
 
-        _icon.Dispatcher.BeginInvoke(() => _icon.IconSource = TrayIconImageFactory.Create(state));
+        _icon.Dispatcher.BeginInvoke(() => ApplyState(state));
+    }
+
+    /// <summary>
+    /// Loads the frames for <paramref name="state"/>, shows the first one, and starts or stops the
+    /// animation timer depending on whether the state is animated. Must run on the UI thread.
+    /// </summary>
+    private void ApplyState(TrayIconState state)
+    {
+        _frames = TrayIconImageFactory.CreateFrames(state);
+        _frameIndex = 0;
+        _icon.IconSource = _frames[0];
+
+        if (_frames.Count > 1)
+        {
+            _animationTimer.Start();
+        }
+        else
+        {
+            _animationTimer.Stop();
+        }
+    }
+
+    private void OnAnimationTick(object? sender, EventArgs e)
+    {
+        // Guard against a stale tick that slips in after the state went static.
+        if (_frames.Count <= 1)
+        {
+            _animationTimer.Stop();
+            return;
+        }
+
+        _frameIndex = (_frameIndex + 1) % _frames.Count;
+        _icon.IconSource = _frames[_frameIndex];
     }
 
     public void Dispose()
     {
         _stateMachine.StateChanged -= OnStateChanged;
+        _animationTimer.Stop();
+        _animationTimer.Tick -= OnAnimationTick;
         _icon.Dispose();
     }
 }
