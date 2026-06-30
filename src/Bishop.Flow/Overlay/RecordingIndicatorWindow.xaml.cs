@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -56,7 +55,7 @@ public partial class RecordingIndicatorWindow : Window
         // Realize the HWND up front (without showing) so the extended styles are in place before the
         // dot is ever visible — applying them late would let the first show flash and grab focus.
         _hwnd = new WindowInteropHelper(this).EnsureHandle();
-        ApplyClickThroughStyles();
+        OverlayNativeMethods.ApplyClickThroughStyles(_hwnd);
 
         PaintVisuals();
 
@@ -146,12 +145,7 @@ public partial class RecordingIndicatorWindow : Window
 
         Dot.Visibility = Visibility.Collapsed;
 
-        if (_hwnd == IntPtr.Zero)
-        {
-            return;
-        }
-
-        SetWindowPos(_hwnd, IntPtr.Zero, ParkedCoordinate, ParkedCoordinate, 1, 1, SWP_NOACTIVATE | SWP_NOZORDER);
+        OverlayNativeMethods.ParkOffScreen(_hwnd, ParkedCoordinate);
     }
 
     private void StartRingPulse()
@@ -208,27 +202,27 @@ public partial class RecordingIndicatorWindow : Window
             return;
         }
 
-        if (!GetCursorPos(out POINT cursor))
+        if (!OverlayNativeMethods.TryGetCursorPosition(out int cursorX, out int cursorY))
         {
             return;
         }
 
-        IntPtr monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
-        double scale = DpiScaleFor(monitor);
-        RECT work = WorkAreaFor(monitor);
+        IntPtr monitor = OverlayNativeMethods.MonitorForPoint(cursorX, cursorY);
+        double scale = OverlayNativeMethods.DpiScaleFor(monitor);
+        (int left, int top, int right, int bottom) = OverlayNativeMethods.WorkAreaFor(monitor);
 
         // The artwork is centred in the larger window, so its on-screen spot is unchanged: the dot's
         // placement is computed exactly as before, then backed off by the surrounding pad so the
         // motion stage (ring/arc) has room to sit around the core dot. See OverlayMetrics.
         OverlayMetrics.WindowRect rect = OverlayMetrics.Compute(
-            cursor.X, cursor.Y, scale,
+            cursorX, cursorY, scale,
             DotDiameter, WindowDiameter, CursorGap,
-            work.Left, work.Top, work.Right, work.Bottom);
+            left, top, right, bottom);
 
-        // Re-assert HWND_TOPMOST on every tick (no SWP_NOZORDER): if another window grabs the
-        // foreground and pushes us down the z-order mid-recording, the next ~60Hz reposition
-        // raises the dot back into the topmost band, so it self-heals over a normal app window.
-        SetWindowPos(_hwnd, HWND_TOPMOST, rect.X, rect.Y, rect.Size, rect.Size, SWP_NOACTIVATE);
+        // Re-assert HWND_TOPMOST on every tick: if another window grabs the foreground and pushes us
+        // down the z-order mid-recording, the next ~60Hz reposition raises the dot back into the
+        // topmost band, so it self-heals over a normal app window.
+        OverlayNativeMethods.PlaceTopmost(_hwnd, rect.X, rect.Y, rect.Size);
     }
 
     protected override void OnClosed(EventArgs e)
@@ -237,13 +231,6 @@ public partial class RecordingIndicatorWindow : Window
         _stateMachine.StateChanged -= OnStateChanged;
         _hwnd = IntPtr.Zero;
         base.OnClosed(e);
-    }
-
-    private void ApplyClickThroughStyles()
-    {
-        long ex = GetWindowLongPtr(_hwnd, GWL_EXSTYLE).ToInt64();
-        ex |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT;
-        SetWindowLongPtr(_hwnd, GWL_EXSTYLE, new IntPtr(ex));
     }
 
     // Paint the static green visuals once from the shared tray colour source, so the dot, ring, and
@@ -300,90 +287,4 @@ public partial class RecordingIndicatorWindow : Window
         brush.Freeze();
         return brush;
     }
-
-    private static double DpiScaleFor(IntPtr monitor)
-    {
-        int hr = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, out uint dpiX, out _);
-        return OverlayMetrics.DpiScaleFromRaw(hr, dpiX);
-    }
-
-    private static RECT WorkAreaFor(IntPtr monitor)
-    {
-        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        if (GetMonitorInfo(monitor, ref info))
-        {
-            return info.rcWork;
-        }
-
-        // The query should not fail for a valid monitor; fall back to the primary screen bounds.
-        return new RECT
-        {
-            Left = 0,
-            Top = 0,
-            Right = (int)SystemParameters.PrimaryScreenWidth,
-            Bottom = (int)SystemParameters.PrimaryScreenHeight,
-        };
-    }
-
-    private const int GWL_EXSTYLE = -20;
-    private const long WS_EX_TRANSPARENT = 0x00000020;
-    private const long WS_EX_TOOLWINDOW = 0x00000080;
-    private const long WS_EX_NOACTIVATE = 0x08000000;
-
-    private const uint SWP_NOZORDER = 0x0004;
-    private const uint SWP_NOACTIVATE = 0x0010;
-
-    private static readonly IntPtr HWND_TOPMOST = new(-1);
-
-    private const uint MONITOR_DEFAULTTONEAREST = 2;
-    private const int MDT_EFFECTIVE_DPI = 0;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct POINT
-    {
-        public int X;
-        public int Y;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RECT
-    {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MONITORINFO
-    {
-        public int cbSize;
-        public RECT rcMonitor;
-        public RECT rcWork;
-        public uint dwFlags;
-    }
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetCursorPos(out POINT lpPoint);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
-
-    [DllImport("Shcore.dll")]
-    private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 }
