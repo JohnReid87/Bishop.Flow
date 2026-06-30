@@ -51,4 +51,32 @@ public class TrayIconStateMachineTests
 
         Assert.Equal([TrayIconState.Processing, TrayIconState.Downloading], raised);
     }
+
+    [Fact]
+    public void TransitionTo_ConcurrentCalls_NeverDoubleFireSameState()
+    {
+        var machine = new TrayIconStateMachine();
+        var raised = new List<TrayIconState>();
+        var raisedLock = new object();
+        machine.StateChanged += (_, state) =>
+        {
+            // Serialise the handler itself so the assertion below sees a clean
+            // sequence; the race under test is inside TransitionTo, not here.
+            lock (raisedLock)
+            {
+                raised.Add(state);
+            }
+        };
+
+        var states = new[] { TrayIconState.Recording, TrayIconState.Processing };
+        Parallel.For(0, 1000, i => machine.TransitionTo(states[i % states.Length]));
+
+        // A stale read in the no-op guard would let two callers both pass through
+        // for the same target state, raising it twice in a row. Under the lock,
+        // every raise reflects an actual change, so no two consecutive states match.
+        for (var i = 1; i < raised.Count; i++)
+        {
+            Assert.NotEqual(raised[i - 1], raised[i]);
+        }
+    }
 }

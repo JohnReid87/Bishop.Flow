@@ -7,6 +7,8 @@ namespace Bishop.Flow.Tray;
 /// </summary>
 public sealed class TrayIconStateMachine
 {
+    private readonly object _lock = new();
+
     /// <summary>The state shown right now. Starts at <see cref="TrayIconState.Idle"/>.</summary>
     public TrayIconState Current { get; private set; } = TrayIconState.Idle;
 
@@ -15,16 +17,22 @@ public sealed class TrayIconStateMachine
 
     /// <summary>
     /// Moves to <paramref name="state"/>. A transition to the current state is a no-op
-    /// and does not raise <see cref="StateChanged"/>.
+    /// and does not raise <see cref="StateChanged"/>. Safe to call concurrently from the
+    /// PTT worker thread and the Whisper background task: the no-op guard, the write to
+    /// <see cref="Current"/>, and the <see cref="StateChanged"/> raise happen atomically
+    /// so transitions cannot interleave or double-fire.
     /// </summary>
     public void TransitionTo(TrayIconState state)
     {
-        if (state == Current)
+        lock (_lock)
         {
-            return;
-        }
+            if (state == Current)
+            {
+                return;
+            }
 
-        Current = state;
-        StateChanged?.Invoke(this, state);
+            Current = state;
+            StateChanged?.Invoke(this, state);
+        }
     }
 }
