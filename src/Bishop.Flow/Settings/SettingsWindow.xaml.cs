@@ -20,6 +20,7 @@ public partial class SettingsWindow : Window
 
     private int _pttKey;
     private bool _capturingHotkey;
+    private readonly bool _discordModeEnabled;
 
     /// <summary>
     /// Raised after a successful "Save &amp; Restart" so the host can relaunch the app to apply the
@@ -43,6 +44,10 @@ public partial class SettingsWindow : Window
 
         _pttKey = settings.PushToTalkKey;
         UpdateHotkeyButton();
+
+        // Discord mode is toggled from the tray, not this window; carry the current value through Save
+        // so a settings save doesn't reset it to false and lose it on the next launch.
+        _discordModeEnabled = settings.DiscordModeEnabled;
 
         ModelCombo.ItemsSource = WhisperModel.All;
         ModelCombo.SelectedItem = WhisperModel.FromId(settings.Model);
@@ -181,6 +186,7 @@ public partial class SettingsWindow : Window
             Model = model.Id,
             ShowRecordingIndicator = ShowIndicatorCheck.IsChecked ?? AppSettings.DefaultShowRecordingIndicator,
             AudioDevice = audioDevice,
+            DiscordModeEnabled = _discordModeEnabled,
         };
 
         var glossary = new Glossary { Terms = ParseGlossary(GlossaryBox.Text) };
