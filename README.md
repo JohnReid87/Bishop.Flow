@@ -55,7 +55,8 @@ redist DLLs are missing — re-run `install.ps1`. See
 
 1. **Hold** the push-to-talk key (Right Windows key by default). A low-level
    keyboard hook detects the press.
-2. **Capture** — NAudio records the clip while the key is held.
+2. **Capture** — NAudio records the clip while the key is held, from the system
+   default microphone or a specific input device chosen in Settings.
 3. **Transcribe** — a local Whisper model converts the audio to text, running on
    the GPU (CUDA) when available and falling back to CPU otherwise. The model is
    warmed up at startup so the first dictation isn't slow.
@@ -78,6 +79,7 @@ persisted to `%APPDATA%\Bishop\Flow\settings\settings.json`.
 | `PushToTalkKey` | `0x5C` (Right Windows key) | Virtual-key code of the hold-to-talk key |
 | `MinimumClipDurationMs` | `300` | Clips shorter than this (ms) are ignored |
 | `Model` | `small.en` | Whisper model — `tiny.en` (fastest), `base.en` (balanced), `small.en` (accurate, default), or `medium.en` (most accurate; best on a CUDA GPU) |
+| `AudioDevice` | _empty_ (system default) | Input device to capture from. Empty follows the Windows default; otherwise the chosen device's name. Persisted by name, so it survives reconnects — if the saved device is absent it falls back to the default mic, and reselects automatically once reconnected. Applies on the next push-to-talk, no restart needed. |
 
 ### Glossary
 

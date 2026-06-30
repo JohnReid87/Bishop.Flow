@@ -34,6 +34,7 @@ public class SettingsStoreTests : IDisposable
         Assert.Equal(AppSettings.DefaultModel, result.Value.Model);
         Assert.Equal(AppSettings.DefaultMinimumClipDurationMs, result.Value.MinimumClipDurationMs);
         Assert.Equal(AppSettings.DefaultShowRecordingIndicator, result.Value.ShowRecordingIndicator);
+        Assert.Equal(AppSettings.DefaultAudioDevice, result.Value.AudioDevice);
         // A missing file is written out so the user has something to edit next time.
         Assert.True(File.Exists(_store.FilePath));
     }
@@ -60,6 +61,7 @@ public class SettingsStoreTests : IDisposable
             MinimumClipDurationMs = 500,
             Model = "tiny.en",
             ShowRecordingIndicator = false,
+            AudioDevice = "Microphone (Headset)",
         };
 
         _store.Save(saved);
@@ -70,6 +72,7 @@ public class SettingsStoreTests : IDisposable
         Assert.Equal(500, result.Value.MinimumClipDurationMs);
         Assert.Equal("tiny.en", result.Value.Model);
         Assert.False(result.Value.ShowRecordingIndicator);
+        Assert.Equal("Microphone (Headset)", result.Value.AudioDevice);
     }
 
     [Fact]

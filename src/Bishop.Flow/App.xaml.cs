@@ -101,9 +101,12 @@ public partial class App : Application
         }
 
         // Constructed on the UI thread so NAudio marshals its capture callbacks back here.
+        // The device provider closes over the _settings field (kept current after a save, card 40) so a
+        // changed input device applies on the next capture without a restart.
         _audioCapture = new AudioCaptureService(
             TrayState,
-            TimeSpan.FromMilliseconds(Math.Max(0, _settings.MinimumClipDurationMs)));
+            TimeSpan.FromMilliseconds(Math.Max(0, _settings.MinimumClipDurationMs)),
+            () => _settings.AudioDevice);
         _audioCapture.MicrophoneUnavailable += OnMicrophoneUnavailable;
 
         // Loads the Whisper model warm. Fire-and-forget: the tray shows the downloading/loading

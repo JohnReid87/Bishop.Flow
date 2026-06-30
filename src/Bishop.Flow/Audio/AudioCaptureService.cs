@@ -36,6 +36,7 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 
     private readonly TrayIconStateMachine _trayState;
     private readonly TimeSpan _minimumClipDuration;
+    private readonly Func<string>? _audioDeviceProvider;
 
     private WaveInEvent? _waveIn;
     private MemoryStream? _buffer;
@@ -50,11 +51,18 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     /// <summary>
     /// Creates the capture service. <paramref name="minimumClipDuration"/> overrides the
     /// tap-discard gate (<see cref="MinimumClipDuration"/> when not supplied).
+    /// <paramref name="audioDeviceProvider"/> supplies the saved device name to capture from, read
+    /// fresh on each <see cref="Start"/> so settings changes apply on the next recording without a
+    /// restart; when null or empty/unresolved, capture uses device 0 (the prior behaviour).
     /// </summary>
-    public AudioCaptureService(TrayIconStateMachine trayState, TimeSpan? minimumClipDuration = null)
+    public AudioCaptureService(
+        TrayIconStateMachine trayState,
+        TimeSpan? minimumClipDuration = null,
+        Func<string>? audioDeviceProvider = null)
     {
         _trayState = trayState;
         _minimumClipDuration = minimumClipDuration ?? MinimumClipDuration;
+        _audioDeviceProvider = audioDeviceProvider;
     }
 
     /// <summary>
@@ -75,8 +83,12 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
             return;
         }
 
+        // Resolve the saved device name → index fresh per capture: indices shift on plug/unplug, and
+        // re-reading here means a settings change (or a reconnected mic) takes effect on the next press.
+        int deviceNumber = AudioDeviceEnumerator.ResolveDeviceNumber(_audioDeviceProvider?.Invoke() ?? string.Empty);
+
         _buffer = new MemoryStream();
-        _waveIn = new WaveInEvent { WaveFormat = CaptureFormat };
+        _waveIn = new WaveInEvent { WaveFormat = CaptureFormat, DeviceNumber = deviceNumber };
         _waveIn.DataAvailable += OnDataAvailable;
         _waveIn.RecordingStopped += OnRecordingStopped;
 

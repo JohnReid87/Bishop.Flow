@@ -1,6 +1,8 @@
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Bishop.Flow.Audio;
 using Bishop.Flow.Transcription;
 using Serilog;
 
@@ -45,6 +47,8 @@ public partial class SettingsWindow : Window
         ModelCombo.ItemsSource = WhisperModel.All;
         ModelCombo.SelectedItem = WhisperModel.FromId(settings.Model);
 
+        PopulateAudioDevices(settings.AudioDevice);
+
         MinClipBox.Text = settings.MinimumClipDurationMs.ToString();
 
         ShowIndicatorCheck.IsChecked = settings.ShowRecordingIndicator;
@@ -60,6 +64,27 @@ public partial class SettingsWindow : Window
     {
         base.OnSourceInitialized(e);
         DarkTitleBar.Apply(this);
+    }
+
+    /// <summary>
+    /// Fills the device dropdown with "system default" plus the connected inputs, and selects the saved
+    /// device. When the saved device is currently absent (e.g. unplugged), a "(not connected)" entry is
+    /// added and selected so the name round-trips through Save unchanged rather than silently resetting.
+    /// </summary>
+    private void PopulateAudioDevices(string savedDevice)
+    {
+        var options = new List<AudioDeviceOption>(AudioDeviceEnumerator.EnumerateOptions());
+        AudioDeviceOption? selected = options.FirstOrDefault(
+            o => string.Equals(o.DeviceName, savedDevice, StringComparison.OrdinalIgnoreCase));
+
+        if (selected is null && !string.IsNullOrEmpty(savedDevice))
+        {
+            selected = new AudioDeviceOption($"{savedDevice} (not connected)", savedDevice);
+            options.Add(selected);
+        }
+
+        AudioDeviceCombo.ItemsSource = options;
+        AudioDeviceCombo.SelectedItem = selected ?? options[0];
     }
 
     private void GlossaryBox_TextChanged(object sender, TextChangedEventArgs e) =>
@@ -146,12 +171,16 @@ public partial class SettingsWindow : Window
             ? parsed
             : AppSettings.DefaultMinimumClipDurationMs;
 
+        string audioDevice = (AudioDeviceCombo.SelectedItem as AudioDeviceOption)?.DeviceName
+            ?? AppSettings.DefaultAudioDevice;
+
         var settings = new AppSettings
         {
             PushToTalkKey = _pttKey,
             MinimumClipDurationMs = minClipMs,
             Model = model.Id,
             ShowRecordingIndicator = ShowIndicatorCheck.IsChecked ?? AppSettings.DefaultShowRecordingIndicator,
+            AudioDevice = audioDevice,
         };
 
         var glossary = new Glossary { Terms = ParseGlossary(GlossaryBox.Text) };
@@ -161,8 +190,8 @@ public partial class SettingsWindow : Window
             _store.Save(settings);
             _glossaryStore.Save(glossary);
             Log.Information(
-                "Settings saved (key {Key}, model {Model}, minClip {MinClip} ms, {GlossaryCount} glossary terms)",
-                _pttKey, model.Id, minClipMs, glossary.Terms.Count);
+                "Settings saved (key {Key}, model {Model}, device {Device}, minClip {MinClip} ms, {GlossaryCount} glossary terms)",
+                _pttKey, model.Id, audioDevice.Length == 0 ? "system default" : audioDevice, minClipMs, glossary.Terms.Count);
             SettingsSaved?.Invoke(this, new SettingsSavedEventArgs(settings, glossary));
             return true;
         }

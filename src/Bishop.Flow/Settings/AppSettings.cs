@@ -20,6 +20,9 @@ public sealed class AppSettings
     /// <summary>The recording indicator overlay is shown by default.</summary>
     public const bool DefaultShowRecordingIndicator = true;
 
+    /// <summary>An empty audio-device name means "follow the system default" — the fresh-install default.</summary>
+    public const string DefaultAudioDevice = "";
+
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
     public int PushToTalkKey { get; set; } = DefaultPushToTalkKey;
 
@@ -34,4 +37,12 @@ public sealed class AppSettings
 
     /// <summary>Whether to show the cursor-anchored pulsing dot while recording and transcribing.</summary>
     public bool ShowRecordingIndicator { get; set; } = DefaultShowRecordingIndicator;
+
+    /// <summary>
+    /// Name of the input device to capture from (e.g. a headset's product name). Empty follows the
+    /// Windows default. Persisted by <em>name</em> rather than index because NAudio device indices
+    /// shift on plug/unplug; the name is resolved to an index at capture time, falling back to the
+    /// default when the saved device is absent.
+    /// </summary>
+    public string AudioDevice { get; set; } = DefaultAudioDevice;
 }
