@@ -6,21 +6,36 @@ namespace Bishop.Flow.Tests;
 public class TextInjectorTests
 {
     private const ushort VK_CONTROL = 0x11;
+    private const ushort VK_LWIN = 0x5B;
+    private const ushort VK_RWIN = 0x5C;
     private const ushort VK_V = 0x56;
 
     [Fact]
-    public void CtrlVSequence_PressesAndReleasesCtrlAroundV()
+    public void CtrlVSequence_ClearsWinKeysThenPressesAndReleasesCtrlAroundV()
     {
         var sequence = TextInjector.CtrlVSequence();
 
         Assert.Equal(
             [
+                (VK_LWIN, true),
+                (VK_RWIN, true),
                 (VK_CONTROL, false),
                 (VK_V, false),
                 (VK_V, true),
                 (VK_CONTROL, true),
             ],
             sequence);
+    }
+
+    [Fact]
+    public void CtrlVSequence_BeginsWithLeadingWinKeyUps()
+    {
+        var sequence = TextInjector.CtrlVSequence();
+
+        // The leading LWin↑ RWin↑ defensively clears a held Win key before the injected Ctrl+V,
+        // so the paste cannot land as Win+Ctrl+V (the audio-output selector).
+        Assert.Equal((VK_LWIN, true), sequence[0]);
+        Assert.Equal((VK_RWIN, true), sequence[1]);
     }
 
     [Fact]
@@ -33,6 +48,21 @@ public class TextInjectorTests
             Assert.Equal(1, sequence.Count(k => k.VirtualKey == key && !k.KeyUp));
             Assert.Equal(1, sequence.Count(k => k.VirtualKey == key && k.KeyUp));
         }
+    }
+
+    [Theory]
+    [InlineData(true, false, "LWin")]
+    [InlineData(false, true, "RWin")]
+    [InlineData(true, true, "LWin and RWin")]
+    public void HeldWinKeyWarning_NamesHeldKeys(bool lwinDown, bool rwinDown, string expected)
+    {
+        Assert.Equal(expected, TextInjector.HeldWinKeyWarning(lwinDown, rwinDown));
+    }
+
+    [Fact]
+    public void HeldWinKeyWarning_NoKeyHeld_ReturnsNull()
+    {
+        Assert.Null(TextInjector.HeldWinKeyWarning(lwinDown: false, rwinDown: false));
     }
 
     [Fact]

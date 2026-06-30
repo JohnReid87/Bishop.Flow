@@ -21,9 +21,14 @@ namespace Bishop.Flow.Injection;
 public sealed class TextInjector : ITextInjector
 {
     private const ushort VK_CONTROL = 0x11;
+    private const ushort VK_LWIN = 0x5B;
+    private const ushort VK_RWIN = 0x5C;
     private const ushort VK_V = 0x56;
     private const uint INPUT_KEYBOARD = 1;
     private const uint KEYEVENTF_KEYUP = 0x0002;
+
+    /// <summary>High bit of a <see cref="GetAsyncKeyState"/> result: set while the key is down.</summary>
+    private const short KeyDownMask = unchecked((short)0x8000);
 
     /// <summary>
     /// How long to wait after the synthesised Ctrl+V before restoring the prior clipboard
@@ -152,19 +157,39 @@ public sealed class TextInjector : ITextInjector
     }
 
     /// <summary>
-    /// The virtual-key sequence that pastes via Ctrl+V: Ctrl down, V down, V up, Ctrl up.
-    /// Split out from the native call so the ordering can be unit-tested without sending input.
+    /// The virtual-key sequence that pastes via Ctrl+V: both Win keys up, then Ctrl down, V down,
+    /// V up, Ctrl up. The leading <c>LWin↑ RWin↑</c> defensively clears a held/leaked Win key so the
+    /// injected Ctrl+V cannot land as <c>Win+Ctrl+V</c> (the Windows audio-output selector); a key-up
+    /// on an un-held key is a harmless no-op. Split out from the native call so the ordering can be
+    /// unit-tested without sending input.
     /// </summary>
     internal static IReadOnlyList<(ushort VirtualKey, bool KeyUp)> CtrlVSequence() =>
     [
+        (VK_LWIN, true),
+        (VK_RWIN, true),
         (VK_CONTROL, false),
         (VK_V, false),
         (VK_V, true),
         (VK_CONTROL, true),
     ];
 
+    /// <summary>
+    /// Builds a warning message naming which Win key(s) are held, or <c>null</c> when neither is.
+    /// A held Win key at paste time turns the injected Ctrl+V into Win+Ctrl+V; this surfaces the
+    /// condition the leading key-ups clear. Pure so the decision can be unit-tested.
+    /// </summary>
+    internal static string? HeldWinKeyWarning(bool lwinDown, bool rwinDown) => (lwinDown, rwinDown) switch
+    {
+        (true, true) => "LWin and RWin",
+        (true, false) => "LWin",
+        (false, true) => "RWin",
+        (false, false) => null,
+    };
+
     private static void SendCtrlV()
     {
+        WarnIfWinKeyHeld();
+
         IReadOnlyList<(ushort VirtualKey, bool KeyUp)> sequence = CtrlVSequence();
         var inputs = new INPUT[sequence.Count];
         for (int i = 0; i < sequence.Count; i++)
@@ -187,6 +212,22 @@ public sealed class TextInjector : ITextInjector
         if (sent != inputs.Length)
         {
             Log.Error("SendInput delivered {Sent} of {Total} keystrokes", sent, inputs.Length);
+        }
+    }
+
+    /// <summary>
+    /// Logs a warning when a Win key is held at paste time, naming which one. The leading
+    /// <c>LWin↑ RWin↑</c> in <see cref="CtrlVSequence"/> clears it unconditionally regardless of this
+    /// check — the warning only surfaces the (rare) condition under which the leak actually occurred.
+    /// </summary>
+    private static void WarnIfWinKeyHeld()
+    {
+        bool lwinDown = (GetAsyncKeyState(VK_LWIN) & KeyDownMask) != 0;
+        bool rwinDown = (GetAsyncKeyState(VK_RWIN) & KeyDownMask) != 0;
+        string? held = HeldWinKeyWarning(lwinDown, rwinDown);
+        if (held is not null)
+        {
+            Log.Warning("{WinKey} held at paste time; clearing before Ctrl+V to avoid the audio selector", held);
         }
     }
 
@@ -244,4 +285,7 @@ public sealed class TextInjector : ITextInjector
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
 }
