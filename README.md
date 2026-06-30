@@ -125,3 +125,8 @@ The solution is `Bishop.Flow.slnx` with two projects:
 dotnet build
 dotnet test
 ```
+
+## License
+
+Bishop.Flow is licensed under the MIT License — see [`LICENSE`](./LICENSE) for
+the full text.
