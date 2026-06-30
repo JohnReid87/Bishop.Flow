@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Threading;
 using Bishop.Flow.Injection;
 
 namespace Bishop.Flow.Tests;
@@ -9,6 +10,115 @@ public class TextInjectorTests
     private const ushort VK_LWIN = 0x5B;
     private const ushort VK_RWIN = 0x5C;
     private const ushort VK_V = 0x56;
+
+    private static TextInjector NewInjector(FakeTextInjectionPlatform platform) =>
+        new(Dispatcher.CurrentDispatcher, platform);
+
+    [Fact]
+    public void Inject_NullOrWhitespace_DoesNothing()
+    {
+        var platform = new FakeTextInjectionPlatform();
+        var injector = NewInjector(platform);
+
+        injector.Inject(null);
+        injector.Inject(string.Empty);
+        injector.Inject("   ");
+
+        Assert.Equal(0, platform.ForegroundWindowClassCalls);
+        Assert.Empty(platform.UnicodeSent);
+        Assert.Empty(platform.ClipboardText);
+        Assert.Equal(0, platform.SendCtrlVCalls);
+    }
+
+    [Theory]
+    [InlineData("CASCADIA_HOSTING_WINDOW_CLASS")]
+    [InlineData("ConsoleWindowClass")]
+    public void Inject_TerminalWindow_TypesUnicodeAndLeavesClipboardUntouched(string windowClass)
+    {
+        var platform = new FakeTextInjectionPlatform { WindowClass = windowClass };
+        var injector = NewInjector(platform);
+
+        injector.Inject("hello");
+
+        Assert.Equal(["hello"], platform.UnicodeSent);
+        Assert.Empty(platform.ClipboardText);
+        Assert.Equal(0, platform.SendCtrlVCalls);
+        Assert.Equal(0, platform.RestoreClipboardCalls);
+    }
+
+    [Fact]
+    public void Inject_TerminalWindow_FlattensNewlinesBeforeTyping()
+    {
+        var platform = new FakeTextInjectionPlatform { WindowClass = "ConsoleWindowClass" };
+        var injector = NewInjector(platform);
+
+        injector.Inject("line one\r\nline two\nline three");
+
+        Assert.Equal(["line one line two line three"], platform.UnicodeSent);
+    }
+
+    [Theory]
+    [InlineData("Notepad")]
+    [InlineData("Chrome_WidgetWin_1")]
+    [InlineData("")]
+    public void Inject_NonTerminalWindow_SetsClipboardAndPastes(string windowClass)
+    {
+        var platform = new FakeTextInjectionPlatform { WindowClass = windowClass };
+        var injector = NewInjector(platform);
+
+        injector.Inject("paste me");
+
+        Assert.Equal(["paste me"], platform.ClipboardText);
+        Assert.Equal(1, platform.SendCtrlVCalls);
+        Assert.Empty(platform.UnicodeSent);
+    }
+
+    [Fact]
+    public void Inject_NonTerminalWindow_RestoresSnapshotWhenClipboardHadContent()
+    {
+        var snapshot = new DataObject();
+        snapshot.SetData(DataFormats.UnicodeText, "prior");
+        var platform = new FakeTextInjectionPlatform { WindowClass = "Notepad", Snapshot = snapshot };
+        var injector = NewInjector(platform);
+
+        injector.Inject("new text");
+
+        Assert.Equal(1, platform.RestoreClipboardCalls);
+        Assert.Same(snapshot, platform.RestoredSnapshot);
+    }
+
+    [Fact]
+    public void Inject_NonTerminalWindow_EmptyClipboard_DoesNotRestore()
+    {
+        var platform = new FakeTextInjectionPlatform { WindowClass = "Notepad", Snapshot = null };
+        var injector = NewInjector(platform);
+
+        injector.Inject("new text");
+
+        Assert.Equal(0, platform.RestoreClipboardCalls);
+    }
+
+    [Fact]
+    public void Inject_SetsClipboardBeforePasting()
+    {
+        var platform = new FakeTextInjectionPlatform { WindowClass = "Notepad" };
+        var injector = NewInjector(platform);
+
+        injector.Inject("ordered");
+
+        // The clipboard must be set before Ctrl+V is synthesised, else the paste reads stale content.
+        Assert.Equal(["set:ordered", "ctrlv"], platform.OrderLog);
+    }
+
+    [Fact]
+    public void Inject_PlatformThrows_IsSwallowed()
+    {
+        var platform = new FakeTextInjectionPlatform { WindowClass = "Notepad", ThrowOnSetClipboard = true };
+        var injector = NewInjector(platform);
+
+        // A failure in the injection path is logged, not propagated to the caller.
+        injector.Inject("boom");
+    }
 
     [Fact]
     public void CtrlVSequence_ClearsWinKeysThenPressesAndReleasesCtrlAroundV()
@@ -186,5 +296,57 @@ public class TextInjectorTests
         Assert.Equal(((ushort)emoji[0], true), keystrokes[1]);
         Assert.Equal(((ushort)emoji[1], false), keystrokes[2]);
         Assert.Equal(((ushort)emoji[1], true), keystrokes[3]);
+    }
+
+    /// <summary>
+    /// Records which injection path <see cref="TextInjector.Inject"/> took without touching the real
+    /// desktop — the clipboard, foreground window, or <c>SendInput</c>.
+    /// </summary>
+    private sealed class FakeTextInjectionPlatform : ITextInjectionPlatform
+    {
+        public string WindowClass { get; set; } = string.Empty;
+        public DataObject? Snapshot { get; set; }
+        public bool ThrowOnSetClipboard { get; set; }
+
+        public int ForegroundWindowClassCalls { get; private set; }
+        public int SendCtrlVCalls { get; private set; }
+        public int RestoreClipboardCalls { get; private set; }
+        public DataObject? RestoredSnapshot { get; private set; }
+        public List<string> ClipboardText { get; } = [];
+        public List<string> UnicodeSent { get; } = [];
+        public List<string> OrderLog { get; } = [];
+
+        public string ForegroundWindowClass()
+        {
+            ForegroundWindowClassCalls++;
+            return WindowClass;
+        }
+
+        public DataObject? SnapshotClipboard() => Snapshot;
+
+        public void SetClipboardText(string text)
+        {
+            if (ThrowOnSetClipboard)
+            {
+                throw new InvalidOperationException("clipboard busy");
+            }
+
+            ClipboardText.Add(text);
+            OrderLog.Add($"set:{text}");
+        }
+
+        public void SendCtrlV()
+        {
+            SendCtrlVCalls++;
+            OrderLog.Add("ctrlv");
+        }
+
+        public void SendUnicode(string text) => UnicodeSent.Add(text);
+
+        public void RestoreClipboard(DataObject snapshot)
+        {
+            RestoreClipboardCalls++;
+            RestoredSnapshot = snapshot;
+        }
     }
 }

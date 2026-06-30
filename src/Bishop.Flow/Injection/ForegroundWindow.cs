@@ -15,15 +15,43 @@ public static class ForegroundWindow
     /// Returns the process name (without extension, e.g. <c>Discord</c>) that owns the foreground
     /// window, or the empty string when there is no foreground window or the process can't be read.
     /// </summary>
-    public static string ProcessName()
+    public static string ProcessName() =>
+        ProcessName(
+            GetForegroundWindow,
+            static hwnd =>
+            {
+                _ = GetWindowThreadProcessId(hwnd, out uint processId);
+                return processId;
+            },
+            static processId =>
+            {
+                using Process process = Process.GetProcessById((int)processId);
+                return process.ProcessName;
+            });
+
+    /// <summary>
+    /// The native-seamed core of <see cref="ProcessName()"/>: resolves the foreground window to its
+    /// owning process name, handling the no-window, no-process, and exited-process cases. The Win32
+    /// calls are passed in as delegates so the control flow can be unit-tested without a live window.
+    /// </summary>
+    /// <param name="getForegroundWindow">Returns the foreground window handle (<c>GetForegroundWindow</c>).</param>
+    /// <param name="processIdForWindow">Maps a window handle to its owning process id, or 0 when unknown.</param>
+    /// <param name="processNameById">
+    /// Resolves a process id to its process name; may throw <see cref="ArgumentException"/> or
+    /// <see cref="InvalidOperationException"/> if the process has exited, which is treated as "unknown".
+    /// </param>
+    internal static string ProcessName(
+        Func<IntPtr> getForegroundWindow,
+        Func<IntPtr, uint> processIdForWindow,
+        Func<uint, string> processNameById)
     {
-        IntPtr hwnd = GetForegroundWindow();
+        IntPtr hwnd = getForegroundWindow();
         if (hwnd == IntPtr.Zero)
         {
             return string.Empty;
         }
 
-        _ = GetWindowThreadProcessId(hwnd, out uint processId);
+        uint processId = processIdForWindow(hwnd);
         if (processId == 0)
         {
             return string.Empty;
@@ -31,8 +59,7 @@ public static class ForegroundWindow
 
         try
         {
-            using Process process = Process.GetProcessById((int)processId);
-            return process.ProcessName;
+            return processNameById(processId);
         }
         catch (ArgumentException)
         {

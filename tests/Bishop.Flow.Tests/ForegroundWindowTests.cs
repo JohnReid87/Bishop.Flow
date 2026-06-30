@@ -26,4 +26,58 @@ public class ForegroundWindowTests
     {
         Assert.False(ForegroundWindow.IsDiscord(processName));
     }
+
+    [Fact]
+    public void ProcessName_ResolvesOwningProcessName()
+    {
+        string name = ForegroundWindow.ProcessName(
+            getForegroundWindow: () => new IntPtr(123),
+            processIdForWindow: _ => 4242,
+            processNameById: _ => "Discord");
+
+        Assert.Equal("Discord", name);
+    }
+
+    [Fact]
+    public void ProcessName_NoForegroundWindow_ReturnsEmpty()
+    {
+        string name = ForegroundWindow.ProcessName(
+            getForegroundWindow: () => IntPtr.Zero,
+            processIdForWindow: _ => throw new Xunit.Sdk.XunitException("process id should not be queried"),
+            processNameById: _ => throw new Xunit.Sdk.XunitException("process name should not be queried"));
+
+        Assert.Equal(string.Empty, name);
+    }
+
+    [Fact]
+    public void ProcessName_UnknownProcessId_ReturnsEmpty()
+    {
+        string name = ForegroundWindow.ProcessName(
+            getForegroundWindow: () => new IntPtr(123),
+            processIdForWindow: _ => 0,
+            processNameById: _ => throw new Xunit.Sdk.XunitException("process name should not be queried"));
+
+        Assert.Equal(string.Empty, name);
+    }
+
+    [Theory]
+    [InlineData(typeof(ArgumentException))]
+    [InlineData(typeof(InvalidOperationException))]
+    public void ProcessName_ProcessExited_ReturnsEmpty(Type exceptionType)
+    {
+        string name = ForegroundWindow.ProcessName(
+            getForegroundWindow: () => new IntPtr(123),
+            processIdForWindow: _ => 4242,
+            processNameById: _ => throw (Exception)Activator.CreateInstance(exceptionType)!);
+
+        Assert.Equal(string.Empty, name);
+    }
+
+    [Fact]
+    public void ProcessName_RealForegroundWindow_ReturnsNonNull()
+    {
+        // Smoke-tests the production P/Invoke path: whatever owns the foreground window during the
+        // test run, the result is never null (empty when it can't be resolved).
+        Assert.NotNull(ForegroundWindow.ProcessName());
+    }
 }

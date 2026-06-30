@@ -1,8 +1,5 @@
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Windows;
 using System.Windows.Threading;
-using Bishop.Flow.Input;
 using Serilog;
 
 namespace Bishop.Flow.Injection;
@@ -16,8 +13,11 @@ namespace Bishop.Flow.Injection;
 /// Notepad — regardless of input-rate or IME quirks.
 /// </summary>
 /// <remarks>
-/// The clipboard is an STA resource, so <see cref="Inject"/> marshals the set onto the WPF UI
-/// (STA) thread via <see cref="_dispatcher"/> before pasting. The prior clipboard contents are
+/// The clipboard is an STA resource, so <see cref="Inject"/> marshals the work onto the WPF UI
+/// (STA) thread via <see cref="_dispatcher"/> before pasting. The platform side effects — reading
+/// the foreground window class, clipboard access, and <c>SendInput</c> — are seamed behind
+/// <see cref="ITextInjectionPlatform"/> so the path-selection here is unit-testable; the production
+/// platform is <see cref="WindowsTextInjectionPlatform"/>. The prior clipboard contents are
 /// snapshotted before the set and restored after a short delay — the restore is deferred because
 /// the synthesised Ctrl+V reaches the target app asynchronously and reads the clipboard there,
 /// so overwriting it immediately would race the paste and inject the wrong (old) content.
@@ -28,8 +28,6 @@ public sealed class TextInjector : ITextInjector
     private const ushort VK_LWIN = 0x5B;
     private const ushort VK_RWIN = 0x5C;
     private const ushort VK_V = 0x56;
-    private const uint KEYEVENTF_KEYUP = 0x0002;
-    private const uint KEYEVENTF_UNICODE = 0x0004;
 
     /// <summary>
     /// Window classes treated as terminals — routed through Unicode keystroke typing rather than
@@ -43,19 +41,19 @@ public sealed class TextInjector : ITextInjector
         "ConsoleWindowClass",
     ];
 
-    /// <summary>High bit of a <see cref="GetAsyncKeyState"/> result: set while the key is down.</summary>
-    private const short KeyDownMask = unchecked((short)0x8000);
-
-    /// <summary>
-    /// How long to wait after the synthesised Ctrl+V before restoring the prior clipboard
-    /// contents. Long enough for the target app to have read the pasted transcript, short enough
-    /// that a user pressing Ctrl+V again gets their own content back almost immediately.
-    /// </summary>
-    private static readonly TimeSpan ClipboardRestoreDelay = TimeSpan.FromMilliseconds(250);
-
     private readonly Dispatcher _dispatcher;
+    private readonly ITextInjectionPlatform _platform;
 
-    public TextInjector(Dispatcher dispatcher) => _dispatcher = dispatcher;
+    public TextInjector(Dispatcher dispatcher)
+        : this(dispatcher, new WindowsTextInjectionPlatform(dispatcher))
+    {
+    }
+
+    internal TextInjector(Dispatcher dispatcher, ITextInjectionPlatform platform)
+    {
+        _dispatcher = dispatcher;
+        _platform = platform;
+    }
 
     /// <summary>
     /// Injects <paramref name="text"/> into the focused field. The path is chosen by the foreground
@@ -74,7 +72,7 @@ public sealed class TextInjector : ITextInjector
         {
             try
             {
-                string windowClass = GetForegroundWindowClass();
+                string windowClass = _platform.ForegroundWindowClass();
                 if (IsTerminalWindowClass(windowClass))
                 {
                     InjectAsUnicode(text, windowClass);
@@ -98,47 +96,32 @@ public sealed class TextInjector : ITextInjector
     /// </summary>
     private void InjectViaClipboard(string text, string windowClass)
     {
-        DataObject? snapshot = SnapshotClipboard();
-        Clipboard.SetText(text);
-        SendCtrlV();
+        DataObject? snapshot = _platform.SnapshotClipboard();
+        _platform.SetClipboardText(text);
+        _platform.SendCtrlV();
         Log.Information(
             "Injected transcript ({Length} chars) via clipboard+Ctrl+V (window class {WindowClass})",
             text.Length,
             windowClass);
-        ScheduleClipboardRestore(snapshot);
+        if (snapshot is not null)
+        {
+            _platform.RestoreClipboard(snapshot);
+        }
     }
 
     /// <summary>
-    /// Types <paramref name="text"/> into a terminal as Unicode keystrokes via a single
-    /// <c>SendInput</c> batch, leaving the clipboard untouched. Embedded newlines are flattened to
-    /// spaces first so a stray line break can't submit the prompt early.
+    /// Types <paramref name="text"/> into a terminal as Unicode keystrokes, leaving the clipboard
+    /// untouched. Embedded newlines are flattened to spaces first so a stray line break can't submit
+    /// the prompt early.
     /// </summary>
-    private static void InjectAsUnicode(string text, string windowClass)
+    private void InjectAsUnicode(string text, string windowClass)
     {
         string flattened = FlattenNewlines(text);
-        SendUnicode(flattened);
+        _platform.SendUnicode(flattened);
         Log.Information(
             "Injected transcript ({Length} chars) via Unicode typing (terminal window class {WindowClass})",
             flattened.Length,
             windowClass);
-    }
-
-    /// <summary>
-    /// Snapshots the current clipboard contents into a detached <see cref="DataObject"/> so they
-    /// survive being clobbered by the transcript paste. Returns <c>null</c> when the clipboard is
-    /// empty or cannot be read; callers treat that as "nothing to restore".
-    /// </summary>
-    private static DataObject? SnapshotClipboard()
-    {
-        try
-        {
-            return CopyDataObject(Clipboard.GetDataObject());
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Could not snapshot clipboard before injection; it will not be restored");
-            return null;
-        }
     }
 
     /// <summary>
@@ -178,38 +161,6 @@ public sealed class TextInjector : ITextInjector
     }
 
     /// <summary>
-    /// Restores <paramref name="snapshot"/> to the clipboard after <see cref="ClipboardRestoreDelay"/>
-    /// so the deferred restore does not race the in-flight paste. No-op when there was nothing to
-    /// snapshot.
-    /// </summary>
-    private void ScheduleClipboardRestore(DataObject? snapshot)
-    {
-        if (snapshot is null)
-        {
-            return;
-        }
-
-        var timer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
-        {
-            Interval = ClipboardRestoreDelay,
-        };
-        timer.Tick += (_, _) =>
-        {
-            timer.Stop();
-            try
-            {
-                Clipboard.SetDataObject(snapshot, copy: true);
-                Log.Debug("Restored clipboard contents after injection");
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "Could not restore clipboard after injection");
-            }
-        };
-        timer.Start();
-    }
-
-    /// <summary>
     /// The virtual-key sequence that pastes via Ctrl+V: both Win keys up, then Ctrl down, V down,
     /// V up, Ctrl up. The leading <c>LWin↑ RWin↑</c> defensively clears a held/leaked Win key so the
     /// injected Ctrl+V cannot land as <c>Win+Ctrl+V</c> (the Windows audio-output selector); a key-up
@@ -238,23 +189,6 @@ public sealed class TextInjector : ITextInjector
         (false, true) => "RWin",
         (false, false) => null,
     };
-
-    /// <summary>
-    /// Returns the window class of the current foreground window, or the empty string when there is
-    /// no foreground window or its class can't be read. Used to pick the injection path.
-    /// </summary>
-    private static string GetForegroundWindowClass()
-    {
-        IntPtr hwnd = GetForegroundWindow();
-        if (hwnd == IntPtr.Zero)
-        {
-            return string.Empty;
-        }
-
-        var buffer = new StringBuilder(256);
-        int length = GetClassName(hwnd, buffer, buffer.Capacity);
-        return length > 0 ? buffer.ToString() : string.Empty;
-    }
 
     /// <summary>
     /// True when <paramref name="windowClass"/> is a recognised terminal (see
@@ -288,80 +222,4 @@ public sealed class TextInjector : ITextInjector
 
         return keystrokes;
     }
-
-    /// <summary>
-    /// Types <paramref name="text"/> as Unicode keystrokes through a single <c>SendInput</c> batch.
-    /// Each unit is a <c>wVk = 0</c>, <c>wScan = unit</c> keyboard event flagged
-    /// <c>KEYEVENTF_UNICODE</c> — so it injects the literal character regardless of layout and never
-    /// lands as a hotkey chord.
-    /// </summary>
-    private static void SendUnicode(string text)
-    {
-        IReadOnlyList<(ushort ScanCode, bool KeyUp)> keystrokes = UnicodeKeystrokes(text);
-        if (keystrokes.Count == 0)
-        {
-            return;
-        }
-
-        var events = new KeyboardInput.KeyboardEvent[keystrokes.Count];
-        for (int i = 0; i < keystrokes.Count; i++)
-        {
-            events[i] = new KeyboardInput.KeyboardEvent(
-                VirtualKey: 0,
-                ScanCode: keystrokes[i].ScanCode,
-                Flags: KEYEVENTF_UNICODE | (keystrokes[i].KeyUp ? KEYEVENTF_KEYUP : 0));
-        }
-
-        uint sent = KeyboardInput.Send(events);
-        if (sent != events.Length)
-        {
-            Log.Error("SendInput delivered {Sent} of {Total} Unicode keystrokes", sent, events.Length);
-        }
-    }
-
-    private static void SendCtrlV()
-    {
-        WarnIfWinKeyHeld();
-
-        IReadOnlyList<(ushort VirtualKey, bool KeyUp)> sequence = CtrlVSequence();
-        var events = new KeyboardInput.KeyboardEvent[sequence.Count];
-        for (int i = 0; i < sequence.Count; i++)
-        {
-            events[i] = new KeyboardInput.KeyboardEvent(
-                VirtualKey: sequence[i].VirtualKey,
-                ScanCode: 0,
-                Flags: sequence[i].KeyUp ? KEYEVENTF_KEYUP : 0);
-        }
-
-        uint sent = KeyboardInput.Send(events);
-        if (sent != events.Length)
-        {
-            Log.Error("SendInput delivered {Sent} of {Total} keystrokes", sent, events.Length);
-        }
-    }
-
-    /// <summary>
-    /// Logs a warning when a Win key is held at paste time, naming which one. The leading
-    /// <c>LWin↑ RWin↑</c> in <see cref="CtrlVSequence"/> clears it unconditionally regardless of this
-    /// check — the warning only surfaces the (rare) condition under which the leak actually occurred.
-    /// </summary>
-    private static void WarnIfWinKeyHeld()
-    {
-        bool lwinDown = (GetAsyncKeyState(VK_LWIN) & KeyDownMask) != 0;
-        bool rwinDown = (GetAsyncKeyState(VK_RWIN) & KeyDownMask) != 0;
-        string? held = HeldWinKeyWarning(lwinDown, rwinDown);
-        if (held is not null)
-        {
-            Log.Warning("{WinKey} held at paste time; clearing before Ctrl+V to avoid the audio selector", held);
-        }
-    }
-
-    [DllImport("user32.dll")]
-    private static extern short GetAsyncKeyState(int vKey);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
 }
