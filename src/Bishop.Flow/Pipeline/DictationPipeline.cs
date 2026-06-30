@@ -47,6 +47,15 @@ public sealed class DictationPipeline : IDisposable
     private PushToTalkHook? _hook;
     private bool _disposed;
 
+    // The last fire-and-forget transcription, tracked so Dispose can drain it before returning: once
+    // Dispose returns, App.OnExit disposes the transcription service, and disposing it while native
+    // Whisper inference is still in flight risks an AccessViolation/ObjectDisposedException (most
+    // likely on a fast GPU that finishes capture and starts inference right as the user exits).
+    // Guarded by its own lock because OnCaptureCompleted runs on the capture thread and Dispose on
+    // the UI thread.
+    private readonly object _inFlightLock = new();
+    private Task _inFlight = Task.CompletedTask;
+
     public DictationPipeline(
         IAudioCaptureService capture,
         ITranscriptionService transcription,
@@ -132,10 +141,21 @@ public sealed class DictationPipeline : IDisposable
     // letting it run as async void — an unobserved fault on this path (native Whisper crash, OOM)
     // would otherwise reach the Dispatcher and terminate the process with no log. This is the
     // hottest path in the app: it runs on every key release.
-    private void OnCaptureCompleted(object? sender, byte[] wav) =>
-        _ = ProcessCaptureAsync(wav).ContinueWith(
+    private void OnCaptureCompleted(object? sender, byte[] wav)
+    {
+        Task capture = ProcessCaptureAsync(wav);
+
+        // Record it so Dispose can wait for an in-flight transcription before the host tears down the
+        // transcription service underneath it.
+        lock (_inFlightLock)
+        {
+            _inFlight = capture;
+        }
+
+        _ = capture.ContinueWith(
             t => Log.Error(t.Exception, "Capture pipeline failed"),
             TaskContinuationOptions.OnlyOnFaulted);
+    }
 
     /// <summary>
     /// The golden path: transcribe the captured WAV and inject the result into the focused field.
@@ -154,8 +174,10 @@ public sealed class DictationPipeline : IDisposable
     }
 
     /// <summary>
-    /// Unsubscribes from the hook and capture, then completes and drains the worker. Bounded so a
-    /// wedged capture can't hang shutdown.
+    /// Unsubscribes from the hook and capture, then completes and drains the worker and any in-flight
+    /// transcription. Each wait is bounded so a wedged capture or transcription can't hang shutdown;
+    /// a timed-out wait is logged rather than swallowed. Draining the in-flight transcription lets the
+    /// host safely dispose the transcription service afterwards without racing native inference.
     /// </summary>
     public void Dispose()
     {
@@ -168,7 +190,31 @@ public sealed class DictationPipeline : IDisposable
         Detach();
         _capture.CaptureCompleted -= OnCaptureCompleted;
         _signals.Writer.TryComplete();
-        _worker.Wait(TimeSpan.FromSeconds(2));
+
+        if (!_worker.Wait(TimeSpan.FromSeconds(2)))
+        {
+            Log.Warning("Dictation worker did not drain within 2s on shutdown; abandoning the wait");
+        }
+
+        Task inFlight;
+        lock (_inFlightLock)
+        {
+            inFlight = _inFlight;
+        }
+
+        try
+        {
+            if (!inFlight.Wait(TimeSpan.FromSeconds(2)))
+            {
+                Log.Warning("In-flight transcription did not complete within 2s on shutdown; abandoning the wait");
+            }
+        }
+        catch (AggregateException ex)
+        {
+            // A faulted in-flight transcription is already logged by OnCaptureCompleted's continuation;
+            // swallow the rethrow here so a failed capture can't derail shutdown.
+            Log.Debug(ex, "In-flight transcription faulted during shutdown drain");
+        }
     }
 
     // Press and release share one ordered queue rather than firing on the thread pool, so a Start is

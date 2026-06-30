@@ -156,6 +156,32 @@ public class DictationPipelineTests
     }
 
     [Fact]
+    public async Task Dispose_DrainsInFlightTranscription_BeforeReturning()
+    {
+        var capture = new FakeCapture();
+        using var gate = new ManualResetEventSlim(false);
+        var transcription = new FakeTranscription { IsReady = true, Result = "drained", Gate = gate };
+        var injector = new FakeInjector();
+        var pipeline = new DictationPipeline(capture, transcription, injector, DiscordModeOff, DiscordForeground);
+
+        // A completed capture starts a fire-and-forget transcription that blocks inside TranscribeAsync.
+        capture.RaiseCaptureCompleted([1, 2, 3]);
+        Assert.True(transcription.Entered.Wait(TimeSpan.FromSeconds(2)));
+
+        // Dispose must wait for that in-flight transcription, so run it off-thread and confirm it does
+        // not return while the transcription is still gated.
+        Task dispose = Task.Run(pipeline.Dispose);
+        Task settled = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromMilliseconds(300)));
+        Assert.NotSame(dispose, settled);
+
+        // Releasing the gate lets the transcription finish; Dispose then drains it and returns, and the
+        // result reached the injector before teardown.
+        gate.Set();
+        await dispose.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal("drained", Assert.Single(injector.Injected));
+    }
+
+    [Fact]
     public void Detach_StopsRespondingToHookEvents()
     {
         var capture = new FakeCapture();
@@ -216,14 +242,28 @@ public class DictationPipelineTests
         public string? Result { get; set; }
         public List<byte[]> Received { get; } = [];
 
+        // When set, TranscribeAsync blocks until the gate is released, so a test can hold a
+        // transcription "in flight" and assert Dispose drains it before returning.
+        public ManualResetEventSlim? Gate { get; set; }
+
+        // Released the moment TranscribeAsync is entered, so a test can wait for the in-flight
+        // transcription to be running before it acts.
+        public SemaphoreSlim Entered { get; } = new(0);
+
 #pragma warning disable CS0067 // ModelReady is part of the seam but not exercised by these tests.
         public event EventHandler? ModelReady;
 #pragma warning restore CS0067
 
-        public Task<string?> TranscribeAsync(byte[] wav)
+        public async Task<string?> TranscribeAsync(byte[] wav)
         {
             Received.Add(wav);
-            return Task.FromResult(Result);
+            if (Gate is not null)
+            {
+                Entered.Release();
+                await Task.Run(() => Gate.Wait());
+            }
+
+            return Result;
         }
     }
 

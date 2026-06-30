@@ -44,8 +44,11 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
 
     private WhisperFactory? _factory;
     private WhisperProcessor? _processor;
-    private bool _ready;
-    private bool _disposed;
+    // Written on the warm-up/dispose threads and read on the keyboard-hook and capture threads, so
+    // both must be volatile or an off-thread reader can see a stale value — a dead PTT (missed _ready)
+    // or native inference racing disposal (missed _disposed).
+    private volatile bool _ready;
+    private volatile bool _disposed;
 
     /// <summary>Whether the model is loaded and ready to transcribe. PTT stays inert until true.</summary>
     public bool IsReady => _ready;
