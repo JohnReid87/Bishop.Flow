@@ -183,12 +183,20 @@ public partial class RecordingIndicatorWindow : Window
         return storyboard;
     }
 
-    private static Brush BrushFor(TrayIconState state)
+    // One frozen brush per state, built once at class load from the shared tray colour source.
+    // The dot's fill is constant per state, so there's no reason to re-allocate on every ShowDot.
+    private static readonly IReadOnlyDictionary<TrayIconState, Brush> Brushes =
+        Enum.GetValues<TrayIconState>().ToDictionary(state => state, state => FreezeBrush(TrayIconImageFactory.ColorFor(state)));
+
+    private static Brush FreezeBrush(Color color)
     {
-        var brush = new SolidColorBrush(TrayIconImageFactory.ColorFor(state));
+        var brush = new SolidColorBrush(color);
         brush.Freeze();
         return brush;
     }
+
+    private static Brush BrushFor(TrayIconState state) =>
+        Brushes.TryGetValue(state, out var brush) ? brush : Brushes[TrayIconState.Idle];
 
     private static double DpiScaleFor(IntPtr monitor)
     {

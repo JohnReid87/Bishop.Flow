@@ -24,4 +24,26 @@ public class TrayIconImageFactoryTests
 
         Assert.True(image.IsFrozen);
     }
+
+    [Theory]
+    [InlineData(TrayIconState.Idle)]
+    [InlineData(TrayIconState.Recording)]
+    [InlineData(TrayIconState.Processing)]
+    [InlineData(TrayIconState.Downloading)]
+    public void Create_ReturnsTheSameCachedInstancePerState(TrayIconState state)
+    {
+        ImageSource first = TrayIconImageFactory.Create(state);
+        ImageSource second = TrayIconImageFactory.Create(state);
+
+        Assert.Same(first, second);
+    }
+
+    [Fact]
+    public void Create_ReturnsADistinctImagePerState()
+    {
+        ImageSource idle = TrayIconImageFactory.Create(TrayIconState.Idle);
+        ImageSource recording = TrayIconImageFactory.Create(TrayIconState.Recording);
+
+        Assert.NotSame(idle, recording);
+    }
 }

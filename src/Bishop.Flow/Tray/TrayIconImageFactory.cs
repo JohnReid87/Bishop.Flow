@@ -14,8 +14,14 @@ public static class TrayIconImageFactory
     private static readonly Color Processing = Color.FromRgb(0xFF, 0xB3, 0x00); // amber
     private static readonly Color Downloading = Color.FromRgb(0x1E, 0x88, 0xE5);// blue
 
+    // One frozen icon per state, built once at class load. The discs never change, so there's no
+    // reason to re-allocate an ImageSource on every state transition.
+    private static readonly IReadOnlyDictionary<TrayIconState, ImageSource> Icons =
+        Enum.GetValues<TrayIconState>().ToDictionary(state => state, state => CreateDisc(ColorFor(state)));
+
     /// <summary>Returns a frozen icon for <paramref name="state"/>.</summary>
-    public static ImageSource Create(TrayIconState state) => CreateDisc(ColorFor(state));
+    public static ImageSource Create(TrayIconState state) =>
+        Icons.TryGetValue(state, out var icon) ? icon : Icons[TrayIconState.Idle];
 
     /// <summary>The disc colour used for <paramref name="state"/>.</summary>
     public static Color ColorFor(TrayIconState state) => state switch
