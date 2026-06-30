@@ -124,11 +124,22 @@ public partial class RecordingIndicatorWindow : Window
         }
 
         Dot.Visibility = Visibility.Collapsed;
+
+        if (_hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
         SetWindowPos(_hwnd, IntPtr.Zero, ParkedCoordinate, ParkedCoordinate, 1, 1, SWP_NOACTIVATE | SWP_NOZORDER);
     }
 
     private void PositionAtCursor()
     {
+        if (_hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
         if (!GetCursorPos(out POINT cursor))
         {
             return;
@@ -155,6 +166,7 @@ public partial class RecordingIndicatorWindow : Window
     {
         _followTimer.Stop();
         _stateMachine.StateChanged -= OnStateChanged;
+        _hwnd = IntPtr.Zero;
         base.OnClosed(e);
     }
 
