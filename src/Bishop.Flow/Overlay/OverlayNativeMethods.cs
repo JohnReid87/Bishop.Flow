@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Windows;
 
@@ -9,6 +10,7 @@ namespace Bishop.Flow.Overlay;
 /// topmost-placing the surface. Split out of <see cref="RecordingIndicatorWindow"/> so the window
 /// codebehind stays focused on the state-to-motion orchestration and the platform calls live apart.
 /// </summary>
+[ExcludeFromCodeCoverage]
 internal static class OverlayNativeMethods
 {
     /// <summary>

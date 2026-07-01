@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 namespace Bishop.Flow.Input;
@@ -32,6 +33,7 @@ internal interface IKeyboardHook
 /// The production <see cref="IKeyboardHook"/>, wrapping the <c>user32</c>/<c>kernel32</c> P/Invokes for
 /// a global <c>WH_KEYBOARD_LL</c> hook.
 /// </summary>
+[ExcludeFromCodeCoverage]
 internal sealed class Win32KeyboardHook : IKeyboardHook
 {
     private const int WH_KEYBOARD_LL = 13;

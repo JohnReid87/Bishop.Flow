@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Bishop.Flow.Audio;
 using Bishop.Flow.Pipeline;
 using Bishop.Flow.Transcription;
@@ -11,6 +12,7 @@ namespace Bishop.Flow.Startup;
 /// <see cref="WhisperTranscriptionService"/> types are exposed (rather than their seam interfaces)
 /// because the host subscribes to progress/failure events that live only on the concrete classes.
 /// </summary>
+[ExcludeFromCodeCoverage]
 internal sealed class AppServices
 {
     public AppServices(

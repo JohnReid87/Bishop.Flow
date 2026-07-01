@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using NAudio.Wave;
 
 namespace Bishop.Flow.Audio;
@@ -8,6 +9,7 @@ namespace Bishop.Flow.Audio;
 /// chunk is copied down to the recorded length so subscribers never see the device's reused buffer
 /// or its trailing slack.
 /// </summary>
+[ExcludeFromCodeCoverage]
 internal sealed class WaveInCaptureDevice : ICaptureDevice
 {
     private readonly WaveInEvent _waveIn;
@@ -48,6 +50,7 @@ internal sealed class WaveInCaptureDevice : ICaptureDevice
 /// <see cref="WaveInEvent"/> / <see cref="AudioDeviceEnumerator"/>, and <see cref="Create"/> builds a
 /// real <see cref="WaveInCaptureDevice"/>.
 /// </summary>
+[ExcludeFromCodeCoverage]
 internal sealed class WaveInCaptureDeviceFactory : ICaptureDeviceFactory
 {
     public int DeviceCount => WaveInEvent.DeviceCount;

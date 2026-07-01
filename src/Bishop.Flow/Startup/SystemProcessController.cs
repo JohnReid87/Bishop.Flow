@@ -1,8 +1,10 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Bishop.Flow.Startup;
 
 /// <summary>Production <see cref="IProcessController"/> backed by <see cref="Process"/>.</summary>
+[ExcludeFromCodeCoverage]
 internal sealed class SystemProcessController : IProcessController
 {
     public void WaitForExit(int processId, TimeSpan timeout)

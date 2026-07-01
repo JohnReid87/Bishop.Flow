@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
@@ -13,6 +14,7 @@ namespace Bishop.Flow.Injection;
 /// keystroke batches. The path-selection and the pure keystroke/sequence builders live in
 /// <see cref="TextInjector"/>; this class only performs the side effects they can't run under test.
 /// </summary>
+[ExcludeFromCodeCoverage]
 internal sealed class WindowsTextInjectionPlatform : ITextInjectionPlatform
 {
     private const ushort VK_LWIN = 0x5B;
