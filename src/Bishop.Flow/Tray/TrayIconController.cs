@@ -30,10 +30,6 @@ internal sealed class TrayIconController : IDisposable
     /// <summary>Raised when the user clicks the <c>Quit</c> menu item.</summary>
     public event EventHandler? QuitRequested;
 
-    /// <summary>Raised when the user clicks the <c>Release stuck keys</c> menu item — a manual escape
-    /// hatch to clear a modifier left logically held, without a reboot.</summary>
-    public event EventHandler? ReleaseStuckKeysRequested;
-
     /// <summary>Raised when the user toggles the checkable <c>Discord Mode</c> menu item, carrying the
     /// new checked state so the host can apply it live and persist it.</summary>
     public event EventHandler<bool>? DiscordModeToggled;
@@ -74,7 +70,6 @@ internal sealed class TrayIconController : IDisposable
         TrayMenuItem.Action("Settings…", TrayCommand.Settings),
         TrayMenuItem.Checkable("Discord Mode", TrayCommand.DiscordMode, discordModeEnabled),
         TrayMenuItem.Checkable("Verbose Logs", TrayCommand.VerboseLogging, false),
-        TrayMenuItem.Action("Release stuck keys", TrayCommand.ReleaseStuckKeys),
         TrayMenuItem.Separator,
         TrayMenuItem.Action("Quit", TrayCommand.Quit),
     ];
@@ -132,9 +127,6 @@ internal sealed class TrayIconController : IDisposable
                 break;
             case TrayCommand.VerboseLogging:
                 VerboseLoggingToggled?.Invoke(this, command.IsChecked);
-                break;
-            case TrayCommand.ReleaseStuckKeys:
-                ReleaseStuckKeysRequested?.Invoke(this, EventArgs.Empty);
                 break;
             case TrayCommand.Quit:
                 QuitRequested?.Invoke(this, EventArgs.Empty);

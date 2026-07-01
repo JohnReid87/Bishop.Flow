@@ -161,9 +161,6 @@ public partial class App : Application
         _tray = new TrayIconController(TrayState, _discordMode);
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
-        // Manual recovery: clear the full modifier set (Win/Ctrl/Shift/Alt) on demand, in case one is
-        // left logically held, without needing a reboot.
-        _tray.ReleaseStuckKeysRequested += (_, _) => _keyReleaser.Release(KeyReleaser.AllModifiers);
         _tray.DiscordModeToggled += OnDiscordModeToggled;
         _tray.VerboseLoggingToggled += OnVerboseLoggingToggled;
     }

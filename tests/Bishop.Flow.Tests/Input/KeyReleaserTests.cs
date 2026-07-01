@@ -6,6 +6,10 @@ public class KeyReleaserTests
 {
     private const uint KEYEVENTF_KEYUP = 0x0002;
 
+    // A representative multi-key release payload — the PTT key alongside a modifier — used to exercise
+    // the event composition and partial-send paths without depending on any well-known key set.
+    private static readonly IReadOnlyList<ushort> Keys = [KeyReleaser.VK_MENU, KeyReleaser.VK_SHIFT];
+
     /// <summary>Records the events handed to the send seam (and returns a configurable accepted-count)
     /// so the released keys can be asserted without SendInput touching the host keyboard.</summary>
     private sealed class RecordingSender
@@ -37,34 +41,34 @@ public class KeyReleaserTests
     }
 
     [Fact]
-    public void Release_AllModifiers_SendsAKeyUpForEachInOrder()
+    public void Release_SendsAKeyUpForEachInOrder()
     {
         var sender = new RecordingSender();
         var releaser = new KeyReleaser(sender.Send);
 
-        releaser.Release(KeyReleaser.AllModifiers);
+        releaser.Release(Keys);
 
         sender.CallCount.Should().Be(1);
         sender.LastEvents.Should().NotBeNull();
-        sender.LastEvents!.Count.Should().Be(KeyReleaser.AllModifiers.Count);
-        for (int i = 0; i < KeyReleaser.AllModifiers.Count; i++)
+        sender.LastEvents!.Count.Should().Be(Keys.Count);
+        for (int i = 0; i < Keys.Count; i++)
         {
             KeyboardInput.KeyboardEvent ev = sender.LastEvents[i];
-            ev.VirtualKey.Should().Be(KeyReleaser.AllModifiers[i]);
+            ev.VirtualKey.Should().Be(Keys[i]);
             ev.ScanCode.Should().Be((ushort)0);
             ev.Flags.Should().Be(KEYEVENTF_KEYUP);
         }
     }
 
     [Fact]
-    public void Release_AllModifiers_SendsOneEventPerKey()
+    public void Release_SendsOneEventPerKey()
     {
         var sender = new RecordingSender();
         var releaser = new KeyReleaser(sender.Send);
 
-        releaser.Release(KeyReleaser.AllModifiers);
+        releaser.Release(Keys);
 
-        sender.LastEvents!.Count.Should().Be(KeyReleaser.AllModifiers.Count);
+        sender.LastEvents!.Count.Should().Be(Keys.Count);
     }
 
     [Fact]
@@ -74,7 +78,7 @@ public class KeyReleaserTests
         var sender = new RecordingSender(_ => 0);
         var releaser = new KeyReleaser(sender.Send);
 
-        releaser.Release(KeyReleaser.AllModifiers);
+        releaser.Release(Keys);
 
         sender.CallCount.Should().Be(1);
     }

@@ -29,11 +29,6 @@ internal sealed class KeyReleaser : IKeyReleaser
 
     private const uint KEYEVENTF_KEYUP = 0x0002;
 
-    /// <summary>Win/Ctrl/Shift/Alt — the full modifier set for the manual "release stuck keys" escape
-    /// hatch, where the user has explicitly asked to clear everything.</summary>
-    public static readonly IReadOnlyList<ushort> AllModifiers =
-        [VK_LWIN, VK_RWIN, VK_CONTROL, VK_SHIFT, VK_MENU];
-
     // Sends the synthesised key-ups. Defaults to the real SendInput batch; injected so tests can
     // assert the composed events (and the partial-send error path) without touching the host keyboard.
     private readonly Func<IReadOnlyList<KeyboardInput.KeyboardEvent>, uint> _send;

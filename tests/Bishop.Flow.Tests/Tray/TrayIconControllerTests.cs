@@ -54,7 +54,7 @@ public class TrayIconControllerTests
     // ---- Menu model ----------------------------------------------------------------------------
 
     [Fact]
-    public void BuildMenuModel_HasSettingsDiscordVerboseReleaseSeparatorQuitInOrder()
+    public void BuildMenuModel_HasSettingsDiscordVerboseSeparatorQuitInOrder()
     {
         IReadOnlyList<TrayMenuItem> items = TrayIconController.BuildMenuModel(discordModeEnabled: false);
 
@@ -62,7 +62,6 @@ public class TrayIconControllerTests
             i => AssertCommand(i, "Settings…", TrayCommand.Settings),
             i => AssertCommand(i, "Discord Mode", TrayCommand.DiscordMode, isCheckable: true),
             i => AssertCommand(i, "Verbose Logs", TrayCommand.VerboseLogging, isCheckable: true),
-            i => AssertCommand(i, "Release stuck keys", TrayCommand.ReleaseStuckKeys),
             i => Assert.Equal(TrayMenuItemKind.Separator, i.Kind),
             i => AssertCommand(i, "Quit", TrayCommand.Quit));
     }
@@ -101,7 +100,7 @@ public class TrayIconControllerTests
         using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: true, surface);
 
         surface.Menu.Should().NotBeNull();
-        surface.Menu!.Count.Should().Be(6);
+        surface.Menu!.Count.Should().Be(5);
         surface.Menu.Single(i => i.Command == TrayCommand.DiscordMode && i.Kind == TrayMenuItemKind.Command).IsChecked.Should().BeTrue();
     }
 
@@ -116,19 +115,6 @@ public class TrayIconControllerTests
         controller.SettingsRequested += (_, _) => raised = true;
 
         surface.Click(TrayCommand.Settings);
-
-        raised.Should().BeTrue();
-    }
-
-    [Fact]
-    public void Click_ReleaseStuckKeys_RaisesReleaseStuckKeysRequested()
-    {
-        var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
-        bool raised = false;
-        controller.ReleaseStuckKeysRequested += (_, _) => raised = true;
-
-        surface.Click(TrayCommand.ReleaseStuckKeys);
 
         raised.Should().BeTrue();
     }
