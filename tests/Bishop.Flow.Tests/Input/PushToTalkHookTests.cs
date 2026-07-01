@@ -12,6 +12,7 @@ public class PushToTalkHookTests
     private const int WM_SYSKEYDOWN = 0x0104;
     private const int WM_SYSKEYUP = 0x0105;
     private const int VK_RWIN = 0x5C;
+    private const int VK_MENU = 0x12; // Alt — a non-Windows PTT binding
     private const int VK_A = 0x41;
     private const int LLKHF_INJECTED = 0x10;
 
@@ -126,9 +127,24 @@ public class PushToTalkHookTests
         upSwallowed.Should().BeTrue();
         pressed.Should().Be(1);
         released.Should().Be(1);
-        // The release fires the defensive Win-key clear exactly once.
+        // The release fires the defensive clear of the configured PTT key exactly once.
         IReadOnlyList<ushort> release = Assert.Single(releaser.Releases);
-        release.Should().Equal(KeyReleaser.WinKeys);
+        release.Should().Equal((ushort)VK_RWIN);
+    }
+
+    [Fact]
+    public void ProcessKey_NonWindowsPttKey_Release_ClearsThatKey()
+    {
+        // A non-Windows PTT binding (Alt) is the only key a hook timeout could leak, so the defensive
+        // release on PTT-up must clear that configured key rather than the Windows keys.
+        var releaser = new RecordingKeyReleaser();
+        var hook = CreateHook(releaser, VK_MENU);
+
+        hook.ProcessKey(WM_KEYDOWN, VK_MENU);
+        hook.ProcessKey(WM_KEYUP, VK_MENU);
+
+        IReadOnlyList<ushort> release = Assert.Single(releaser.Releases);
+        release.Should().Equal((ushort)VK_MENU);
     }
 
     [Fact]
@@ -348,7 +364,7 @@ public class PushToTalkHookTests
     }
 
     [Fact]
-    public void Dispose_AfterInstall_ReleasesWinKeysAndUninstalls()
+    public void Dispose_AfterInstall_ReleasesPttKeyAndUninstalls()
     {
         var releaser = new RecordingKeyReleaser();
         var hookSeam = new FakeKeyboardHook();
@@ -358,13 +374,13 @@ public class PushToTalkHookTests
         hook.Dispose();
 
         IReadOnlyList<ushort> release = Assert.Single(releaser.Releases);
-        release.Should().Equal(KeyReleaser.WinKeys);
+        release.Should().Equal((ushort)VK_RWIN);
         hookSeam.UninstallCount.Should().Be(1);
         hookSeam.LastUninstalled.Should().Be(hookSeam.HandleToReturn);
     }
 
     [Fact]
-    public void Dispose_WithoutInstall_ReleasesWinKeysButDoesNotUninstall()
+    public void Dispose_WithoutInstall_ReleasesPttKeyButDoesNotUninstall()
     {
         var releaser = new RecordingKeyReleaser();
         var hookSeam = new FakeKeyboardHook();

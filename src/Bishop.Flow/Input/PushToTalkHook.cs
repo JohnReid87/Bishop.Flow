@@ -45,8 +45,12 @@ public sealed class PushToTalkHook : IDisposable
     // configurable PTT key; this hook acts on its decisions (raise events, release keys, swallow).
     private readonly PttKeyGate _gate;
 
-    // Releases the Win keys after each PTT release and on dispose, as a safety net against a rare
-    // hook timeout leaving the PTT key logically held. Injected so tests can verify the behaviour
+    // The configured PTT virtual-key code — the only key a hook timeout can leak, so the only one the
+    // auto-release below clears after each PTT release and on dispose.
+    private readonly ushort _pushToTalkKey;
+
+    // Releases the configured PTT key after each PTT release and on dispose, as a safety net against a
+    // rare hook timeout leaving that key logically held. Injected so tests can verify the behaviour
     // without sending real input.
     private readonly IKeyReleaser _keyReleaser;
 
@@ -89,6 +93,7 @@ public sealed class PushToTalkHook : IDisposable
     internal PushToTalkHook(int pushToTalkKey, IKeyReleaser keyReleaser, IKeyboardHook hook)
     {
         _gate = new PttKeyGate(pushToTalkKey);
+        _pushToTalkKey = (ushort)pushToTalkKey;
         _keyReleaser = keyReleaser;
         _hook = hook;
         _proc = HookCallback;
@@ -166,9 +171,9 @@ public sealed class PushToTalkHook : IDisposable
             case PttKeyAction.Release:
                 PttReleased?.Invoke(this, EventArgs.Empty);
                 // Safety net: even though the user just released the PTT key, a prior hook timeout
-                // could have leaked a Win-key-down un-swallowed. Clear both Win keys so the next
-                // keystroke can't land as Win+<something>.
-                _keyReleaser.Release(KeyReleaser.WinKeys);
+                // could have leaked its key-down un-swallowed. Clear the configured PTT key so it
+                // can't stay logically held.
+                _keyReleaser.Release([_pushToTalkKey]);
                 return true;
 
             case PttKeyAction.Swallow:
@@ -188,10 +193,10 @@ public sealed class PushToTalkHook : IDisposable
 
         _disposed = true;
 
-        // Release the Win keys before tearing the hook down: on exit the app must not leave a key it
-        // controls logically held. Done while the hook is still installed so the injected key-ups pass
-        // through it (LLKHF_INJECTED) rather than being swallowed.
-        _keyReleaser.Release(KeyReleaser.WinKeys);
+        // Release the configured PTT key before tearing the hook down: on exit the app must not leave a
+        // key it controls logically held. Done while the hook is still installed so the injected key-up
+        // passes through it (LLKHF_INJECTED) rather than being swallowed.
+        _keyReleaser.Release([_pushToTalkKey]);
 
         if (_hookHandle != IntPtr.Zero)
         {

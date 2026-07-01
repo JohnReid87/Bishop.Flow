@@ -4,7 +4,7 @@ namespace Bishop.Flow.Input;
 /// What the host hook should do with a single keyboard message, as decided by
 /// <see cref="PttKeyGate.Evaluate"/>. Splitting the decision from the action keeps the
 /// branch-heavy down/up/auto-repeat state machine out of <see cref="PushToTalkHook"/> while
-/// leaving event-raising and the defensive Win-key release on the hook itself.
+/// leaving event-raising and the defensive PTT-key release on the hook itself.
 /// </summary>
 internal enum PttKeyAction
 {
@@ -14,7 +14,7 @@ internal enum PttKeyAction
     /// <summary>First physical key-down: raise <c>PttPressed</c> and swallow.</summary>
     Press,
 
-    /// <summary>Physical key-up ending a held press: raise <c>PttReleased</c>, clear the Win keys, swallow.</summary>
+    /// <summary>Physical key-up ending a held press: raise <c>PttReleased</c>, clear the PTT key, swallow.</summary>
     Release,
 
     /// <summary>The PTT key with no state change (auto-repeat, or an up with no prior down): swallow only.</summary>

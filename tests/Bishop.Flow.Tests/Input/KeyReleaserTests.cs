@@ -37,20 +37,20 @@ public class KeyReleaserTests
     }
 
     [Fact]
-    public void Release_WinKeys_SendsAKeyUpForEachInOrder()
+    public void Release_AllModifiers_SendsAKeyUpForEachInOrder()
     {
         var sender = new RecordingSender();
         var releaser = new KeyReleaser(sender.Send);
 
-        releaser.Release(KeyReleaser.WinKeys);
+        releaser.Release(KeyReleaser.AllModifiers);
 
         sender.CallCount.Should().Be(1);
         sender.LastEvents.Should().NotBeNull();
-        sender.LastEvents!.Count.Should().Be(KeyReleaser.WinKeys.Count);
-        for (int i = 0; i < KeyReleaser.WinKeys.Count; i++)
+        sender.LastEvents!.Count.Should().Be(KeyReleaser.AllModifiers.Count);
+        for (int i = 0; i < KeyReleaser.AllModifiers.Count; i++)
         {
             KeyboardInput.KeyboardEvent ev = sender.LastEvents[i];
-            ev.VirtualKey.Should().Be(KeyReleaser.WinKeys[i]);
+            ev.VirtualKey.Should().Be(KeyReleaser.AllModifiers[i]);
             ev.ScanCode.Should().Be((ushort)0);
             ev.Flags.Should().Be(KEYEVENTF_KEYUP);
         }
@@ -74,7 +74,7 @@ public class KeyReleaserTests
         var sender = new RecordingSender(_ => 0);
         var releaser = new KeyReleaser(sender.Send);
 
-        releaser.Release(KeyReleaser.WinKeys);
+        releaser.Release(KeyReleaser.AllModifiers);
 
         sender.CallCount.Should().Be(1);
     }

@@ -29,11 +29,6 @@ internal sealed class KeyReleaser : IKeyReleaser
 
     private const uint KEYEVENTF_KEYUP = 0x0002;
 
-    /// <summary>The two Windows keys — the only modifiers the PTT hook itself can leak, so the only
-    /// ones released automatically (cancelling a Ctrl/Shift/Alt the user is legitimately holding would
-    /// be surprising).</summary>
-    public static readonly IReadOnlyList<ushort> WinKeys = [VK_LWIN, VK_RWIN];
-
     /// <summary>Win/Ctrl/Shift/Alt — the full modifier set for the manual "release stuck keys" escape
     /// hatch, where the user has explicitly asked to clear everything.</summary>
     public static readonly IReadOnlyList<ushort> AllModifiers =
