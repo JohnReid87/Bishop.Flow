@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Bishop.Flow.Infrastructure;
+using Bishop.Flow.Transcription;
+using Bishop.Flow.Tray;
+
+namespace Bishop.Flow.Tests.Transcription;
+
+public class WhisperTranscriptionServiceTests
+{
+    [Fact]
+    public async Task WarmUpAsync_CorruptModelFile_RaisesModelLoadFailedAndStaysNotReady()
+    {
+        // A truncated/corrupt model on disk must surface as a logged failure + event rather than a
+        // silently faulted warm-up task that leaves PTT inert (card 36).
+        string root = Path.Combine(Path.GetTempPath(), "bishop-flow-tests", Guid.NewGuid().ToString("N"));
+        var paths = new AppPaths(root, root);
+        paths.EnsureDirectoriesExist();
+        File.WriteAllBytes(
+            Path.Combine(paths.ModelsDirectory, WhisperModel.SmallEn.FileName),
+            new byte[] { 0x00, 0x01, 0x02, 0x03 }); // not a valid GGML model — FromPath throws.
+
+        // The warm-up path is exercised through the narrow IStatusReporter seam — no TrayIconStateMachine
+        // (or any tray machinery) needs constructing to test the service (card 68).
+        var status = new RecordingStatusReporter();
+        var service = new WhisperTranscriptionService(status, paths, WhisperModel.SmallEn);
+        bool loadFailed = false;
+        service.ModelLoadFailed += (_, _) => loadFailed = true;
+
+        try
+        {
+            await service.WarmUpAsync();
+
+            Assert.True(loadFailed);
+            Assert.False(service.IsReady);
+            // A failed load resets the tray to Idle via the reporter rather than naming the state machine.
+            Assert.Contains(TrayIconState.Idle, status.Reported);
+        }
+        finally
+        {
+            service.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ResolveModelPath_SitsUnderModelsDirectoryWithModelFileName()
+    {
+        var paths = new AppPaths(Path.Combine(Path.GetTempPath(), "roaming"), Path.Combine(Path.GetTempPath(), "local"));
+
+        string modelPath = WhisperTranscriptionService.ResolveModelPath(paths, WhisperModel.SmallEn);
+
+        Assert.Equal(WhisperModel.SmallEn.FileName, Path.GetFileName(modelPath));
+        Assert.Equal(paths.ModelsDirectory, Path.GetDirectoryName(modelPath));
+    }
+
+    [Fact]
+    public void CombineSegments_ConcatenatesAndTrims()
+    {
+        // Whisper emits segments with leading spaces; concatenation then trim restores spacing.
+        string[] segments = [" Hello", " there", " world."];
+
+        string transcript = WhisperTranscriptionService.CombineSegments(segments);
+
+        Assert.Equal("Hello there world.", transcript);
+    }
+
+    [Fact]
+    public void CombineSegments_NoSegments_IsEmpty()
+    {
+        Assert.Equal(string.Empty, WhisperTranscriptionService.CombineSegments([]));
+    }
+
+    [Theory]
+    [InlineData(". so anyway I was thinking", "so anyway I was thinking")] // stray leading full stop
+    [InlineData("... and then", "and then")] // leading ellipsis written as three dots
+    [InlineData("… and then", "and then")] // leading ellipsis as a single glyph
+    [InlineData(", well", "well")] // leading comma
+    [InlineData(".,  . hello", "hello")] // mixed run of punctuation and whitespace
+    public void CombineSegments_StripsLeadingSentencePunctuation(string segment, string expected)
+    {
+        Assert.Equal(expected, WhisperTranscriptionService.CombineSegments([segment]));
+    }
+
+    [Theory]
+    [InlineData(".")]
+    [InlineData("...")]
+    [InlineData("…")]
+    [InlineData("  .,  ")]
+    public void CombineSegments_OnlyPunctuation_CollapsesToEmpty(string segment)
+    {
+        Assert.Equal(string.Empty, WhisperTranscriptionService.CombineSegments([segment]));
+    }
+
+    [Theory]
+    [InlineData(" £5 please", "£5 please")] // currency symbol is intentional
+    [InlineData(" #hashtag", "#hashtag")] // hash is intentional
+    [InlineData(" \"quoted\"", "\"quoted\"")] // opening quote is intentional
+    [InlineData(" 42 down", "42 down")] // leading digit is intentional
+    public void CombineSegments_LeadingSymbolOrAlphanumeric_IsUnchanged(string segment, string expected)
+    {
+        Assert.Equal(expected, WhisperTranscriptionService.CombineSegments([segment]));
+    }
+
+    [Fact]
+    public async Task CopyWithProgressAsync_CopiesAllBytesAndReportsRunningTotal()
+    {
+        byte[] payload = new byte[200_000]; // Larger than the 81,920-byte buffer, so it spans multiple reads.
+        for (int i = 0; i < payload.Length; i++)
+        {
+            payload[i] = (byte)(i % 256);
+        }
+
+        using var source = new MemoryStream(payload, writable: false);
+        using var destination = new MemoryStream();
+        // A synchronous IProgress (not Progress<T>) so reports land in order during the copy, not posted later.
+        var progress = new CapturingProgress();
+
+        await WhisperTranscriptionService.CopyWithProgressAsync(source, destination, progress);
+
+        Assert.Equal(payload, destination.ToArray());
+        Assert.NotEmpty(progress.Reports);
+        Assert.Equal(payload.Length, progress.Reports[^1]);
+        Assert.True(
+            progress.Reports.SequenceEqual(progress.Reports.OrderBy(value => value)),
+            "Reported totals must be monotonic.");
+    }
+
+    [Fact]
+    public async Task CopyWithProgressAsync_NullProgress_StillCopies()
+    {
+        byte[] payload = [1, 2, 3, 4, 5];
+        using var source = new MemoryStream(payload, writable: false);
+        using var destination = new MemoryStream();
+
+        await WhisperTranscriptionService.CopyWithProgressAsync(source, destination, progress: null);
+
+        Assert.Equal(payload, destination.ToArray());
+    }
+
+    [Fact]
+    public void CreateDownloadProgress_ReportsOnPercentAdvanceAndClampsToNinetyNine()
+    {
+        // The throttle fires DownloadProgressChanged only when the integer percentage advances (or
+        // ~500 ms elapses); a fast download mustn't spam the tray. With reports landing within the
+        // same millisecond, the percentage threshold is the only thing that lets one through.
+        var service = NewService();
+        var events = new List<ModelDownloadProgressEventArgs>();
+        service.DownloadProgressChanged += (_, e) => events.Add(e);
+
+        long total = WhisperModel.SmallEn.SizeBytes;
+
+        // Progress<T> captures SynchronizationContext.Current at construction and posts callbacks to
+        // it. An inline context runs them synchronously, so the throttling is deterministic to assert.
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new InlineSynchronizationContext());
+        try
+        {
+            IProgress<long> progress = service.CreateDownloadProgress();
+
+            progress.Report(0); // 0% — the first report always advances past the -1 seed.
+            progress.Report(total / 1000); // still 0% (<1% in) — throttled out.
+            progress.Report(total / 50); // 2% — advances, fires.
+            progress.Report(total); // 100% of bytes clamps to 99% — advances, fires.
+            progress.Report(total * 2); // over-reported bytes still clamp to 99% — throttled out.
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            service.Dispose();
+        }
+
+        Assert.Equal(3, events.Count);
+        Assert.All(events, e => Assert.Equal(WhisperModel.SmallEn.Id, e.ModelId));
+        Assert.All(events, e => Assert.Equal(total, e.TotalBytes));
+        Assert.Equal(new long[] { 0, total / 50, total }, events.ConvertAll(e => e.BytesReceived));
+    }
+
+    [Fact]
+    public void CreateDownloadProgress_ZeroTotalSize_StaysAtZeroPercentAndReportsOnce()
+    {
+        // A model with no known size can't yield a percentage, so the throttle pins percent at 0 and
+        // only the first report gets through — guarding the total > 0 branch against a divide-by-zero.
+        var model = WhisperModel.SmallEn with { SizeBytes = 0 };
+        var service = new WhisperTranscriptionService(new RecordingStatusReporter(), NewPaths(), model);
+        var events = new List<ModelDownloadProgressEventArgs>();
+        service.DownloadProgressChanged += (_, e) => events.Add(e);
+
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new InlineSynchronizationContext());
+        try
+        {
+            IProgress<long> progress = service.CreateDownloadProgress();
+
+            progress.Report(0);
+            progress.Report(1_000);
+            progress.Report(2_000);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            service.Dispose();
+        }
+
+        Assert.Single(events);
+        Assert.Equal(0, events[0].BytesReceived);
+        Assert.Equal(0, events[0].TotalBytes);
+    }
+
+    [Fact]
+    public void Dispose_CalledTwice_IsIdempotent()
+    {
+        // The second Dispose must hit the _disposed guard and return without touching the already-
+        // disposed processor/factory/semaphore.
+        var service = NewService();
+
+        service.Dispose();
+        service.Dispose();
+
+        Assert.False(service.IsReady);
+    }
+
+    private static WhisperTranscriptionService NewService() =>
+        new(new RecordingStatusReporter(), NewPaths(), WhisperModel.SmallEn);
+
+    private static AppPaths NewPaths() =>
+        new(Path.Combine(Path.GetTempPath(), "roaming"), Path.Combine(Path.GetTempPath(), "local"));
+
+    // Runs Progress<T> callbacks inline on the reporting thread so the download throttle can be
+    // driven synchronously, rather than posted to the thread pool where assertions would race.
+    private sealed class InlineSynchronizationContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => d(state);
+
+        public override void Send(SendOrPostCallback d, object? state) => d(state);
+    }
+
+    private sealed class CapturingProgress : IProgress<long>
+    {
+        public List<long> Reports { get; } = [];
+
+        public void Report(long value) => Reports.Add(value);
+    }
+
+    private sealed class RecordingStatusReporter : IStatusReporter
+    {
+        public List<TrayIconState> Reported { get; } = [];
+
+        public void Report(TrayIconState state) => Reported.Add(state);
+    }
+}

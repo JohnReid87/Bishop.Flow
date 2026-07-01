@@ -23,9 +23,9 @@
       "baselinedAt": "2026-06-30T22:40:02.853655+00:00"
     },
     {
-      "hash": "e3aa70676feafa27",
+      "hash": "06dd58ea831414ac",
       "ruleId": "SW004",
-      "filePath": "tests/Bishop.Flow.Tests/DictationPipelineTests.cs",
+      "filePath": "tests/Bishop.Flow.Tests/Pipeline/DictationPipelineTests.cs",
       "lineNumber": 174,
       "codeSnippet": "Task.Delay(TimeSpan.FromMilliseconds(300))",
       "message": "Test uses Task.Delay(TimeSpan.FromMilliseconds(300)) which may indicate a timing-dependent test",
