@@ -27,6 +27,6 @@ public static class IndicatorPlacement
 
     // Math.Clamp throws when max < min (a dot larger than the work area); pin to the low edge instead.
     private static int Clamp(int value, int min, int max) =>
-        // Stryker disable once all -- max<min vs max<=min collapse when max==min (equivalent mutant)
+        // Stryker disable once all : max<min vs max<=min collapse when max==min (equivalent mutant)
         max < min ? min : Math.Clamp(value, min, max);
 }
