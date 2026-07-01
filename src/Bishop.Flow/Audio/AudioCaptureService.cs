@@ -159,6 +159,7 @@ public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
             _device = null;
         }
 
+        // Stryker disable once all -- _buffer is nulled next line and holds no unmanaged resource (equivalent mutant)
         _buffer?.Dispose();
         _buffer = null;
     }

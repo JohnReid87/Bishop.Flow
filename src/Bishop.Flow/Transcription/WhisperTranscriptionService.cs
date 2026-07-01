@@ -118,6 +118,7 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
             start++;
         }
 
+        // Stryker disable once all -- transcript[0..] is value-identical to transcript (equivalent mutant)
         return start == 0 ? transcript : transcript[start..];
     }
 

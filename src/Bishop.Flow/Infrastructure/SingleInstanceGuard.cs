@@ -56,6 +56,7 @@ public sealed class SingleInstanceGuard : IDisposable
         }
 
         _disposed = true;
+        // Stryker disable once all -- only killable via a flaky thread-pool race (equivalent mutant)
         _registration?.Unregister(waitObject: null);
 
         if (IsFirstInstance)

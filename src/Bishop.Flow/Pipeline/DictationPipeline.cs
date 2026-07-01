@@ -41,6 +41,7 @@ public sealed class DictationPipeline : IDisposable
     private readonly Func<bool> _isDiscordForeground;
 
     private readonly Channel<PttSignal> _signals =
+        // Stryker disable once all -- SingleReader is a fast-path hint; one reader either way (equivalent mutant)
         Channel.CreateUnbounded<PttSignal>(new UnboundedChannelOptions { SingleReader = true });
     private readonly Task _worker;
 
