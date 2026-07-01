@@ -96,6 +96,8 @@ public sealed class JsonFileStore<T> where T : class
             return JsonSerializer.Deserialize<T>(json, SerializerOptions);
         }
         catch (JsonException)
+        // Stryker disable once all : equivalent mutant — emptying the catch body still returns null via
+        // the method's default fall-through, so no test can distinguish it from the explicit `return null`.
         {
             return null;
         }

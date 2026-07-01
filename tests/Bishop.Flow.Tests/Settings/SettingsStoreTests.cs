@@ -97,6 +97,14 @@ public class SettingsStoreTests : IDisposable
         Assert.Null(JsonFileStore<AppSettings>.TryParse(json));
     }
 
+    [Fact]
+    public void TryParse_ValidJsonWithWrongFieldType_ReturnsNullViaCatch()
+    {
+        // Well-formed JSON, but PushToTalkKey is an int: a string value throws JsonException
+        // inside Deserialize rather than returning null, so only the catch block yields null here.
+        Assert.Null(JsonFileStore<AppSettings>.TryParse("{\"PushToTalkKey\": \"not-a-number\"}"));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root))
