@@ -6,6 +6,16 @@ namespace Bishop.Flow.Tests.Settings;
 
 public class GlossaryStoreTests : IDisposable
 {
+    // Hard-coded so the "falls back to defaults" tests verify observable content rather than
+    // comparing result.Terms to Glossary.DefaultTerms (both derive from the same static field,
+    // which makes such an assertion tautological and unable to catch a blanked default term).
+    private static readonly string[] ExpectedDefaultTerms =
+    [
+        ".NET", "MediatR", "CQRS", "EF Core", "DbContext", "Kestrel", "Serilog",
+        "Dapper", "Polly", "vertical slice", "dependency injection", "middleware",
+        "Blazor", "Razor", "NuGet", "Roslyn", "LINQ", "xUnit",
+    ];
+
     private readonly string _root;
     private readonly AppPaths _paths;
     private readonly GlossaryStore _store;
@@ -29,7 +39,7 @@ public class GlossaryStoreTests : IDisposable
     {
         Glossary result = _store.Load();
 
-        Assert.Equal(Glossary.DefaultTerms, result.Terms);
+        Assert.Equal(ExpectedDefaultTerms, result.Terms);
         // A missing file is written out so the user has something to edit next time.
         Assert.True(File.Exists(_store.FilePath));
     }
@@ -41,7 +51,7 @@ public class GlossaryStoreTests : IDisposable
 
         Glossary result = _store.Load();
 
-        Assert.Equal(Glossary.DefaultTerms, result.Terms);
+        Assert.Equal(ExpectedDefaultTerms, result.Terms);
         // The user's (broken) file is preserved so they can repair it rather than silently lose it.
         Assert.Equal("{ this is not valid json", File.ReadAllText(_store.FilePath));
     }
