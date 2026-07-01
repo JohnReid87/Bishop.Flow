@@ -61,7 +61,7 @@ public class TrayIconControllerTests
         Assert.Collection(items,
             i => AssertCommand(i, "Settings…", TrayCommand.Settings),
             i => AssertCommand(i, "Discord Mode", TrayCommand.DiscordMode, isCheckable: true),
-            i => AssertCommand(i, "Verbose logging", TrayCommand.VerboseLogging, isCheckable: true),
+            i => AssertCommand(i, "Verbose Logs", TrayCommand.VerboseLogging, isCheckable: true),
             i => AssertCommand(i, "Release stuck keys", TrayCommand.ReleaseStuckKeys),
             i => Assert.Equal(TrayMenuItemKind.Separator, i.Kind),
             i => AssertCommand(i, "Quit", TrayCommand.Quit));

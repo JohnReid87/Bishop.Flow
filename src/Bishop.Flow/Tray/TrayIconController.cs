@@ -73,7 +73,7 @@ internal sealed class TrayIconController : IDisposable
     [
         TrayMenuItem.Action("Settings…", TrayCommand.Settings),
         TrayMenuItem.Checkable("Discord Mode", TrayCommand.DiscordMode, discordModeEnabled),
-        TrayMenuItem.Checkable("Verbose logging", TrayCommand.VerboseLogging, false),
+        TrayMenuItem.Checkable("Verbose Logs", TrayCommand.VerboseLogging, false),
         TrayMenuItem.Action("Release stuck keys", TrayCommand.ReleaseStuckKeys),
         TrayMenuItem.Separator,
         TrayMenuItem.Action("Quit", TrayCommand.Quit),
