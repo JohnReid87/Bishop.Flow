@@ -22,7 +22,7 @@ namespace Bishop.Flow.Injection;
 /// the synthesised Ctrl+V reaches the target app asynchronously and reads the clipboard there,
 /// so overwriting it immediately would race the paste and inject the wrong (old) content.
 /// </remarks>
-public sealed class TextInjector : ITextInjector
+internal sealed class TextInjector : ITextInjector
 {
     private const ushort VK_CONTROL = 0x11;
     private const ushort VK_LWIN = 0x5B;

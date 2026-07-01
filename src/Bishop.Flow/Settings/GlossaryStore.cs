@@ -10,7 +10,7 @@ namespace Bishop.Flow.Settings;
 /// so startup can always proceed. A thin, type-specific wrapper over <see cref="JsonFileStore{T}"/>,
 /// which holds the shared load/save/fallback behaviour.
 /// </summary>
-public sealed class GlossaryStore
+internal sealed class GlossaryStore
 {
     private const string FileName = "glossary.json";
 

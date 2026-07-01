@@ -5,7 +5,7 @@ namespace Bishop.Flow.Settings;
 /// in-memory copies. The settings themselves only take effect on restart, but the host keeps
 /// these current so reopening the window reflects what was just saved.
 /// </summary>
-public sealed class SettingsSavedEventArgs : EventArgs
+internal sealed class SettingsSavedEventArgs : EventArgs
 {
     public SettingsSavedEventArgs(AppSettings settings, Glossary glossary)
     {

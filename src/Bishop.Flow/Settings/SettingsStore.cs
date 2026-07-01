@@ -9,7 +9,7 @@ namespace Bishop.Flow.Settings;
 /// caller surfaces the fallback to the user via a tray balloon. A thin, type-specific wrapper over
 /// <see cref="JsonFileStore{T}"/>, which holds the shared load/save/fallback behaviour.
 /// </summary>
-public sealed class SettingsStore
+internal sealed class SettingsStore
 {
     private const string FileName = "settings.json";
 

@@ -6,7 +6,7 @@ namespace Bishop.Flow.Settings;
 /// carries the application defaults, so a missing or unreadable file falls back to sensible
 /// values without any extra plumbing.
 /// </summary>
-public sealed class AppSettings
+internal sealed class AppSettings
 {
     /// <summary>Virtual-key code for the push-to-talk key. Defaults to Right Windows (<c>VK_RWIN</c>).</summary>
     public const int DefaultPushToTalkKey = 0x5C;

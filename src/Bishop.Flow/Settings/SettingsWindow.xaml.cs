@@ -33,9 +33,9 @@ public partial class SettingsWindow : Window
     /// the host can refresh its in-memory copies. Without this the host's cached settings go stale
     /// and reopening the window rebuilds it from pre-save values.
     /// </summary>
-    public event EventHandler<SettingsSavedEventArgs>? SettingsSaved;
+    internal event EventHandler<SettingsSavedEventArgs>? SettingsSaved;
 
-    public SettingsWindow(AppSettings settings, SettingsStore store, Glossary glossary, GlossaryStore glossaryStore)
+    internal SettingsWindow(AppSettings settings, SettingsStore store, Glossary glossary, GlossaryStore glossaryStore)
     {
         _vm = new SettingsViewModel(settings, store, glossaryStore);
         _vm.SettingsSaved += (_, e) => SettingsSaved?.Invoke(this, e);

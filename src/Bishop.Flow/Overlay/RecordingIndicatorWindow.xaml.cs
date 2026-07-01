@@ -50,7 +50,7 @@ public partial class RecordingIndicatorWindow : Window
     private bool _ringPulsing;
     private bool _spinning;
 
-    public RecordingIndicatorWindow(TrayIconStateMachine stateMachine)
+    internal RecordingIndicatorWindow(TrayIconStateMachine stateMachine)
     {
         _stateMachine = stateMachine;
 

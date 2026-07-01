@@ -32,7 +32,7 @@ namespace Bishop.Flow.Pipeline;
 /// thread the hook is starving.
 /// </para>
 /// </remarks>
-public sealed class DictationPipeline : IDisposable
+internal sealed class DictationPipeline : IDisposable
 {
     private readonly IAudioCaptureService _capture;
     private readonly ITranscriptionService _transcription;

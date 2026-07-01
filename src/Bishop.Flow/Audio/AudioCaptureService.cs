@@ -28,7 +28,7 @@ namespace Bishop.Flow.Audio;
 /// themselves, while the completion event is consumed asynchronously by the pipeline.
 /// </para>
 /// </remarks>
-public sealed class AudioCaptureService : IAudioCaptureService, IDisposable
+internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 {
     /// <summary>Whisper's native capture format: 16 kHz, 16-bit, mono PCM.</summary>
     internal static readonly WaveFormat CaptureFormat = new(16000, 16, 1);

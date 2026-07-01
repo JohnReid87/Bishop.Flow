@@ -9,7 +9,7 @@ namespace Bishop.Flow.Infrastructure;
 /// (e.g. show a balloon) without a second process ever installing its own tray icon
 /// or input hooks.
 /// </summary>
-public sealed class SingleInstanceGuard : IDisposable
+internal sealed class SingleInstanceGuard : IDisposable
 {
     private readonly Mutex _mutex;
     private readonly EventWaitHandle _signal;

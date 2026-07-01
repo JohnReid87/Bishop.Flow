@@ -28,7 +28,7 @@ public sealed record JsonFileLoadResult<T>(T Value, JsonFileLoadStatus Status);
 /// stays hand-editable. This is the shared backbone behind <see cref="SettingsStore"/> and
 /// <see cref="GlossaryStore"/>.
 /// </summary>
-public sealed class JsonFileStore<T> where T : class
+internal sealed class JsonFileStore<T> where T : class
 {
     private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
 
