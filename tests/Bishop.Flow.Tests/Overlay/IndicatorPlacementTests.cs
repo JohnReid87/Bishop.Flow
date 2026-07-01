@@ -44,6 +44,32 @@ public class IndicatorPlacementTests
     }
 
     [Fact]
+    public void Compute_CursorNearRightEdge_ClampsDotRightEdgeToWorkArea()
+    {
+        // Cursor - size - gap = 1914 overshoots the upper bound (workRight - size = 1906),
+        // so x pins to 1906 and the dot's right edge sits exactly on the work-area boundary.
+        (int x, int _) = IndicatorPlacement.Compute(
+            cursorX: 1930, cursorY: 400, gap: 2, size: 14,
+            Left, Top, Right, Bottom);
+
+        Assert.Equal(1906, x);
+        Assert.Equal(Right, x + 14);
+    }
+
+    [Fact]
+    public void Compute_CursorNearBottomEdge_ClampsDotBottomEdgeToWorkArea()
+    {
+        // Mirror of the right-edge case on the Y axis: cursor - size - gap = 1074 overshoots
+        // workBottom - size = 1066, so y pins to 1066 and the dot's bottom edge sits on the boundary.
+        (int _, int y) = IndicatorPlacement.Compute(
+            cursorX: 800, cursorY: 1090, gap: 2, size: 14,
+            Left, Top, Right, Bottom);
+
+        Assert.Equal(1066, y);
+        Assert.Equal(Bottom, y + 14);
+    }
+
+    [Fact]
     public void Compute_SecondaryMonitorWithNegativeOrigin_StaysWithinThatMonitor()
     {
         // A secondary monitor to the left of the primary: its work area spans negative X.
