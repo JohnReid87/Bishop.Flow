@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     Takes a fresh `git clone` to a running, auto-starting install:
-      1. Checks prerequisites (.NET SDK matching the project TFM, the claude CLI) — warns
+      1. Checks prerequisites (.NET SDK matching the project TFM) — warns
          clearly but never hard-fails on a missing one.
       2. Publishes a self-contained, single-file exe to the install folder.
       3. On an NVIDIA machine, downloads + SHA256-verifies + extracts the pinned CUDA 13
@@ -134,15 +134,6 @@ if ($sdkOk) {
 }
 else {
     Write-Warning "No .NET $requiredMajor SDK found on PATH. Install it from https://dotnet.microsoft.com/download — the publish step below will fail without it."
-}
-
-$claude = Get-Command claude -ErrorAction SilentlyContinue
-if ($claude) {
-    Write-Ok "claude CLI found ($($claude.Source))"
-    Write-Host "    Make sure it is signed in (run 'claude' once to authenticate) if you haven't already." -ForegroundColor DarkGray
-}
-else {
-    Write-Warning "claude CLI not found on PATH. Install it and sign in — Bishop.Flow uses it at runtime."
 }
 
 # --- Stop running instance -----------------------------------------------------------------------
