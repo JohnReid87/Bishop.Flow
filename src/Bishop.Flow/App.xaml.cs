@@ -113,8 +113,27 @@ public partial class App : Application
     {
         _instanceGuard!.SecondInstanceAttempted += OnSecondInstanceAttempted;
 
-        // Load user settings before standing up the services that consume them. A missing or
-        // corrupt file falls back to defaults; the fallback is surfaced via a tray balloon below.
+        JsonFileLoadStatus settingsStatus = LoadSettingsAndGlossary(paths);
+        BuildTray();
+        // A missing or corrupt settings file fell back to defaults; surface that now that the tray
+        // exists to carry the balloon.
+        if (settingsStatus != JsonFileLoadStatus.Loaded)
+        {
+            _tray!.ShowBalloon("Bishop Flow", "Settings couldn't be read — using defaults");
+        }
+
+        BuildRecordingIndicator();
+        BuildDictationServices(paths);
+        InstallPushToTalk();
+    }
+
+    /// <summary>
+    /// Loads user settings and the glossary into the cached fields, before the services that consume
+    /// them are stood up. A missing or corrupt file falls back to defaults / the seeded list; the
+    /// returned status lets the caller surface that fallback once the tray exists.
+    /// </summary>
+    private JsonFileLoadStatus LoadSettingsAndGlossary(AppPaths paths)
+    {
         _settingsStore = new SettingsStore(paths);
         JsonFileLoadResult<AppSettings> load = _settingsStore.Load();
         _settings = load.Value;
@@ -125,6 +144,12 @@ public partial class App : Application
         _glossaryStore = new GlossaryStore(paths);
         _glossary = _glossaryStore.Load();
 
+        return load.Status;
+    }
+
+    /// <summary>Constructs the tray icon and wires its menu commands to their handlers.</summary>
+    private void BuildTray()
+    {
         _tray = new TrayIconController(TrayState, _discordMode);
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
@@ -132,24 +157,30 @@ public partial class App : Application
         // left logically held, without needing a reboot.
         _tray.ReleaseStuckKeysRequested += (_, _) => _keyReleaser.Release(KeyReleaser.AllModifiers);
         _tray.DiscordModeToggled += OnDiscordModeToggled;
+    }
 
-        if (load.Status != JsonFileLoadStatus.Loaded)
-        {
-            _tray.ShowBalloon("Bishop Flow", "Settings couldn't be read — using defaults");
-        }
-
-        // Click-through overlay that pulses a dot at the cursor while recording/transcribing. Gated
-        // on the user setting; when disabled we simply never create it, so it no-ops entirely.
+    /// <summary>
+    /// Stands up the click-through overlay that pulses a dot at the cursor while recording/transcribing.
+    /// Gated on the user setting; when disabled we simply never create it, so it no-ops entirely.
+    /// </summary>
+    private void BuildRecordingIndicator()
+    {
         if (_settings.ShowRecordingIndicator)
         {
             _recordingIndicator = new RecordingIndicatorWindow(TrayState);
         }
+    }
 
-        // Build the dictation service graph outside the WPF plumbing (see AppBootstrapper). The text
-        // injector is constructed here because it needs the UI Dispatcher — the one WPF dependency the
-        // composition root keeps out; it pastes onto this STA thread. The device / Discord-mode /
-        // foreground delegates are read live so a settings save, the tray's toggle, and the focused app
-        // all take effect on the next dictation without a restart.
+    /// <summary>
+    /// Builds the dictation service graph outside the WPF plumbing (see AppBootstrapper), wires its
+    /// events, and kicks off the Whisper warm-up. The text injector is constructed here because it
+    /// needs the UI Dispatcher — the one WPF dependency the composition root keeps out; it pastes onto
+    /// this STA thread. The device / Discord-mode / foreground delegates are read live so a settings
+    /// save, the tray's toggle, and the focused app all take effect on the next dictation without a
+    /// restart.
+    /// </summary>
+    private void BuildDictationServices(AppPaths paths)
+    {
         var injector = new TextInjector(Dispatcher);
         _services = AppBootstrapper.Build(
             TrayState,
@@ -178,10 +209,16 @@ public partial class App : Application
             TaskContinuationOptions.OnlyOnFaulted);
 
         _pipeline = _services.Pipeline;
+    }
 
-        // Installed on the UI thread so its low-level callbacks ride the WPF message pump.
+    /// <summary>
+    /// Installs the push-to-talk hook and attaches it to the pipeline. Done on the UI thread so its
+    /// low-level callbacks ride the WPF message pump.
+    /// </summary>
+    private void InstallPushToTalk()
+    {
         _pttHook = new PushToTalkHook(_settings.PushToTalkKey, _keyReleaser);
-        _pipeline.Attach(_pttHook);
+        _pipeline!.Attach(_pttHook);
         _pttHook.Install();
     }
 
