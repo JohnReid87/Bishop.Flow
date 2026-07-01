@@ -54,16 +54,31 @@ public class TrayIconControllerTests
     // ---- Menu model ----------------------------------------------------------------------------
 
     [Fact]
-    public void BuildMenuModel_HasSettingsDiscordReleaseSeparatorQuitInOrder()
+    public void BuildMenuModel_HasSettingsDiscordVerboseReleaseSeparatorQuitInOrder()
     {
         IReadOnlyList<TrayMenuItem> items = TrayIconController.BuildMenuModel(discordModeEnabled: false);
 
         Assert.Collection(items,
             i => AssertCommand(i, "Settings…", TrayCommand.Settings),
             i => AssertCommand(i, "Discord Mode", TrayCommand.DiscordMode, isCheckable: true),
+            i => AssertCommand(i, "Verbose logging", TrayCommand.VerboseLogging, isCheckable: true),
             i => AssertCommand(i, "Release stuck keys", TrayCommand.ReleaseStuckKeys),
             i => Assert.Equal(TrayMenuItemKind.Separator, i.Kind),
             i => AssertCommand(i, "Quit", TrayCommand.Quit));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildMenuModel_VerboseLoggingTickAlwaysStartsOff(bool discordModeEnabled)
+    {
+        // The verbose-logging toggle is an ephemeral diagnostic: it must seed unchecked on every launch,
+        // independent of any persisted state, so it can never be silently left on across restarts.
+        IReadOnlyList<TrayMenuItem> items = TrayIconController.BuildMenuModel(discordModeEnabled);
+
+        TrayMenuItem verbose = Assert.Single(items, i => i.Command == TrayCommand.VerboseLogging && i.Kind == TrayMenuItemKind.Command);
+        verbose.IsCheckable.Should().BeTrue();
+        verbose.IsChecked.Should().BeFalse();
     }
 
     [Theory]
@@ -86,7 +101,7 @@ public class TrayIconControllerTests
         using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: true, surface);
 
         surface.Menu.Should().NotBeNull();
-        surface.Menu!.Count.Should().Be(5);
+        surface.Menu!.Count.Should().Be(6);
         surface.Menu.Single(i => i.Command == TrayCommand.DiscordMode && i.Kind == TrayMenuItemKind.Command).IsChecked.Should().BeTrue();
     }
 
@@ -142,6 +157,21 @@ public class TrayIconControllerTests
         controller.DiscordModeToggled += (_, isChecked) => reported = isChecked;
 
         surface.Click(TrayCommand.DiscordMode, isChecked: newChecked);
+
+        reported.Should().Be(newChecked);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Click_VerboseLogging_RaisesToggledWithNewCheckedState(bool newChecked)
+    {
+        var surface = new FakeTrayIconSurface();
+        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        bool? reported = null;
+        controller.VerboseLoggingToggled += (_, isChecked) => reported = isChecked;
+
+        surface.Click(TrayCommand.VerboseLogging, isChecked: newChecked);
 
         reported.Should().Be(newChecked);
     }

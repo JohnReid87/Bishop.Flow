@@ -38,6 +38,11 @@ internal sealed class TrayIconController : IDisposable
     /// new checked state so the host can apply it live and persist it.</summary>
     public event EventHandler<bool>? DiscordModeToggled;
 
+    /// <summary>Raised when the user toggles the checkable <c>Verbose logging</c> menu item, carrying the
+    /// new checked state so the host can flip the Serilog level at runtime. Unlike Discord Mode this is
+    /// a session-only diagnostic and is never persisted.</summary>
+    public event EventHandler<bool>? VerboseLoggingToggled;
+
     // Pure WPF bootstrap: wires the live tray surface and delegates to the testable constructor.
     // Excluded from coverage like the app's other WPF shell entry points (App.xaml.cs).
     [ExcludeFromCodeCoverage]
@@ -62,11 +67,13 @@ internal sealed class TrayIconController : IDisposable
     }
 
     /// <summary>The fixed tray context-menu structure, with the <c>Discord Mode</c> tick reflecting
-    /// <paramref name="discordModeEnabled"/>.</summary>
+    /// <paramref name="discordModeEnabled"/>. The <c>Verbose logging</c> tick is always seeded off — it
+    /// is an ephemeral diagnostic that resets every launch and is never persisted.</summary>
     internal static IReadOnlyList<TrayMenuItem> BuildMenuModel(bool discordModeEnabled) =>
     [
         TrayMenuItem.Action("Settings…", TrayCommand.Settings),
         TrayMenuItem.Checkable("Discord Mode", TrayCommand.DiscordMode, discordModeEnabled),
+        TrayMenuItem.Checkable("Verbose logging", TrayCommand.VerboseLogging, false),
         TrayMenuItem.Action("Release stuck keys", TrayCommand.ReleaseStuckKeys),
         TrayMenuItem.Separator,
         TrayMenuItem.Action("Quit", TrayCommand.Quit),
@@ -122,6 +129,9 @@ internal sealed class TrayIconController : IDisposable
                 break;
             case TrayCommand.DiscordMode:
                 DiscordModeToggled?.Invoke(this, command.IsChecked);
+                break;
+            case TrayCommand.VerboseLogging:
+                VerboseLoggingToggled?.Invoke(this, command.IsChecked);
                 break;
             case TrayCommand.ReleaseStuckKeys:
                 ReleaseStuckKeysRequested?.Invoke(this, EventArgs.Empty);

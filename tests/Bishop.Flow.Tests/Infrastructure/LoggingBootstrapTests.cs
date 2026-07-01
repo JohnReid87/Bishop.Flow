@@ -2,6 +2,7 @@ using System.IO;
 using Bishop.Flow.Infrastructure;
 using Serilog;
 using Serilog.Core;
+using Serilog.Events;
 
 namespace Bishop.Flow.Tests.Infrastructure;
 
@@ -19,16 +20,49 @@ public class LoggingBootstrapTests : IDisposable
     [Fact]
     public void Configure_ReturnsLogger_AndInstallsItAsGlobal()
     {
-        using Logger logger = LoggingBootstrap.Configure(_paths);
+        using Logger logger = LoggingBootstrap.Configure(_paths).Logger;
 
         logger.Should().NotBeNull();
         Log.Logger.Should().BeSameAs(logger);
     }
 
     [Fact]
+    public void Configure_ReturnsLevelSwitch_SeededAtInformation()
+    {
+        LoggingSetup setup = LoggingBootstrap.Configure(_paths);
+        using Logger logger = setup.Logger;
+
+        // The switch defaults to Information so verbose logging starts off; the tray toggle flips it to
+        // Debug at runtime.
+        setup.LevelSwitch.Should().NotBeNull();
+        setup.LevelSwitch.MinimumLevel.Should().Be(LogEventLevel.Information);
+    }
+
+    [Fact]
+    public void Configure_FlippingSwitchToDebug_LetsDebugEntriesReachTheFile()
+    {
+        LoggingSetup setup = LoggingBootstrap.Configure(_paths);
+        using (Logger logger = setup.Logger)
+        {
+            // Seeded at Information: a Debug event is suppressed.
+            logger.Debug("suppressed-debug-entry");
+
+            // Flip the switch as the tray "Verbose logging" toggle does — no logger rebuild — and the
+            // next Debug event now passes the minimum level.
+            setup.LevelSwitch.MinimumLevel = LogEventLevel.Debug;
+            logger.Debug("verbose-debug-entry");
+        }
+
+        string logFile = Assert.Single(Directory.GetFiles(_paths.LogsDirectory, "flow-*.log"));
+        string content = File.ReadAllText(logFile);
+        content.Should().NotContain("suppressed-debug-entry");
+        content.Should().Contain("verbose-debug-entry");
+    }
+
+    [Fact]
     public void Configure_WritesLogFileUnderLogsDirectory()
     {
-        using (Logger logger = LoggingBootstrap.Configure(_paths))
+        using (Logger logger = LoggingBootstrap.Configure(_paths).Logger)
         {
             logger.Information("probe entry");
         }
@@ -43,7 +77,7 @@ public class LoggingBootstrapTests : IDisposable
     [Fact]
     public void Configure_WritesEntriesUsingTheOutputTemplate()
     {
-        using (Logger logger = LoggingBootstrap.Configure(_paths))
+        using (Logger logger = LoggingBootstrap.Configure(_paths).Logger)
         {
             logger.Information("probe entry");
         }

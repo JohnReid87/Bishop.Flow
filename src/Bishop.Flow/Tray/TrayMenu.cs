@@ -5,6 +5,7 @@ internal enum TrayCommand
 {
     Settings,
     DiscordMode,
+    VerboseLogging,
     ReleaseStuckKeys,
     Quit,
 }

@@ -12,6 +12,7 @@ using Bishop.Flow.Transcription;
 using Bishop.Flow.Tray;
 using Serilog;
 using Serilog.Core;
+using Serilog.Events;
 
 namespace Bishop.Flow;
 
@@ -30,6 +31,11 @@ public partial class App : Application
 
     private SingleInstanceGuard? _instanceGuard;
     private Logger? _logger;
+
+    // The runtime lever behind the tray "Verbose logging" toggle: flipping its MinimumLevel drops the
+    // live Serilog level to Debug (and back to Information) with no logger rebuild. Ephemeral by design
+    // — it always starts at Information and is never persisted to settings.json.
+    private LoggingLevelSwitch? _logLevelSwitch;
     private SettingsStore? _settingsStore;
     private AppSettings _settings = new();
     private GlossaryStore? _glossaryStore;
@@ -84,7 +90,9 @@ public partial class App : Application
 
         AppPaths paths = AppPaths.CreateDefault();
         paths.EnsureDirectoriesExist();
-        _logger = LoggingBootstrap.Configure(paths);
+        LoggingSetup logging = LoggingBootstrap.Configure(paths);
+        _logger = logging.Logger;
+        _logLevelSwitch = logging.LevelSwitch;
         Log.Information("Bishop Flow starting");
 
         // Route otherwise-unhandled failures through one handler that logs, flushes the Serilog sink,
@@ -157,6 +165,7 @@ public partial class App : Application
         // left logically held, without needing a reboot.
         _tray.ReleaseStuckKeysRequested += (_, _) => _keyReleaser.Release(KeyReleaser.AllModifiers);
         _tray.DiscordModeToggled += OnDiscordModeToggled;
+        _tray.VerboseLoggingToggled += OnVerboseLoggingToggled;
     }
 
     /// <summary>
@@ -368,6 +377,22 @@ public partial class App : Application
         _settings = _settings with { DiscordModeEnabled = enabled };
         _settingsStore?.Save(_settings);
         _tray?.ShowBalloon("Bishop Flow", $"Discord mode {(enabled ? "on" : "off")}");
+    }
+
+    /// <summary>
+    /// Applies a tray "Verbose logging" toggle live: flips the Serilog level switch to Debug (so the raw
+    /// and final transcript Debug events reach flow-*.log) or back to Information, and confirms via a
+    /// balloon. Deliberately session-only — nothing is written to settings.json, so it always resets to
+    /// off on the next launch.
+    /// </summary>
+    private void OnVerboseLoggingToggled(object? sender, bool enabled)
+    {
+        if (_logLevelSwitch is not null)
+        {
+            _logLevelSwitch.MinimumLevel = enabled ? LogEventLevel.Debug : LogEventLevel.Information;
+        }
+
+        _tray?.ShowBalloon("Bishop Flow", $"Verbose logging {(enabled ? "on" : "off")}");
     }
 
     protected override void OnExit(ExitEventArgs e)
