@@ -30,7 +30,7 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
     /// Whisper inference threads. Whisper scales with physical cores, not logical ones, so half
     /// the logical count is a sane default on hyperthreaded CPUs without starving the rest of the app.
     /// </summary>
-    private static readonly int InferenceThreads = Math.Max(1, Environment.ProcessorCount / 2);
+    internal static readonly int InferenceThreads = Math.Max(1, Environment.ProcessorCount / 2);
 
     private readonly IStatusReporter _status;
     private readonly AppPaths _paths;
@@ -118,7 +118,7 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
             start++;
         }
 
-        // Stryker disable once all -- transcript[0..] is value-identical to transcript (equivalent mutant)
+        // Stryker disable once all : transcript[0..] is value-identical to transcript (equivalent mutant)
         return start == 0 ? transcript : transcript[start..];
     }
 
@@ -284,20 +284,30 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
     /// </summary>
     internal IProgress<long> CreateDownloadProgress()
     {
+        var stopwatch = Stopwatch.StartNew();
+        return CreateDownloadProgress(() => stopwatch.ElapsedMilliseconds);
+    }
+
+    /// <summary>
+    /// The throttle body with an injectable elapsed-milliseconds clock, so the ~500 ms time arm can be
+    /// driven deterministically in tests without leaning on wall-clock sleeps. Production calls the
+    /// parameterless overload, which supplies a real <see cref="Stopwatch"/>.
+    /// </summary>
+    internal IProgress<long> CreateDownloadProgress(Func<long> elapsedMs)
+    {
         int lastPercent = -1;
         long lastReportMs = 0;
-        var stopwatch = Stopwatch.StartNew();
 
         return new Progress<long>(bytesReceived =>
         {
             long total = _model.SizeBytes;
             int percent = total > 0 ? (int)Math.Clamp(bytesReceived * 100 / total, 0, 99) : 0;
-            long elapsedMs = stopwatch.ElapsedMilliseconds;
+            long elapsed = elapsedMs();
 
-            if (percent > lastPercent || elapsedMs - lastReportMs >= 500)
+            if (percent > lastPercent || elapsed - lastReportMs >= 500)
             {
                 lastPercent = percent;
-                lastReportMs = elapsedMs;
+                lastReportMs = elapsed;
                 DownloadProgressChanged?.Invoke(
                     this, new ModelDownloadProgressEventArgs(_model.Id, bytesReceived, total));
             }

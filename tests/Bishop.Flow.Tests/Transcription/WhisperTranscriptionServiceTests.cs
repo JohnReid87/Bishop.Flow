@@ -211,15 +211,83 @@ public class WhisperTranscriptionServiceTests
     }
 
     [Fact]
+    public void CreateDownloadProgress_TimeElapsesWithoutPercentAdvance_ReportsExactlyOnThreshold()
+    {
+        // The throttle's second arm, driven through an injectable clock so timing is exact rather than
+        // slept for. With the integer percentage held constant, a report gets through only once the
+        // elapsed gap reaches 500 ms — pinning both the >= boundary (a report at exactly 500 ms fires,
+        // which a '>' mutant would drop) and the elapsed-gap arithmetic (a report 100 ms after the last
+        // one stays throttled, which a '-' -> '+' mutant would let through).
+        var service = NewService();
+        var events = new List<ModelDownloadProgressEventArgs>();
+        service.DownloadProgressChanged += (_, e) => events.Add(e);
+
+        long total = WhisperModel.SmallEn.SizeBytes;
+        long bucketBase = total / 20; // ~5%; the +1-byte offsets below stay inside the same integer percent.
+
+        long clock = 0;
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new InlineSynchronizationContext());
+        try
+        {
+            IProgress<long> progress = service.CreateDownloadProgress(() => clock);
+
+            clock = 0;
+            progress.Report(bucketBase); // percent -1 -> 5: advances, fires.
+            clock = 500;
+            progress.Report(bucketBase + 1); // same percent, exactly 500 ms on: time arm fires.
+            clock = 600;
+            progress.Report(bucketBase + 2); // same percent, only 100 ms since the last report: throttled out.
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            service.Dispose();
+        }
+
+        Assert.Equal(new[] { bucketBase, bucketBase + 1 }, events.ConvertAll(e => e.BytesReceived));
+    }
+
+    [Fact]
+    public async Task WarmUpAsync_AfterDispose_ReturnsWithoutWarmingUp()
+    {
+        // The _disposed guard at the top of WarmUpAsync must short-circuit a warm-up requested after
+        // Dispose: no download is started, no tray transition happens, and the service stays not-ready.
+        var status = new RecordingStatusReporter();
+        var service = new WhisperTranscriptionService(status, NewPaths(), WhisperModel.SmallEn);
+        bool downloadStarted = false;
+        service.DownloadStarted += (_, _) => downloadStarted = true;
+
+        service.Dispose();
+        await service.WarmUpAsync();
+
+        Assert.False(service.IsReady);
+        Assert.False(downloadStarted);
+        Assert.DoesNotContain(TrayIconState.Downloading, status.Reported);
+    }
+
+    [Fact]
+    public void InferenceThreads_IsHalfTheProcessorCountFlooredAtOne()
+    {
+        // Whisper is threaded at half the logical core count, never below one. Computed here without
+        // Math.Max so a Max->Min or /->* mutation on the field initializer is observable.
+        int cores = Environment.ProcessorCount;
+        int expected = cores / 2 < 1 ? 1 : cores / 2;
+
+        Assert.Equal(expected, WhisperTranscriptionService.InferenceThreads);
+    }
+
+    [Fact]
     public void Dispose_CalledTwice_IsIdempotent()
     {
         // The second Dispose must hit the _disposed guard and return without touching the already-
-        // disposed processor/factory/semaphore.
+        // disposed processor/factory/semaphore — and without throwing.
         var service = NewService();
 
         service.Dispose();
-        service.Dispose();
+        Exception? second = Record.Exception(service.Dispose);
 
+        Assert.Null(second);
         Assert.False(service.IsReady);
     }
 
