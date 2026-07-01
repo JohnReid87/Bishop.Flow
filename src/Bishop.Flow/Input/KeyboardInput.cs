@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 namespace Bishop.Flow.Input;
@@ -9,6 +10,9 @@ namespace Bishop.Flow.Input;
 /// <c>sizeof(INPUT)</c>, so the sizing must live in exactly one place rather than being duplicated and
 /// fixed twice.
 /// </summary>
+// Pure SendInput P/Invoke marshaling with no extractable branch logic — exercising it means driving
+// the real Win32 input queue. Excluded from coverage like the other platform shells.
+[ExcludeFromCodeCoverage]
 internal static class KeyboardInput
 {
     private const uint INPUT_KEYBOARD = 1;

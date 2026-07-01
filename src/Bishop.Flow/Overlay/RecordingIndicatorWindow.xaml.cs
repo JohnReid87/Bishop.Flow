@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -15,6 +16,9 @@ namespace Bishop.Flow.Overlay;
 /// shown with <c>ShowActivated=false</c> so it never steals focus from the dictation target — focus
 /// theft would break the <c>SendInput</c> Ctrl+V paste that lands the transcript.
 /// </summary>
+// Animation/timer/visibility view-glue against a live HWND, with all pure logic already extracted —
+// no extractable branch logic remains. Excluded from coverage like the other window-bound shells.
+[ExcludeFromCodeCoverage]
 public partial class RecordingIndicatorWindow : Window
 {
     // Logical (96-DPI) geometry. The core dot's centre is placed as if it were this size, so the
