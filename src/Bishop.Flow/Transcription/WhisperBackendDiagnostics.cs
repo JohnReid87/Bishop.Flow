@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Serilog;
 using Whisper.net.LibraryLoader;
 
@@ -60,6 +61,10 @@ internal static class WhisperBackendDiagnostics
     /// so CPU is the expected backend. Only called on the CPU path, so non-NVIDIA machines never
     /// pay for the probe.
     /// </summary>
+    // OS-bound seam: spawns the external nvidia-smi process, so its result and branches depend on
+    // the host's driver rather than test inputs. Excluded from coverage like the app's other
+    // platform/process shells; the pure DescribeBackend / DescribeMissingCudaRedist seams are tested.
+    [ExcludeFromCodeCoverage]
     internal static bool NvidiaGpuPresent()
     {
         try
