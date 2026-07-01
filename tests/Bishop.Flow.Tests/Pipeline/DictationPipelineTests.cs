@@ -199,6 +199,64 @@ public class DictationPipelineTests
         Assert.Equal(0, capture.StartCount);
     }
 
+    [Fact]
+    public void Detach_StopsRespondingToHookRelease()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true };
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), DiscordModeOff, DiscordForeground);
+        var hook = new PushToTalkHook();
+        pipeline.Attach(hook);
+
+        // Press while attached so a Start is queued and drained, then detach before the release. The
+        // channel is still open here (the pipeline isn't disposed), so a release that reached the
+        // handler would enqueue a Stop the worker actually processes.
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+        Assert.True(capture.WaitForStart());
+
+        pipeline.Detach();
+        hook.ProcessKey(WM_KEYUP, VK_RWIN);
+
+        // Detach unsubscribed the release handler, so the WM_KEYUP enqueues no Stop.
+        Assert.False(capture.WaitForStop(TimeSpan.FromMilliseconds(200)));
+        Assert.Equal(0, capture.StopCount);
+    }
+
+    [Fact]
+    public void Dispose_DetachesHook_SoLaterPressesAreIgnored()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true };
+        var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), DiscordModeOff, DiscordForeground);
+        var hook = new PushToTalkHook();
+        pipeline.Attach(hook);
+
+        pipeline.Dispose();
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+
+        // Dispose detaches the hook, so the press never reaches the pressed handler. Once disposed the
+        // signal channel is completed, so StartCount can't rise either way — the observable difference is
+        // whether the handler ran at all, which it betrays by reading transcription readiness.
+        Assert.Equal(0, transcription.IsReadyReads);
+        Assert.Equal(0, capture.StartCount);
+    }
+
+    [Fact]
+    public void Dispose_UnsubscribesFromCapture_SoLaterCompletionsAreIgnored()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true, Result = "late" };
+        var injector = new FakeInjector();
+        var pipeline = new DictationPipeline(capture, transcription, injector, DiscordModeOff, DiscordForeground);
+
+        pipeline.Dispose();
+        capture.RaiseCaptureCompleted([7, 8, 9]);
+
+        // Dispose unsubscribed OnCaptureCompleted, so a late capture completion drives no transcription
+        // or injection.
+        Assert.Empty(injector.Injected);
+    }
+
     private sealed class FakeCapture : IAudioCaptureService
     {
         // Start/Stop run on the pipeline's worker thread, so the counts are read across threads and the
@@ -231,14 +289,33 @@ public class DictationPipelineTests
 
         public bool WaitForStart(TimeSpan timeout) => _started.Wait(timeout);
 
-        public bool WaitForStop() => _stopped.Wait(TimeSpan.FromSeconds(2));
+        public bool WaitForStop() => WaitForStop(TimeSpan.FromSeconds(2));
+
+        public bool WaitForStop(TimeSpan timeout) => _stopped.Wait(timeout);
 
         public void RaiseCaptureCompleted(byte[] wav) => CaptureCompleted?.Invoke(this, wav);
     }
 
     private sealed class FakeTranscription : ITranscriptionService
     {
-        public bool IsReady { get; set; }
+        private bool _isReady;
+        private int _isReadyReads;
+
+        // Reading readiness is the only observable side effect of OnPttPressed running, so a test can
+        // assert the pressed handler never fired (e.g. after Detach/Dispose) by checking this stayed at
+        // zero — without inspecting the hook's subscriber list.
+        public bool IsReady
+        {
+            get
+            {
+                Interlocked.Increment(ref _isReadyReads);
+                return _isReady;
+            }
+            set => _isReady = value;
+        }
+
+        public int IsReadyReads => Volatile.Read(ref _isReadyReads);
+
         public string? Result { get; set; }
         public List<byte[]> Received { get; } = [];
 
