@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Threading;
 using Bishop.Flow.Audio;
 using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Injection;
@@ -42,6 +43,7 @@ public partial class App : Application
     private WhisperTranscriptionService? _transcription;
     private DictationPipeline? _pipeline;
     private AppServices? _services;
+    private FatalExceptionHandler? _fatalHandler;
 
     /// <summary>
     /// Whether Discord mode (lowercase, punctuation-light output while Discord is foreground) is on.
@@ -85,7 +87,31 @@ public partial class App : Application
         _logger = LoggingBootstrap.Configure(paths);
         Log.Information("Bishop Flow starting");
 
-        _instanceGuard.SecondInstanceAttempted += OnSecondInstanceAttempted;
+        // Route otherwise-unhandled failures through one handler that logs, flushes the Serilog sink,
+        // and shows a tray balloon before we exit — a throw on the dispatcher or a background thread
+        // must not vanish this windowless app silently. The balloon reads _tray live, so an early
+        // failure (before the tray exists) still logs and flushes; only the balloon no-ops.
+        _fatalHandler = new FatalExceptionHandler(_logger, Log.CloseAndFlush, ShowFatalBalloon);
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnAppDomainUnhandledException;
+
+        // OnStartup ran unguarded before card 130: a throw while standing up settings, the tray, or
+        // the dictation graph would kill the app with no trace. Route any such failure through the
+        // same handler so it is logged, flushed, and surfaced before we exit.
+        try
+        {
+            StartServices(paths);
+        }
+        catch (Exception ex)
+        {
+            _fatalHandler.Handle(ex, "startup");
+            Shutdown();
+        }
+    }
+
+    private void StartServices(AppPaths paths)
+    {
+        _instanceGuard!.SecondInstanceAttempted += OnSecondInstanceAttempted;
 
         // Load user settings before standing up the services that consume them. A missing or
         // corrupt file falls back to defaults; the fallback is surfaced via a tray balloon below.
@@ -157,6 +183,47 @@ public partial class App : Application
         _pttHook = new PushToTalkHook(_settings.PushToTalkKey, _keyReleaser);
         _pipeline.Attach(_pttHook);
         _pttHook.Install();
+    }
+
+    /// <summary>
+    /// A throw on the UI dispatcher. We are already on the UI thread, so log/flush/balloon runs
+    /// inline; mark it handled and shut down deliberately rather than letting WPF's default handler
+    /// terminate the process with no log flush and no user-visible trace.
+    /// </summary>
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        _fatalHandler?.Handle(e.Exception, "dispatcher");
+        e.Handled = true;
+        Shutdown();
+    }
+
+    /// <summary>
+    /// A background-thread throw the CLR could not route anywhere else. The process is already on its
+    /// way down (<see cref="UnhandledExceptionEventArgs.IsTerminating"/>), so this is best-effort: get
+    /// the failure on disk and a balloon up before the runtime finishes tearing us down.
+    /// </summary>
+    private void OnAppDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        Exception exception = e.ExceptionObject as Exception
+            ?? new InvalidOperationException($"Non-exception fault: {e.ExceptionObject}");
+        _fatalHandler?.Handle(exception, "background");
+    }
+
+    /// <summary>
+    /// Shows the fatal-error balloon, marshalling to the UI thread when called off it (the AppDomain
+    /// handler can fire on any thread and the tray surface is UI-thread bound). Uses a blocking
+    /// <see cref="Dispatcher.Invoke(Action)"/> so the balloon is posted before a terminating process
+    /// tears the dispatcher down.
+    /// </summary>
+    private void ShowFatalBalloon(string title, string message)
+    {
+        if (Dispatcher.CheckAccess())
+        {
+            _tray?.ShowBalloon(title, message);
+            return;
+        }
+
+        Dispatcher.Invoke(() => _tray?.ShowBalloon(title, message));
     }
 
     /// <summary>
