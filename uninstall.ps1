@@ -38,6 +38,25 @@ $ExeName = 'Bishop.Flow.exe'
 function Write-Step($message) { Write-Host "==> $message" -ForegroundColor Cyan }
 function Write-Ok($message)   { Write-Host "    $message" -ForegroundColor Green }
 
+# Delete a path, retrying on the transient access-denied that follows process exit. When a native
+# DLL is unloaded, its mapped image section lingers for a beat after the process signals exit, and
+# antivirus often grabs a scan handle on the freshly-released file — both surface as "Access is
+# denied" (not a sharing violation) and both clear within a second or two. Retry with a short
+# backoff rather than failing the whole uninstall on a race that resolves itself.
+function Remove-PathWithRetry {
+    param([string]$Path, [int]$Attempts = 5, [int]$DelayMs = 500)
+    for ($i = 1; $i -le $Attempts; $i++) {
+        try {
+            Remove-Item -Path $Path -Recurse -Force -ErrorAction Stop
+            return
+        }
+        catch {
+            if ($i -eq $Attempts) { throw }
+            Start-Sleep -Milliseconds $DelayMs
+        }
+    }
+}
+
 # --- Stop running instance -----------------------------------------------------------------------
 # A running copy holds an exclusive lock on the exe, so the install dir can't be removed until it
 # exits. install.ps1 stops it for the same reason before republishing.
@@ -47,13 +66,23 @@ if ($running) {
     Write-Step 'Stopping the running Bishop.Flow instance'
     $running | Stop-Process -Force
     $running | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+
+    # Wait-Process's timeout is swallowed above, so confirm exit rather than trust it — proceeding
+    # while the process is still alive is what leaves the loaded DLLs undeletable.
+    $deadline = (Get-Date).AddSeconds(10)
+    while ((Get-Process -Name $processName -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+    }
+    if (Get-Process -Name $processName -ErrorAction SilentlyContinue) {
+        throw "Bishop.Flow is still running after 10s; aborting so the install folder is not partially deleted. Close it and re-run."
+    }
     Write-Ok 'Stopped'
 }
 
 # --- Remove install folder -----------------------------------------------------------------------
 if (Test-Path $InstallDir) {
     Write-Step "Removing install folder $InstallDir"
-    Remove-Item -Path $InstallDir -Recurse -Force
+    Remove-PathWithRetry -Path $InstallDir
     Write-Ok 'Removed'
 }
 else {
@@ -97,7 +126,7 @@ if ($dataRoots) {
     if ($remove) {
         foreach ($root in $dataRoots) {
             Write-Step "Removing app data $root"
-            Remove-Item -Path $root -Recurse -Force
+            Remove-PathWithRetry -Path $root
             Write-Ok 'Removed'
         }
     }
