@@ -13,7 +13,7 @@ namespace Bishop.Flow.Transcription;
 /// <c>Whisper → inject</c> with no model in the loop, and adding one would put network latency, cost,
 /// and privacy on the hot path. See card 60.
 /// </remarks>
-public static class DiscordModeFormatter
+internal static class DiscordModeFormatter
 {
     /// <summary>
     /// Returns <paramref name="text"/> lowercased with <c>.</c>/<c>,</c> removed, keeping any

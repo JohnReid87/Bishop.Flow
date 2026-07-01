@@ -1,4 +1,4 @@
-<Window x:Class="Bishop.Flow.Settings.SettingsWindow"
+<Window x:Class="Bishop.Flow.Settings.SettingsWindow" x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Bishop Flow Settings"

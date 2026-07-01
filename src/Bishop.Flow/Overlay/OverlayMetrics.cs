@@ -7,7 +7,7 @@ namespace Bishop.Flow.Overlay;
 /// the window origin is the dot placement backed off by the surrounding pad. Side-effect-free so the
 /// high-DPI / screen-edge placement is testable without a live window, monitor, or DPI context.
 /// </summary>
-public static class OverlayMetrics
+internal static class OverlayMetrics
 {
     public readonly record struct WindowRect(int X, int Y, int Size);
 

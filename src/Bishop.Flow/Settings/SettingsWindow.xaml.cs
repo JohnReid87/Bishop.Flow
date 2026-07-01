@@ -19,7 +19,7 @@ namespace Bishop.Flow.Settings;
 /// in the view-model, so this class is excluded from coverage like the app's other WPF shell parts.
 /// </remarks>
 [ExcludeFromCodeCoverage]
-public partial class SettingsWindow : Window
+internal partial class SettingsWindow : Window
 {
     private readonly SettingsViewModel _vm;
 

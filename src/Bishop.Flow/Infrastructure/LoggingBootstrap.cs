@@ -11,13 +11,13 @@ namespace Bishop.Flow.Infrastructure;
 /// <see cref="LogEventLevel.Debug"/> (and back to <see cref="LogEventLevel.Information"/>) at runtime
 /// without rebuilding the logger.
 /// </summary>
-public sealed record LoggingSetup(Logger Logger, LoggingLevelSwitch LevelSwitch);
+internal sealed record LoggingSetup(Logger Logger, LoggingLevelSwitch LevelSwitch);
 
 /// <summary>
 /// Configures the global Serilog logger: a day-rolling file under the app's logs
 /// directory plus a Debug sink for the IDE output window.
 /// </summary>
-public static class LoggingBootstrap
+internal static class LoggingBootstrap
 {
     /// <summary>
     /// Builds and installs <see cref="Log.Logger"/> writing under

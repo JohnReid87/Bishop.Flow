@@ -14,7 +14,7 @@ namespace Bishop.Flow.Transcription;
 /// few, so a per-model constant is more dependable than a Content-Length read. Decimal megabytes
 /// (÷1,000,000) so 466,000,000 reads as "466 MB".
 /// </param>
-public sealed record WhisperModel(string Id, string DisplayName, GgmlType GgmlType, string FileName, long SizeBytes)
+internal sealed record WhisperModel(string Id, string DisplayName, GgmlType GgmlType, string FileName, long SizeBytes)
 {
     /// <summary>Smallest and fastest English model; lowest accuracy.</summary>
     public static readonly WhisperModel TinyEn = new("tiny.en", "Tiny — fastest", GgmlType.TinyEn, "ggml-tiny.en.bin", 75_000_000);

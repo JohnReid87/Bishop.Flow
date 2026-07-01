@@ -9,7 +9,7 @@ namespace Bishop.Flow.Injection;
 /// window <em>class</em>, this resolves the owning <em>process name</em>: Electron apps such as
 /// Discord all share the <c>Chrome_WidgetWin_1</c> class, so the class can't disambiguate them.
 /// </summary>
-public static class ForegroundWindow
+internal static class ForegroundWindow
 {
     /// <summary>
     /// Returns the process name (without extension, e.g. <c>Discord</c>) that owns the foreground

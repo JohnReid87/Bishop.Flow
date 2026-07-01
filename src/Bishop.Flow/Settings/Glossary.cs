@@ -7,7 +7,7 @@ namespace Bishop.Flow.Settings;
 /// The terms prime Whisper's decoder toward the correct spellings via its initial prompt — the one
 /// correction local Whisper can't make on its own, since it doesn't know your vocabulary.
 /// </summary>
-public sealed class Glossary
+internal sealed class Glossary
 {
     /// <summary>
     /// The .NET vocabulary a fresh install ships with — the spellings raw Whisper mangles most.

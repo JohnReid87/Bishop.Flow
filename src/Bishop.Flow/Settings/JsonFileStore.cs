@@ -5,7 +5,7 @@ using Serilog;
 namespace Bishop.Flow.Settings;
 
 /// <summary>How <see cref="JsonFileStore{T}.Load"/> arrived at the value it returned.</summary>
-public enum JsonFileLoadStatus
+internal enum JsonFileLoadStatus
 {
     /// <summary>The file existed and parsed cleanly; the returned value is the user's own.</summary>
     Loaded,
@@ -18,7 +18,7 @@ public enum JsonFileLoadStatus
 }
 
 /// <summary>The outcome of a load: the resolved value plus how it was obtained.</summary>
-public sealed record JsonFileLoadResult<T>(T Value, JsonFileLoadStatus Status);
+internal sealed record JsonFileLoadResult<T>(T Value, JsonFileLoadStatus Status);
 
 /// <summary>
 /// Reads and writes a single JSON document of type <typeparamref name="T"/> at a fixed path. A

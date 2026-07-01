@@ -12,7 +12,7 @@ namespace Bishop.Flow.Tray;
 /// short list of frozen frames that a caller swaps on a timer at <see cref="FrameInterval"/>,
 /// mirroring the cursor overlay's breathing ring and orbiting arc; Idle is a single static frame.
 /// </summary>
-public static class TrayIconImageFactory
+internal static class TrayIconImageFactory
 {
     /// <summary>How long each animation frame is shown. The frame counts below are chosen so a full
     /// cycle lands near the cursor overlay's timings (breathe ~1.6s, arc sweep ~1s).</summary>

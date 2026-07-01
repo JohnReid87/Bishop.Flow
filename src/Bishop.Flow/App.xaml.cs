@@ -21,7 +21,7 @@ namespace Bishop.Flow;
 /// Application entry point. Runs windowless in the tray: bootstraps logging and paths,
 /// enforces a single instance, and stands up the tray icon and its state machine.
 /// </summary>
-public partial class App : Application
+internal partial class App : Application
 {
     private const string InstanceName = "Bishop.Flow";
 

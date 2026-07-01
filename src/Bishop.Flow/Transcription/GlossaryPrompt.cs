@@ -12,7 +12,7 @@ namespace Bishop.Flow.Transcription;
 /// it overrun. Order-based curation is all that's possible at MVP — relevance ranking needs the
 /// foreground-app context provider, which is out of scope.
 /// </remarks>
-public static class GlossaryPrompt
+internal static class GlossaryPrompt
 {
     /// <summary>
     /// Token ceiling for the assembled prompt, kept under Whisper's ~224-token window with a margin

@@ -8,7 +8,7 @@ namespace Bishop.Flow.Infrastructure;
 /// instead of a silent vanish for this windowless tray app. Extracted from <c>App</c> so the
 /// log → flush → notify sequence is testable without the WPF shell.
 /// </summary>
-public sealed class FatalExceptionHandler
+internal sealed class FatalExceptionHandler
 {
     private const string BalloonTitle = "Bishop Flow";
     private const string BalloonMessage =

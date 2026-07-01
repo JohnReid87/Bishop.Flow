@@ -14,7 +14,7 @@ namespace Bishop.Flow.Infrastructure;
 /// filesystem. Call <see cref="EnsureDirectoriesExist"/> once at startup before writing
 /// into any of them.
 /// </remarks>
-public sealed class AppPaths
+internal sealed class AppPaths
 {
     private const string Vendor = "Bishop";
     private const string Product = "Flow";

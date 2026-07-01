@@ -6,7 +6,7 @@ namespace Bishop.Flow.Tray;
 /// into the capture and transcription services so their warm-up and recording paths can drive
 /// the tray indirectly — and be exercised in tests with a stub instead of live tray machinery.
 /// </summary>
-public interface IStatusReporter
+internal interface IStatusReporter
 {
     /// <summary>Reports the status the tray should move to.</summary>
     void Report(TrayIconState state);

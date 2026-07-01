@@ -6,7 +6,7 @@ namespace Bishop.Flow.Transcription;
 /// <see cref="WhisperTranscriptionService.DownloadStarted"/> (with <see cref="BytesReceived"/> 0) and
 /// <see cref="WhisperTranscriptionService.DownloadProgressChanged"/>.
 /// </summary>
-public sealed class ModelDownloadProgressEventArgs(string modelId, long bytesReceived, long totalBytes)
+internal sealed class ModelDownloadProgressEventArgs(string modelId, long bytesReceived, long totalBytes)
     : EventArgs
 {
     /// <summary>The persisted model id being downloaded (e.g. <c>small.en</c>).</summary>

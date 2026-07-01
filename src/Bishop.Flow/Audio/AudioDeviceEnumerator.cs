@@ -8,14 +8,14 @@ namespace Bishop.Flow.Audio;
 /// carries an empty <see cref="DeviceName"/>, matching <see cref="Settings.AppSettings.AudioDevice"/>'s
 /// empty-means-default convention.
 /// </summary>
-public sealed record AudioDeviceOption(string DisplayName, string DeviceName);
+internal sealed record AudioDeviceOption(string DisplayName, string DeviceName);
 
 /// <summary>
 /// Enumerates NAudio input (<see cref="WaveInEvent"/>) devices and resolves a saved device
 /// <em>name</em> back to a capture index. Names are persisted rather than indices because NAudio
 /// renumbers devices on plug/unplug, so a stored index would silently repoint at the wrong mic.
 /// </summary>
-public static class AudioDeviceEnumerator
+internal static class AudioDeviceEnumerator
 {
     /// <summary>Top settings-dropdown entry: capture follows whatever Windows treats as the default.</summary>
     public const string SystemDefaultLabel = "System default (follows Windows)";

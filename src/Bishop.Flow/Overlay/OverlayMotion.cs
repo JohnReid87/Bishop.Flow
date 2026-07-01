@@ -12,7 +12,7 @@ namespace Bishop.Flow.Overlay;
 /// <param name="ShowDot">The core dot is visible and follows the cursor.</param>
 /// <param name="BreatheRing">The Recording breathing ring is animated.</param>
 /// <param name="SpinArc">The Processing orbit arc is animated.</param>
-public readonly record struct OverlayMotion(bool ShowDot, bool BreatheRing, bool SpinArc)
+internal readonly record struct OverlayMotion(bool ShowDot, bool BreatheRing, bool SpinArc)
 {
     public static OverlayMotion For(TrayIconState state) => state switch
     {

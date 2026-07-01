@@ -7,7 +7,7 @@ namespace Bishop.Flow.Overlay;
 /// area. Keeping this side-effect-free is what makes the high-DPI / secondary-monitor / screen-edge
 /// behaviour testable.
 /// </summary>
-public static class IndicatorPlacement
+internal static class IndicatorPlacement
 {
     /// <summary>
     /// Positions a <paramref name="size"/>×<paramref name="size"/> dot up-left of the cursor, so the

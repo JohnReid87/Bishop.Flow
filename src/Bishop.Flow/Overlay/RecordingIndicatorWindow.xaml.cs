@@ -19,7 +19,7 @@ namespace Bishop.Flow.Overlay;
 // Animation/timer/visibility view-glue against a live HWND, with all pure logic already extracted —
 // no extractable branch logic remains. Excluded from coverage like the other window-bound shells.
 [ExcludeFromCodeCoverage]
-public partial class RecordingIndicatorWindow : Window
+internal partial class RecordingIndicatorWindow : Window
 {
     // Logical (96-DPI) geometry. The core dot's centre is placed as if it were this size, so the
     // indicator keeps the exact on-screen spot (up-left of the cursor) it has always had — even
