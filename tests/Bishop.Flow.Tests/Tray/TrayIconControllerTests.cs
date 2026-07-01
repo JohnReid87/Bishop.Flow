@@ -320,6 +320,27 @@ public class TrayIconControllerTests
         Assert.Same(afterDispose, surface.Icon);
     }
 
+    [Fact]
+    public void Dispose_UnsubscribesFromTheSurface()
+    {
+        var surface = new FakeTrayIconSurface();
+        var machine = new TrayIconStateMachine();
+        var controller = new TrayIconController(machine, discordModeEnabled: false, surface);
+        machine.TransitionTo(TrayIconState.Recording);
+        bool settingsRaised = false;
+        controller.SettingsRequested += (_, _) => settingsRaised = true;
+
+        controller.Dispose();
+        ImageSource afterDispose = surface.Icon!;
+
+        // A click or tick after disposal must not reach the (unsubscribed) controller.
+        surface.Click(TrayCommand.Settings);
+        surface.Tick();
+
+        Assert.False(settingsRaised);
+        Assert.Same(afterDispose, surface.Icon);
+    }
+
     private static void AssertCommand(TrayMenuItem item, string header, TrayCommand command, bool isCheckable = false)
     {
         Assert.Equal(TrayMenuItemKind.Command, item.Kind);
