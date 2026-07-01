@@ -34,10 +34,10 @@ public class WhisperTranscriptionServiceTests
         {
             await service.WarmUpAsync();
 
-            Assert.True(loadFailed);
-            Assert.False(service.IsReady);
+            loadFailed.Should().BeTrue();
+            service.IsReady.Should().BeFalse();
             // A failed load resets the tray to Idle via the reporter rather than naming the state machine.
-            Assert.Contains(TrayIconState.Idle, status.Reported);
+            status.Reported.Should().Contain(TrayIconState.Idle);
         }
         finally
         {
@@ -53,8 +53,8 @@ public class WhisperTranscriptionServiceTests
 
         string modelPath = WhisperTranscriptionService.ResolveModelPath(paths, WhisperModel.SmallEn);
 
-        Assert.Equal(WhisperModel.SmallEn.FileName, Path.GetFileName(modelPath));
-        Assert.Equal(paths.ModelsDirectory, Path.GetDirectoryName(modelPath));
+        Path.GetFileName(modelPath).Should().Be(WhisperModel.SmallEn.FileName);
+        Path.GetDirectoryName(modelPath).Should().Be(paths.ModelsDirectory);
     }
 
     [Fact]
@@ -65,13 +65,13 @@ public class WhisperTranscriptionServiceTests
 
         string transcript = WhisperTranscriptionService.CombineSegments(segments);
 
-        Assert.Equal("Hello there world.", transcript);
+        transcript.Should().Be("Hello there world.");
     }
 
     [Fact]
     public void CombineSegments_NoSegments_IsEmpty()
     {
-        Assert.Equal(string.Empty, WhisperTranscriptionService.CombineSegments([]));
+        WhisperTranscriptionService.CombineSegments([]).Should().Be(string.Empty);
     }
 
     [Theory]
@@ -82,7 +82,7 @@ public class WhisperTranscriptionServiceTests
     [InlineData(".,  . hello", "hello")] // mixed run of punctuation and whitespace
     public void CombineSegments_StripsLeadingSentencePunctuation(string segment, string expected)
     {
-        Assert.Equal(expected, WhisperTranscriptionService.CombineSegments([segment]));
+        WhisperTranscriptionService.CombineSegments([segment]).Should().Be(expected);
     }
 
     [Theory]
@@ -92,7 +92,7 @@ public class WhisperTranscriptionServiceTests
     [InlineData("  .,  ")]
     public void CombineSegments_OnlyPunctuation_CollapsesToEmpty(string segment)
     {
-        Assert.Equal(string.Empty, WhisperTranscriptionService.CombineSegments([segment]));
+        WhisperTranscriptionService.CombineSegments([segment]).Should().Be(string.Empty);
     }
 
     [Theory]
@@ -102,7 +102,7 @@ public class WhisperTranscriptionServiceTests
     [InlineData(" 42 down", "42 down")] // leading digit is intentional
     public void CombineSegments_LeadingSymbolOrAlphanumeric_IsUnchanged(string segment, string expected)
     {
-        Assert.Equal(expected, WhisperTranscriptionService.CombineSegments([segment]));
+        WhisperTranscriptionService.CombineSegments([segment]).Should().Be(expected);
     }
 
     [Fact]
@@ -121,12 +121,11 @@ public class WhisperTranscriptionServiceTests
 
         await WhisperTranscriptionService.CopyWithProgressAsync(source, destination, progress);
 
-        Assert.Equal(payload, destination.ToArray());
-        Assert.NotEmpty(progress.Reports);
-        Assert.Equal(payload.Length, progress.Reports[^1]);
-        Assert.True(
-            progress.Reports.SequenceEqual(progress.Reports.OrderBy(value => value)),
-            "Reported totals must be monotonic.");
+        destination.ToArray().Should().Equal(payload);
+        progress.Reports.Should().NotBeEmpty();
+        progress.Reports[^1].Should().Be(payload.Length);
+        progress.Reports.SequenceEqual(progress.Reports.OrderBy(value => value))
+            .Should().BeTrue("Reported totals must be monotonic.");
     }
 
     [Fact]
@@ -138,7 +137,7 @@ public class WhisperTranscriptionServiceTests
 
         await WhisperTranscriptionService.CopyWithProgressAsync(source, destination, progress: null);
 
-        Assert.Equal(payload, destination.ToArray());
+        destination.ToArray().Should().Equal(payload);
     }
 
     [Fact]
@@ -173,10 +172,10 @@ public class WhisperTranscriptionServiceTests
             service.Dispose();
         }
 
-        Assert.Equal(3, events.Count);
-        Assert.All(events, e => Assert.Equal(WhisperModel.SmallEn.Id, e.ModelId));
-        Assert.All(events, e => Assert.Equal(total, e.TotalBytes));
-        Assert.Equal(new long[] { 0, total / 50, total }, events.ConvertAll(e => e.BytesReceived));
+        events.Count.Should().Be(3);
+        events.Should().AllSatisfy(e => e.ModelId.Should().Be(WhisperModel.SmallEn.Id));
+        events.Should().AllSatisfy(e => e.TotalBytes.Should().Be(total));
+        events.ConvertAll(e => e.BytesReceived).Should().Equal(new long[] { 0, total / 50, total });
     }
 
     [Fact]
@@ -205,9 +204,9 @@ public class WhisperTranscriptionServiceTests
             service.Dispose();
         }
 
-        Assert.Single(events);
-        Assert.Equal(0, events[0].BytesReceived);
-        Assert.Equal(0, events[0].TotalBytes);
+        events.Should().ContainSingle();
+        events[0].BytesReceived.Should().Be(0);
+        events[0].TotalBytes.Should().Be(0);
     }
 
     [Fact]
@@ -245,7 +244,7 @@ public class WhisperTranscriptionServiceTests
             service.Dispose();
         }
 
-        Assert.Equal(new[] { bucketBase, bucketBase + 1 }, events.ConvertAll(e => e.BytesReceived));
+        events.ConvertAll(e => e.BytesReceived).Should().Equal(new[] { bucketBase, bucketBase + 1 });
     }
 
     [Fact]
@@ -261,9 +260,9 @@ public class WhisperTranscriptionServiceTests
         service.Dispose();
         await service.WarmUpAsync();
 
-        Assert.False(service.IsReady);
-        Assert.False(downloadStarted);
-        Assert.DoesNotContain(TrayIconState.Downloading, status.Reported);
+        service.IsReady.Should().BeFalse();
+        downloadStarted.Should().BeFalse();
+        status.Reported.Should().NotContain(TrayIconState.Downloading);
     }
 
     [Fact]
@@ -274,7 +273,7 @@ public class WhisperTranscriptionServiceTests
         int cores = Environment.ProcessorCount;
         int expected = cores / 2 < 1 ? 1 : cores / 2;
 
-        Assert.Equal(expected, WhisperTranscriptionService.InferenceThreads);
+        WhisperTranscriptionService.InferenceThreads.Should().Be(expected);
     }
 
     [Fact]
@@ -287,8 +286,8 @@ public class WhisperTranscriptionServiceTests
         service.Dispose();
         Exception? second = Record.Exception(service.Dispose);
 
-        Assert.Null(second);
-        Assert.False(service.IsReady);
+        second.Should().BeNull();
+        service.IsReady.Should().BeFalse();
     }
 
     private static WhisperTranscriptionService NewService() =>

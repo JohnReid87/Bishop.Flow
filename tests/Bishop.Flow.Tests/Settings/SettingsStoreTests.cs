@@ -21,7 +21,7 @@ public class SettingsStoreTests : IDisposable
     [Fact]
     public void FilePath_IsSettingsJsonUnderSettingsDirectory()
     {
-        Assert.Equal(Path.Combine(_paths.SettingsDirectory, "settings.json"), _store.FilePath);
+        _store.FilePath.Should().Be(Path.Combine(_paths.SettingsDirectory, "settings.json"));
     }
 
     [Fact]
@@ -29,14 +29,14 @@ public class SettingsStoreTests : IDisposable
     {
         JsonFileLoadResult<AppSettings> result = _store.Load();
 
-        Assert.Equal(JsonFileLoadStatus.Missing, result.Status);
-        Assert.Equal(AppSettings.DefaultPushToTalkKey, result.Value.PushToTalkKey);
-        Assert.Equal(AppSettings.DefaultModel, result.Value.Model);
-        Assert.Equal(AppSettings.DefaultMinimumClipDurationMs, result.Value.MinimumClipDurationMs);
-        Assert.Equal(AppSettings.DefaultShowRecordingIndicator, result.Value.ShowRecordingIndicator);
-        Assert.Equal(AppSettings.DefaultAudioDevice, result.Value.AudioDevice);
+        result.Status.Should().Be(JsonFileLoadStatus.Missing);
+        result.Value.PushToTalkKey.Should().Be(AppSettings.DefaultPushToTalkKey);
+        result.Value.Model.Should().Be(AppSettings.DefaultModel);
+        result.Value.MinimumClipDurationMs.Should().Be(AppSettings.DefaultMinimumClipDurationMs);
+        result.Value.ShowRecordingIndicator.Should().Be(AppSettings.DefaultShowRecordingIndicator);
+        result.Value.AudioDevice.Should().Be(AppSettings.DefaultAudioDevice);
         // A missing file is written out so the user has something to edit next time.
-        Assert.True(File.Exists(_store.FilePath));
+        File.Exists(_store.FilePath).Should().BeTrue();
     }
 
     [Fact]
@@ -46,10 +46,10 @@ public class SettingsStoreTests : IDisposable
 
         JsonFileLoadResult<AppSettings> result = _store.Load();
 
-        Assert.Equal(JsonFileLoadStatus.Corrupt, result.Status);
-        Assert.Equal(AppSettings.DefaultPushToTalkKey, result.Value.PushToTalkKey);
+        result.Status.Should().Be(JsonFileLoadStatus.Corrupt);
+        result.Value.PushToTalkKey.Should().Be(AppSettings.DefaultPushToTalkKey);
         // The user's (broken) file is preserved so they can repair it rather than silently lose it.
-        Assert.Equal("{ this is not valid json", File.ReadAllText(_store.FilePath));
+        File.ReadAllText(_store.FilePath).Should().Be("{ this is not valid json");
     }
 
     [Fact]
@@ -67,12 +67,12 @@ public class SettingsStoreTests : IDisposable
         _store.Save(saved);
         JsonFileLoadResult<AppSettings> result = _store.Load();
 
-        Assert.Equal(JsonFileLoadStatus.Loaded, result.Status);
-        Assert.Equal(0x41, result.Value.PushToTalkKey);
-        Assert.Equal(500, result.Value.MinimumClipDurationMs);
-        Assert.Equal("tiny.en", result.Value.Model);
-        Assert.False(result.Value.ShowRecordingIndicator);
-        Assert.Equal("Microphone (Headset)", result.Value.AudioDevice);
+        result.Status.Should().Be(JsonFileLoadStatus.Loaded);
+        result.Value.PushToTalkKey.Should().Be(0x41);
+        result.Value.MinimumClipDurationMs.Should().Be(500);
+        result.Value.Model.Should().Be("tiny.en");
+        result.Value.ShowRecordingIndicator.Should().BeFalse();
+        result.Value.AudioDevice.Should().Be("Microphone (Headset)");
     }
 
     [Fact]
@@ -83,9 +83,9 @@ public class SettingsStoreTests : IDisposable
         string json = File.ReadAllText(_store.FilePath);
 
         // Indented output spans multiple lines and names each field.
-        Assert.Contains("\n", json);
-        Assert.Contains("PushToTalkKey", json);
-        Assert.Contains("Model", json);
+        json.Should().Contain("\n");
+        json.Should().Contain("PushToTalkKey");
+        json.Should().Contain("Model");
     }
 
     [Theory]
@@ -94,7 +94,7 @@ public class SettingsStoreTests : IDisposable
     [InlineData("[]")]
     public void TryParse_MalformedDocument_ReturnsNull(string json)
     {
-        Assert.Null(JsonFileStore<AppSettings>.TryParse(json));
+        JsonFileStore<AppSettings>.TryParse(json).Should().BeNull();
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class SettingsStoreTests : IDisposable
     {
         // Well-formed JSON, but PushToTalkKey is an int: a string value throws JsonException
         // inside Deserialize rather than returning null, so only the catch block yields null here.
-        Assert.Null(JsonFileStore<AppSettings>.TryParse("{\"PushToTalkKey\": \"not-a-number\"}"));
+        JsonFileStore<AppSettings>.TryParse("{\"PushToTalkKey\": \"not-a-number\"}").Should().BeNull();
     }
 
     public void Dispose()

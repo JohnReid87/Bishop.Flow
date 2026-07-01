@@ -12,7 +12,7 @@ public class SingleInstanceGuardTests
     {
         using var guard = new SingleInstanceGuard(UniqueName());
 
-        Assert.True(guard.IsFirstInstance);
+        guard.IsFirstInstance.Should().BeTrue();
     }
 
     [Fact]
@@ -23,8 +23,8 @@ public class SingleInstanceGuardTests
         using var first = new SingleInstanceGuard(name);
         using var second = new SingleInstanceGuard(name);
 
-        Assert.True(first.IsFirstInstance);
-        Assert.False(second.IsFirstInstance);
+        first.IsFirstInstance.Should().BeTrue();
+        second.IsFirstInstance.Should().BeFalse();
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public class SingleInstanceGuardTests
             later.SignalFirstInstance();
         }
 
-        Assert.True(fired.Wait(TimeSpan.FromSeconds(5)));
+        fired.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
     }
 
     [Fact]
@@ -49,11 +49,11 @@ public class SingleInstanceGuardTests
         string name = UniqueName();
 
         var first = new SingleInstanceGuard(name);
-        Assert.True(first.IsFirstInstance);
+        first.IsFirstInstance.Should().BeTrue();
         first.Dispose();
 
         using var next = new SingleInstanceGuard(name);
-        Assert.True(next.IsFirstInstance);
+        next.IsFirstInstance.Should().BeTrue();
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class SingleInstanceGuardTests
         guard.Dispose();
         var exception = Record.Exception(() => guard.Dispose());
 
-        Assert.Null(exception);
+        exception.Should().BeNull();
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public class SingleInstanceGuardTests
         using var fired = new ManualResetEventSlim(initialState: false);
         owner.SecondInstanceAttempted += (_, _) => fired.Set();
 
-        Assert.False(fired.Wait(TimeSpan.FromMilliseconds(200)));
+        fired.Wait(TimeSpan.FromMilliseconds(200)).Should().BeFalse();
     }
 
     [Fact]
@@ -103,16 +103,16 @@ public class SingleInstanceGuardTests
         {
             later.SignalFirstInstance();
         }
-        Assert.True(gate.Wait(TimeSpan.FromSeconds(5)));
+        gate.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
         gate.Reset();
 
         using (var later = new SingleInstanceGuard(name))
         {
             later.SignalFirstInstance();
         }
-        Assert.True(gate.Wait(TimeSpan.FromSeconds(5)));
+        gate.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
 
-        Assert.Equal(2, fireCount);
+        fireCount.Should().Be(2);
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class SingleInstanceGuardTests
     {
         string name = UniqueName();
         var owner = new SingleInstanceGuard(name);
-        Assert.True(owner.IsFirstInstance);
+        owner.IsFirstInstance.Should().BeTrue();
 
         // A second handle to the same named mutex keeps the kernel object alive after the
         // guard closes its own handle, so this exercises real ReleaseMutex ownership release
@@ -151,8 +151,8 @@ public class SingleInstanceGuardTests
         waiter.Start();
         waiter.Join();
 
-        Assert.Null(captured);
-        Assert.True(acquired);
+        captured.Should().BeNull();
+        acquired.Should().BeTrue();
     }
 
     [Fact]
@@ -169,6 +169,6 @@ public class SingleInstanceGuardTests
         bool opened = EventWaitHandle.TryOpenExisting($@"Local\{name}.Signal", out EventWaitHandle? existing);
         existing?.Dispose();
 
-        Assert.False(opened);
+        opened.Should().BeFalse();
     }
 }

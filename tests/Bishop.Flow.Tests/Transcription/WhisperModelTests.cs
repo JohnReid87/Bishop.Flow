@@ -12,7 +12,7 @@ public class WhisperModelTests
     [InlineData("medium.en", GgmlType.MediumEn)]
     public void FromId_KnownId_MapsToMatchingGgmlType(string id, GgmlType expected)
     {
-        Assert.Equal(expected, WhisperModel.FromId(id).GgmlType);
+        WhisperModel.FromId(id).GgmlType.Should().Be(expected);
     }
 
     [Theory]
@@ -24,9 +24,9 @@ public class WhisperModelTests
     {
         var model = WhisperModel.FromId(id);
 
-        Assert.Equal(id, model.Id);
-        Assert.Equal(displayName, model.DisplayName);
-        Assert.Equal(fileName, model.FileName);
+        model.Id.Should().Be(id);
+        model.DisplayName.Should().Be(displayName);
+        model.FileName.Should().Be(fileName);
     }
 
     [Fact]
@@ -34,13 +34,13 @@ public class WhisperModelTests
     {
         // FromId falls back to Default (== SmallEn), so a blanked SmallEn.Id would still resolve
         // to the right record. Pin the literal id directly to observe that lookup key.
-        Assert.Equal("small.en", WhisperModel.SmallEn.Id);
+        WhisperModel.SmallEn.Id.Should().Be("small.en");
     }
 
     [Fact]
     public void FromId_IsCaseInsensitive()
     {
-        Assert.Equal(WhisperModel.SmallEn, WhisperModel.FromId("Small.EN"));
+        WhisperModel.FromId("Small.EN").Should().Be(WhisperModel.SmallEn);
     }
 
     [Theory]
@@ -49,34 +49,33 @@ public class WhisperModelTests
     [InlineData(null)]
     public void FromId_UnknownOrMissing_FallsBackToDefault(string? id)
     {
-        Assert.Equal(WhisperModel.Default, WhisperModel.FromId(id));
+        WhisperModel.FromId(id).Should().Be(WhisperModel.Default);
     }
 
     [Fact]
     public void Default_IsSmallEn()
     {
-        Assert.Equal(WhisperModel.SmallEn, WhisperModel.Default);
+        WhisperModel.Default.Should().Be(WhisperModel.SmallEn);
     }
 
     [Fact]
     public void All_ListsTheOfferedModelsInAccuracyOrder()
     {
-        Assert.Equal(
-            [WhisperModel.TinyEn, WhisperModel.BaseEn, WhisperModel.SmallEn, WhisperModel.MediumEn],
-            WhisperModel.All);
+        WhisperModel.All.Should().Equal(
+            [WhisperModel.TinyEn, WhisperModel.BaseEn, WhisperModel.SmallEn, WhisperModel.MediumEn]);
     }
 
     [Fact]
     public void SmallEn_SizeReadsAsTheAdvertised466Mb()
     {
         // The download tooltip/balloon divides by 1,000,000, so the constant must round to "466 MB".
-        Assert.Equal(466, WhisperModel.SmallEn.SizeBytes / 1_000_000);
+        (WhisperModel.SmallEn.SizeBytes / 1_000_000).Should().Be(466);
     }
 
     [Fact]
     public void EveryModel_HasAPositiveApproximateSize()
     {
         // A zero/negative size would divide-by-zero the percentage and break the progress tooltip.
-        Assert.All(WhisperModel.All, model => Assert.True(model.SizeBytes > 0));
+        WhisperModel.All.Should().OnlyContain(model => model.SizeBytes > 0);
     }
 }

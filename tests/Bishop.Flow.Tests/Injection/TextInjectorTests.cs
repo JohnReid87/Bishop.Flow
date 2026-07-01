@@ -24,10 +24,10 @@ public class TextInjectorTests
         injector.Inject(string.Empty);
         injector.Inject("   ");
 
-        Assert.Equal(0, platform.ForegroundWindowClassCalls);
-        Assert.Empty(platform.UnicodeSent);
-        Assert.Empty(platform.ClipboardText);
-        Assert.Equal(0, platform.SendCtrlVCalls);
+        platform.ForegroundWindowClassCalls.Should().Be(0);
+        platform.UnicodeSent.Should().BeEmpty();
+        platform.ClipboardText.Should().BeEmpty();
+        platform.SendCtrlVCalls.Should().Be(0);
     }
 
     [Theory]
@@ -40,10 +40,10 @@ public class TextInjectorTests
 
         injector.Inject("hello");
 
-        Assert.Equal(["hello"], platform.UnicodeSent);
-        Assert.Empty(platform.ClipboardText);
-        Assert.Equal(0, platform.SendCtrlVCalls);
-        Assert.Equal(0, platform.RestoreClipboardCalls);
+        platform.UnicodeSent.Should().Equal(["hello"]);
+        platform.ClipboardText.Should().BeEmpty();
+        platform.SendCtrlVCalls.Should().Be(0);
+        platform.RestoreClipboardCalls.Should().Be(0);
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public class TextInjectorTests
 
         injector.Inject("line one\r\nline two\nline three");
 
-        Assert.Equal(["line one line two line three"], platform.UnicodeSent);
+        platform.UnicodeSent.Should().Equal(["line one line two line three"]);
     }
 
     [Theory]
@@ -68,9 +68,9 @@ public class TextInjectorTests
 
         injector.Inject("paste me");
 
-        Assert.Equal(["paste me"], platform.ClipboardText);
-        Assert.Equal(1, platform.SendCtrlVCalls);
-        Assert.Empty(platform.UnicodeSent);
+        platform.ClipboardText.Should().Equal(["paste me"]);
+        platform.SendCtrlVCalls.Should().Be(1);
+        platform.UnicodeSent.Should().BeEmpty();
     }
 
     [Fact]
@@ -83,8 +83,8 @@ public class TextInjectorTests
 
         injector.Inject("new text");
 
-        Assert.Equal(1, platform.RestoreClipboardCalls);
-        Assert.Same(snapshot, platform.RestoredSnapshot);
+        platform.RestoreClipboardCalls.Should().Be(1);
+        platform.RestoredSnapshot.Should().BeSameAs(snapshot);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public class TextInjectorTests
 
         injector.Inject("new text");
 
-        Assert.Equal(0, platform.RestoreClipboardCalls);
+        platform.RestoreClipboardCalls.Should().Be(0);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class TextInjectorTests
         injector.Inject("ordered");
 
         // The clipboard must be set before Ctrl+V is synthesised, else the paste reads stale content.
-        Assert.Equal(["set:ordered", "ctrlv"], platform.OrderLog);
+        platform.OrderLog.Should().Equal(["set:ordered", "ctrlv"]);
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class TextInjectorTests
     {
         var sequence = TextInjector.CtrlVSequence();
 
-        Assert.Equal(
+        sequence.Should().Equal(
             [
                 (VK_LWIN, true),
                 (VK_RWIN, true),
@@ -133,8 +133,7 @@ public class TextInjectorTests
                 (VK_V, false),
                 (VK_V, true),
                 (VK_CONTROL, true),
-            ],
-            sequence);
+            ]);
     }
 
     [Fact]
@@ -144,8 +143,8 @@ public class TextInjectorTests
 
         // The leading LWin↑ RWin↑ defensively clears a held Win key before the injected Ctrl+V,
         // so the paste cannot land as Win+Ctrl+V (the audio-output selector).
-        Assert.Equal((VK_LWIN, true), sequence[0]);
-        Assert.Equal((VK_RWIN, true), sequence[1]);
+        sequence[0].Should().Be((VK_LWIN, true));
+        sequence[1].Should().Be((VK_RWIN, true));
     }
 
     [Fact]
@@ -155,8 +154,8 @@ public class TextInjectorTests
 
         foreach (ushort key in new[] { VK_CONTROL, VK_V })
         {
-            Assert.Equal(1, sequence.Count(k => k.VirtualKey == key && !k.KeyUp));
-            Assert.Equal(1, sequence.Count(k => k.VirtualKey == key && k.KeyUp));
+            sequence.Count(k => k.VirtualKey == key && !k.KeyUp).Should().Be(1);
+            sequence.Count(k => k.VirtualKey == key && k.KeyUp).Should().Be(1);
         }
     }
 
@@ -166,25 +165,25 @@ public class TextInjectorTests
     [InlineData(true, true, "LWin and RWin")]
     public void HeldWinKeyWarning_NamesHeldKeys(bool lwinDown, bool rwinDown, string expected)
     {
-        Assert.Equal(expected, TextInjector.HeldWinKeyWarning(lwinDown, rwinDown));
+        TextInjector.HeldWinKeyWarning(lwinDown, rwinDown).Should().Be(expected);
     }
 
     [Fact]
     public void HeldWinKeyWarning_NoKeyHeld_ReturnsNull()
     {
-        Assert.Null(TextInjector.HeldWinKeyWarning(lwinDown: false, rwinDown: false));
+        TextInjector.HeldWinKeyWarning(lwinDown: false, rwinDown: false).Should().BeNull();
     }
 
     [Fact]
     public void CopyDataObject_NullSource_ReturnsNull()
     {
-        Assert.Null(TextInjector.CopyDataObject(null));
+        TextInjector.CopyDataObject(null).Should().BeNull();
     }
 
     [Fact]
     public void CopyDataObject_EmptySource_ReturnsNull()
     {
-        Assert.Null(TextInjector.CopyDataObject(new DataObject()));
+        TextInjector.CopyDataObject(new DataObject()).Should().BeNull();
     }
 
     [Fact]
@@ -196,9 +195,9 @@ public class TextInjectorTests
 
         var copy = TextInjector.CopyDataObject(source);
 
-        Assert.NotNull(copy);
-        Assert.Equal("prior clipboard text", copy!.GetData(DataFormats.UnicodeText));
-        Assert.Equal(42, copy.GetData("Custom"));
+        copy.Should().NotBeNull();
+        copy!.GetData(DataFormats.UnicodeText).Should().Be("prior clipboard text");
+        copy.GetData("Custom").Should().Be(42);
     }
 
     [Fact]
@@ -212,8 +211,8 @@ public class TextInjectorTests
         // Mutating the source after the copy must not bleed into the snapshot.
         source.SetData(DataFormats.UnicodeText, "mutated");
 
-        Assert.NotNull(copy);
-        Assert.Equal("original", copy!.GetData(DataFormats.UnicodeText));
+        copy.Should().NotBeNull();
+        copy!.GetData(DataFormats.UnicodeText).Should().Be("original");
     }
 
     [Theory]
@@ -221,7 +220,7 @@ public class TextInjectorTests
     [InlineData("ConsoleWindowClass")]
     public void IsTerminalWindowClass_RecognisedTerminals_ReturnsTrue(string windowClass)
     {
-        Assert.True(TextInjector.IsTerminalWindowClass(windowClass));
+        TextInjector.IsTerminalWindowClass(windowClass).Should().BeTrue();
     }
 
     [Theory]
@@ -231,14 +230,14 @@ public class TextInjectorTests
     [InlineData(null)]
     public void IsTerminalWindowClass_OtherWindows_ReturnsFalse(string? windowClass)
     {
-        Assert.False(TextInjector.IsTerminalWindowClass(windowClass));
+        TextInjector.IsTerminalWindowClass(windowClass).Should().BeFalse();
     }
 
     [Fact]
     public void IsTerminalWindowClass_IsCaseSensitive()
     {
         // Win32 class names are exact; a different-cased string is a different class.
-        Assert.False(TextInjector.IsTerminalWindowClass("consolewindowclass"));
+        TextInjector.IsTerminalWindowClass("consolewindowclass").Should().BeFalse();
     }
 
     [Theory]
@@ -249,7 +248,7 @@ public class TextInjectorTests
     [InlineData("no newlines here", "no newlines here")]
     public void FlattenNewlines_ReplacesEveryLineBreakWithASpace(string input, string expected)
     {
-        Assert.Equal(expected, TextInjector.FlattenNewlines(input));
+        TextInjector.FlattenNewlines(input).Should().Be(expected);
     }
 
     [Fact]
@@ -257,20 +256,19 @@ public class TextInjectorTests
     {
         var keystrokes = TextInjector.UnicodeKeystrokes("Hi");
 
-        Assert.Equal(
+        keystrokes.Should().Equal(
             [
                 ((ushort)'H', false),
                 ((ushort)'H', true),
                 ((ushort)'i', false),
                 ((ushort)'i', true),
-            ],
-            keystrokes);
+            ]);
     }
 
     [Fact]
     public void UnicodeKeystrokes_EmptyString_ReturnsEmpty()
     {
-        Assert.Empty(TextInjector.UnicodeKeystrokes(string.Empty));
+        TextInjector.UnicodeKeystrokes(string.Empty).Should().BeEmpty();
     }
 
     [Fact]
@@ -279,9 +277,9 @@ public class TextInjectorTests
         // The scan code carries the literal UTF-16 code unit under KEYEVENTF_UNICODE.
         var keystrokes = TextInjector.UnicodeKeystrokes("é");
 
-        Assert.Equal(2, keystrokes.Count);
-        Assert.Equal(((ushort)'é', false), keystrokes[0]);
-        Assert.Equal(((ushort)'é', true), keystrokes[1]);
+        keystrokes.Count.Should().Be(2);
+        keystrokes[0].Should().Be(((ushort)'é', false));
+        keystrokes[1].Should().Be(((ushort)'é', true));
     }
 
     [Fact]
@@ -291,11 +289,11 @@ public class TextInjectorTests
         const string emoji = "😀";
         var keystrokes = TextInjector.UnicodeKeystrokes(emoji);
 
-        Assert.Equal(4, keystrokes.Count);
-        Assert.Equal(((ushort)emoji[0], false), keystrokes[0]);
-        Assert.Equal(((ushort)emoji[0], true), keystrokes[1]);
-        Assert.Equal(((ushort)emoji[1], false), keystrokes[2]);
-        Assert.Equal(((ushort)emoji[1], true), keystrokes[3]);
+        keystrokes.Count.Should().Be(4);
+        keystrokes[0].Should().Be(((ushort)emoji[0], false));
+        keystrokes[1].Should().Be(((ushort)emoji[0], true));
+        keystrokes[2].Should().Be(((ushort)emoji[1], false));
+        keystrokes[3].Should().Be(((ushort)emoji[1], true));
     }
 
     /// <summary>

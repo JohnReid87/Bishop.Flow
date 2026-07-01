@@ -12,7 +12,7 @@ public class ForegroundWindowTests
     [InlineData("DISCORD")]
     public void IsDiscord_MatchesDiscordClients_CaseInsensitive(string processName)
     {
-        Assert.True(ForegroundWindow.IsDiscord(processName));
+        ForegroundWindow.IsDiscord(processName).Should().BeTrue();
     }
 
     [Theory]
@@ -24,7 +24,7 @@ public class ForegroundWindowTests
     [InlineData(null)]
     public void IsDiscord_RejectsEverythingElse(string? processName)
     {
-        Assert.False(ForegroundWindow.IsDiscord(processName));
+        ForegroundWindow.IsDiscord(processName).Should().BeFalse();
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public class ForegroundWindowTests
             processIdForWindow: _ => 4242,
             processNameById: _ => "Discord");
 
-        Assert.Equal("Discord", name);
+        name.Should().Be("Discord");
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class ForegroundWindowTests
             processIdForWindow: _ => throw new Xunit.Sdk.XunitException("process id should not be queried"),
             processNameById: _ => throw new Xunit.Sdk.XunitException("process name should not be queried"));
 
-        Assert.Equal(string.Empty, name);
+        name.Should().Be(string.Empty);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class ForegroundWindowTests
             processIdForWindow: _ => 0,
             processNameById: _ => throw new Xunit.Sdk.XunitException("process name should not be queried"));
 
-        Assert.Equal(string.Empty, name);
+        name.Should().Be(string.Empty);
     }
 
     [Theory]
@@ -70,7 +70,7 @@ public class ForegroundWindowTests
             processIdForWindow: _ => 4242,
             processNameById: _ => throw (Exception)Activator.CreateInstance(exceptionType)!);
 
-        Assert.Equal(string.Empty, name);
+        name.Should().Be(string.Empty);
     }
 
     [Fact]
@@ -78,6 +78,6 @@ public class ForegroundWindowTests
     {
         // Smoke-tests the production P/Invoke path: whatever owns the foreground window during the
         // test run, the result is never null (empty when it can't be resolved).
-        Assert.NotNull(ForegroundWindow.ProcessName());
+        ForegroundWindow.ProcessName().Should().NotBeNull();
     }
 }

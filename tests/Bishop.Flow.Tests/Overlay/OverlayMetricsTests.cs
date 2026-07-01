@@ -19,9 +19,9 @@ public class OverlayMetricsTests
 
         // Dot placement is (800-14-2, 400-14-2) = (784, 384); pad = (40-14)/2 = 13, so the window
         // origin is backed off by 13 and sized to the full 40px stage.
-        Assert.Equal(771, rect.X);
-        Assert.Equal(371, rect.Y);
-        Assert.Equal(40, rect.Size);
+        rect.X.Should().Be(771);
+        rect.Y.Should().Be(371);
+        rect.Size.Should().Be(40);
     }
 
     [Fact]
@@ -33,9 +33,9 @@ public class OverlayMetricsTests
             workLeft: 0, workTop: 0, workRight: 2880, workBottom: 1620);
 
         // dot=21, win=60, gap=3, pad=(60-21)/2=19. Placement=(1440-21-3, 810-21-3)=(1416,786).
-        Assert.Equal(1416 - 19, rect.X);
-        Assert.Equal(786 - 19, rect.Y);
-        Assert.Equal(60, rect.Size);
+        rect.X.Should().Be(1416 - 19);
+        rect.Y.Should().Be(786 - 19);
+        rect.Size.Should().Be(60);
     }
 
     [Fact]
@@ -47,8 +47,8 @@ public class OverlayMetricsTests
             workLeft: 0, workTop: 0, workRight: 1920, workBottom: 1080);
 
         // The dot clamps to x=0 at the work-area edge; the window then sits one pad (13) left of it.
-        Assert.Equal(-13, rect.X);
-        Assert.Equal(40, rect.Size);
+        rect.X.Should().Be(-13);
+        rect.Size.Should().Be(40);
     }
 
     [Fact]
@@ -60,8 +60,8 @@ public class OverlayMetricsTests
             workLeft: -1920, workTop: 0, workRight: 0, workBottom: 1080);
 
         // Placement=(-916, 484); pad=13.
-        Assert.Equal(-916 - 13, rect.X);
-        Assert.Equal(484 - 13, rect.Y);
+        rect.X.Should().Be(-916 - 13);
+        rect.Y.Should().Be(484 - 13);
     }
 
     [Theory]
@@ -70,19 +70,19 @@ public class OverlayMetricsTests
     [InlineData(0, 192u, 2.0)]    // success, 192 DPI -> 2.0x
     public void DpiScaleFromRaw_SuccessWithDpi_ReturnsRatioOverNinetySix(int hresult, uint dpiX, double expected)
     {
-        Assert.Equal(expected, OverlayMetrics.DpiScaleFromRaw(hresult, dpiX));
+        OverlayMetrics.DpiScaleFromRaw(hresult, dpiX).Should().Be(expected);
     }
 
     [Fact]
     public void DpiScaleFromRaw_SuccessButZeroDpi_FallsBackToUnity()
     {
-        Assert.Equal(1.0, OverlayMetrics.DpiScaleFromRaw(hresult: 0, dpiX: 0));
+        OverlayMetrics.DpiScaleFromRaw(hresult: 0, dpiX: 0).Should().Be(1.0);
     }
 
     [Fact]
     public void DpiScaleFromRaw_FailedCall_FallsBackToUnityEvenWithReportedDpi()
     {
         // A non-zero HRESULT means the query failed; the reported DPI must be ignored.
-        Assert.Equal(1.0, OverlayMetrics.DpiScaleFromRaw(hresult: unchecked((int)0x80070057), dpiX: 192));
+        OverlayMetrics.DpiScaleFromRaw(hresult: unchecked((int)0x80070057), dpiX: 192).Should().Be(1.0);
     }
 }

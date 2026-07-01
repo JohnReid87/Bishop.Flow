@@ -16,7 +16,7 @@ public class TrayIconImageFactoryTests
     {
         Color color = TrayIconImageFactory.ColorFor(state);
 
-        Assert.Equal(Color.FromRgb(r, g, b), color);
+        color.Should().Be(Color.FromRgb(r, g, b));
     }
 
     [Fact]
@@ -24,7 +24,7 @@ public class TrayIconImageFactoryTests
     {
         ImageSource image = TrayIconImageFactory.Create(TrayIconState.Recording);
 
-        Assert.True(image.IsFrozen);
+        image.IsFrozen.Should().BeTrue();
     }
 
     [Theory]
@@ -37,7 +37,7 @@ public class TrayIconImageFactoryTests
         ImageSource first = TrayIconImageFactory.Create(state);
         ImageSource second = TrayIconImageFactory.Create(state);
 
-        Assert.Same(first, second);
+        second.Should().BeSameAs(first);
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class TrayIconImageFactoryTests
         ImageSource idle = TrayIconImageFactory.Create(TrayIconState.Idle);
         ImageSource recording = TrayIconImageFactory.Create(TrayIconState.Recording);
 
-        Assert.NotSame(idle, recording);
+        recording.Should().NotBeSameAs(idle);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class TrayIconImageFactoryTests
         ImageSource resting = TrayIconImageFactory.Create(TrayIconState.Processing);
         IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(TrayIconState.Processing);
 
-        Assert.Same(frames[0], resting);
+        resting.Should().BeSameAs(frames[0]);
     }
 
     [Theory]
@@ -66,9 +66,9 @@ public class TrayIconImageFactoryTests
     {
         IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(state);
 
-        Assert.True(frames.Count > 1);
-        Assert.True(TrayIconImageFactory.IsAnimated(state));
-        Assert.All(frames, frame => Assert.True(frame.IsFrozen));
+        (frames.Count > 1).Should().BeTrue();
+        TrayIconImageFactory.IsAnimated(state).Should().BeTrue();
+        frames.Should().OnlyContain(frame => frame.IsFrozen);
     }
 
     [Fact]
@@ -76,8 +76,8 @@ public class TrayIconImageFactoryTests
     {
         IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(TrayIconState.Idle);
 
-        Assert.Single(frames);
-        Assert.False(TrayIconImageFactory.IsAnimated(TrayIconState.Idle));
+        frames.Should().ContainSingle();
+        TrayIconImageFactory.IsAnimated(TrayIconState.Idle).Should().BeFalse();
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public class TrayIconImageFactoryTests
         IReadOnlyList<ImageSource> first = TrayIconImageFactory.CreateFrames(TrayIconState.Recording);
         IReadOnlyList<ImageSource> second = TrayIconImageFactory.CreateFrames(TrayIconState.Recording);
 
-        Assert.Same(first, second);
+        second.Should().BeSameAs(first);
     }
 
     // ---------------------------------------------------------------------
@@ -119,9 +119,9 @@ public class TrayIconImageFactoryTests
     {
         GeometryDrawing backdrop = Glyphs(TrayIconImageFactory.Create(state))[0];
 
-        Assert.Null(backdrop.Pen);
-        Assert.Equal(Colors.Transparent, FillColor(backdrop));
-        Assert.Equal(new Rect(0, 0, 16, 16), ((RectangleGeometry)backdrop.Geometry).Rect);
+        backdrop.Pen.Should().BeNull();
+        FillColor(backdrop).Should().Be(Colors.Transparent);
+        ((RectangleGeometry)backdrop.Geometry).Rect.Should().Be(new Rect(0, 0, 16, 16));
     }
 
     [Fact]
@@ -129,15 +129,15 @@ public class TrayIconImageFactoryTests
     {
         IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.Create(TrayIconState.Idle));
 
-        Assert.Equal(2, glyphs.Count);
+        glyphs.Count.Should().Be(2);
 
         GeometryDrawing ring = glyphs[1];
-        Assert.Null(ring.Brush);
-        Assert.Equal(Color.FromRgb(0x9E, 0x9E, 0x9E), PenColor(ring));
-        Assert.Equal(1.4, ring.Pen.Thickness);
-        Assert.Equal(new Point(8, 8), Ellipse(ring).Center);
-        Assert.Equal(6.2, Ellipse(ring).RadiusX, 3);
-        Assert.Equal(6.2, Ellipse(ring).RadiusY, 3);
+        ring.Brush.Should().BeNull();
+        PenColor(ring).Should().Be(Color.FromRgb(0x9E, 0x9E, 0x9E));
+        ring.Pen.Thickness.Should().Be(1.4);
+        Ellipse(ring).Center.Should().Be(new Point(8, 8));
+        Ellipse(ring).RadiusX.Should().BeApproximately(6.2, 1e-3);
+        Ellipse(ring).RadiusY.Should().BeApproximately(6.2, 1e-3);
     }
 
     [Theory]
@@ -151,22 +151,22 @@ public class TrayIconImageFactoryTests
     {
         IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.CreateFrames(TrayIconState.Recording)[frame]);
 
-        Assert.Equal(3, glyphs.Count);
+        glyphs.Count.Should().Be(3);
 
         GeometryDrawing halo = glyphs[1];
-        Assert.Equal(haloRadius, Ellipse(halo).RadiusX, 3);
-        Assert.Equal(2.0, halo.Pen.Thickness);
+        Ellipse(halo).RadiusX.Should().BeApproximately(haloRadius, 1e-3);
+        halo.Pen.Thickness.Should().Be(2.0);
         Color color = PenColor(halo);
-        Assert.Equal(haloAlpha, color.A);
-        Assert.Equal(0x00, color.R);
-        Assert.Equal(0xFF, color.G);
-        Assert.Equal(0x41, color.B);
+        color.A.Should().Be(haloAlpha);
+        color.R.Should().Be(0x00);
+        color.G.Should().Be(0xFF);
+        color.B.Should().Be(0x41);
 
         GeometryDrawing disc = glyphs[2];
-        Assert.Null(disc.Pen);
-        Assert.Equal(Color.FromRgb(0x00, 0xFF, 0x41), FillColor(disc));
-        Assert.Equal(new Point(8, 8), Ellipse(disc).Center);
-        Assert.Equal(5.2, Ellipse(disc).RadiusX, 3);
+        disc.Pen.Should().BeNull();
+        FillColor(disc).Should().Be(Color.FromRgb(0x00, 0xFF, 0x41));
+        Ellipse(disc).Center.Should().Be(new Point(8, 8));
+        Ellipse(disc).RadiusX.Should().BeApproximately(5.2, 1e-3);
     }
 
     [Theory]
@@ -179,10 +179,10 @@ public class TrayIconImageFactoryTests
     {
         IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.CreateFrames(TrayIconState.Processing)[frame]);
 
-        Assert.Equal(3, glyphs.Count);
+        glyphs.Count.Should().Be(3);
         Point start = Figure(glyphs[2]).StartPoint;
-        Assert.Equal(startX, start.X, 3);
-        Assert.Equal(startY, start.Y, 3);
+        start.X.Should().BeApproximately(startX, 1e-3);
+        start.Y.Should().BeApproximately(startY, 1e-3);
     }
 
     [Fact]
@@ -191,13 +191,13 @@ public class TrayIconImageFactoryTests
         IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.Create(TrayIconState.Processing));
 
         GeometryDrawing track = glyphs[1];
-        Assert.Equal(Color.FromArgb(0x29, 0x00, 0xFF, 0x41), PenColor(track));
-        Assert.Equal(1.5, track.Pen.Thickness);
-        Assert.Equal(6.2, Ellipse(track).RadiusX, 3);
+        PenColor(track).Should().Be(Color.FromArgb(0x29, 0x00, 0xFF, 0x41));
+        track.Pen.Thickness.Should().Be(1.5);
+        Ellipse(track).RadiusX.Should().BeApproximately(6.2, 1e-3);
 
         GeometryDrawing arc = glyphs[2];
-        Assert.Equal(Color.FromRgb(0x00, 0xFF, 0x41), PenColor(arc));
-        Assert.Equal(2.0, arc.Pen.Thickness);
+        PenColor(arc).Should().Be(Color.FromRgb(0x00, 0xFF, 0x41));
+        arc.Pen.Thickness.Should().Be(2.0);
     }
 
     [Theory]
@@ -207,8 +207,8 @@ public class TrayIconImageFactoryTests
     {
         Pen pen = Glyphs(TrayIconImageFactory.Create(state))[2].Pen;
 
-        Assert.Equal(PenLineCap.Round, pen.StartLineCap);
-        Assert.Equal(PenLineCap.Round, pen.EndLineCap);
+        pen.StartLineCap.Should().Be(PenLineCap.Round);
+        pen.EndLineCap.Should().Be(PenLineCap.Round);
     }
 
     [Theory]
@@ -222,10 +222,10 @@ public class TrayIconImageFactoryTests
     {
         IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.CreateFrames(TrayIconState.Downloading)[frame]);
 
-        Assert.Equal(4, glyphs.Count);
+        glyphs.Count.Should().Be(4);
         Point start = Figure(glyphs[2]).StartPoint;
-        Assert.Equal(startX, start.X, 3);
-        Assert.Equal(startY, start.Y, 3);
+        start.X.Should().BeApproximately(startX, 1e-3);
+        start.Y.Should().BeApproximately(startY, 1e-3);
     }
 
     [Fact]
@@ -233,15 +233,15 @@ public class TrayIconImageFactoryTests
     {
         IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.Create(TrayIconState.Downloading));
 
-        Assert.Equal(4, glyphs.Count);
+        glyphs.Count.Should().Be(4);
 
         GeometryDrawing track = glyphs[1];
-        Assert.Equal(Color.FromArgb(0x2E, 0x3E, 0x9B, 0xFF), PenColor(track));
-        Assert.Equal(1.5, track.Pen.Thickness);
+        PenColor(track).Should().Be(Color.FromArgb(0x2E, 0x3E, 0x9B, 0xFF));
+        track.Pen.Thickness.Should().Be(1.5);
 
         GeometryDrawing arc = glyphs[2];
-        Assert.Equal(Color.FromRgb(0x3E, 0x9B, 0xFF), PenColor(arc));
-        Assert.Equal(1.8, arc.Pen.Thickness);
+        PenColor(arc).Should().Be(Color.FromRgb(0x3E, 0x9B, 0xFF));
+        arc.Pen.Thickness.Should().Be(1.8);
     }
 
     [Fact]
@@ -249,25 +249,25 @@ public class TrayIconImageFactoryTests
     {
         GeometryDrawing chevron = Glyphs(TrayIconImageFactory.Create(TrayIconState.Downloading))[3];
 
-        Assert.Null(chevron.Brush);
-        Assert.Equal(Color.FromRgb(0x3E, 0x9B, 0xFF), PenColor(chevron));
-        Assert.Equal(1.8, chevron.Pen.Thickness);
-        Assert.Equal(PenLineCap.Round, chevron.Pen.StartLineCap);
-        Assert.Equal(PenLineCap.Round, chevron.Pen.EndLineCap);
-        Assert.Equal(PenLineJoin.Round, chevron.Pen.LineJoin);
+        chevron.Brush.Should().BeNull();
+        PenColor(chevron).Should().Be(Color.FromRgb(0x3E, 0x9B, 0xFF));
+        chevron.Pen.Thickness.Should().Be(1.8);
+        chevron.Pen.StartLineCap.Should().Be(PenLineCap.Round);
+        chevron.Pen.EndLineCap.Should().Be(PenLineCap.Round);
+        chevron.Pen.LineJoin.Should().Be(PenLineJoin.Round);
 
         PathFigure figure = Figure(chevron);
-        Assert.Equal(new Point(5, 6.5), figure.StartPoint);
-        Assert.False(figure.IsClosed);
-        Assert.False(figure.IsFilled);
+        figure.StartPoint.Should().Be(new Point(5, 6.5));
+        figure.IsClosed.Should().BeFalse();
+        figure.IsFilled.Should().BeFalse();
 
-        Assert.Equal(2, figure.Segments.Count);
+        figure.Segments.Count.Should().Be(2);
         var first = (LineSegment)figure.Segments[0];
         var second = (LineSegment)figure.Segments[1];
-        Assert.Equal(new Point(8, 9.8), first.Point);
-        Assert.Equal(new Point(11, 6.5), second.Point);
-        Assert.True(first.IsStroked);
-        Assert.True(second.IsStroked);
+        first.Point.Should().Be(new Point(8, 9.8));
+        second.Point.Should().Be(new Point(11, 6.5));
+        first.IsStroked.Should().BeTrue();
+        second.IsStroked.Should().BeTrue();
     }
 
     // ---------------------------------------------------------------------
@@ -288,8 +288,8 @@ public class TrayIconImageFactoryTests
     {
         Point point = TrayIconImageFactory.PointOnCircle(new Point(8, 8), 6.2, degrees);
 
-        Assert.Equal(x, point.X, 3);
-        Assert.Equal(y, point.Y, 3);
+        point.X.Should().BeApproximately(x, 1e-3);
+        point.Y.Should().BeApproximately(y, 1e-3);
     }
 
     [Fact]
@@ -298,17 +298,17 @@ public class TrayIconImageFactoryTests
         var geometry = (PathGeometry)TrayIconImageFactory.Arc(new Point(8, 8), 6.2, -90, 90);
         PathFigure figure = geometry.Figures[0];
 
-        Assert.False(figure.IsClosed);
-        Assert.False(figure.IsFilled);
-        Assert.Equal(8.0, figure.StartPoint.X, 3);   // starts at -90 (12 o'clock)
-        Assert.Equal(1.8, figure.StartPoint.Y, 3);
+        figure.IsClosed.Should().BeFalse();
+        figure.IsFilled.Should().BeFalse();
+        figure.StartPoint.X.Should().BeApproximately(8.0, 1e-3);   // starts at -90 (12 o'clock)
+        figure.StartPoint.Y.Should().BeApproximately(1.8, 1e-3);
 
         var segment = (ArcSegment)figure.Segments[0];
-        Assert.Equal(14.2, segment.Point.X, 3);      // ends at 0 (3 o'clock)
-        Assert.Equal(8.0, segment.Point.Y, 3);
-        Assert.Equal(new Size(6.2, 6.2), segment.Size);
-        Assert.Equal(0, segment.RotationAngle);
-        Assert.True(segment.IsStroked);
+        segment.Point.X.Should().BeApproximately(14.2, 1e-3);      // ends at 0 (3 o'clock)
+        segment.Point.Y.Should().BeApproximately(8.0, 1e-3);
+        segment.Size.Should().Be(new Size(6.2, 6.2));
+        segment.RotationAngle.Should().Be(0);
+        segment.IsStroked.Should().BeTrue();
     }
 
     [Theory]
@@ -324,7 +324,7 @@ public class TrayIconImageFactoryTests
         var geometry = (PathGeometry)TrayIconImageFactory.Arc(new Point(8, 8), 6.2, 0, sweepDeg);
         var segment = (ArcSegment)geometry.Figures[0].Segments[0];
 
-        Assert.Equal(isLargeArc, segment.IsLargeArc);
-        Assert.Equal(direction, segment.SweepDirection);
+        segment.IsLargeArc.Should().Be(isLargeArc);
+        segment.SweepDirection.Should().Be(direction);
     }
 }

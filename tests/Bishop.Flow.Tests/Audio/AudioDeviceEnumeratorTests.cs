@@ -10,7 +10,7 @@ public class AudioDeviceEnumeratorTests
     [Fact]
     public void ResolveDeviceNumber_EmptyName_FallsBackToDeviceZero()
     {
-        Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber("", Devices));
+        AudioDeviceEnumerator.ResolveDeviceNumber("", Devices).Should().Be(0);
     }
 
     [Theory]
@@ -19,44 +19,44 @@ public class AudioDeviceEnumeratorTests
     [InlineData("Microphone Array", 2)]
     public void ResolveDeviceNumber_KnownName_ReturnsItsIndex(string name, int expected)
     {
-        Assert.Equal(expected, AudioDeviceEnumerator.ResolveDeviceNumber(name, Devices));
+        AudioDeviceEnumerator.ResolveDeviceNumber(name, Devices).Should().Be(expected);
     }
 
     [Fact]
     public void ResolveDeviceNumber_MatchesCaseInsensitively()
     {
-        Assert.Equal(1, AudioDeviceEnumerator.ResolveDeviceNumber("webcam mic", Devices));
+        AudioDeviceEnumerator.ResolveDeviceNumber("webcam mic", Devices).Should().Be(1);
     }
 
     [Fact]
     public void ResolveDeviceNumber_AbsentName_FallsBackToDeviceZero()
     {
         // A saved device that is no longer connected resolves to the default rather than erroring.
-        Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber("Unplugged USB Mic", Devices));
+        AudioDeviceEnumerator.ResolveDeviceNumber("Unplugged USB Mic", Devices).Should().Be(0);
     }
 
     [Fact]
     public void ResolveDeviceNumber_AbsentName_NoDevices_FallsBackToDeviceZero()
     {
-        Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber("Anything", []));
+        AudioDeviceEnumerator.ResolveDeviceNumber("Anything", []).Should().Be(0);
     }
 
     [Fact]
     public void ResolveDeviceNumber_Provider_YieldsTheNameItReturns()
     {
-        Assert.Equal(1, AudioDeviceEnumerator.ResolveDeviceNumber(() => "Webcam Mic", Devices));
+        AudioDeviceEnumerator.ResolveDeviceNumber(() => "Webcam Mic", Devices).Should().Be(1);
     }
 
     [Fact]
     public void ResolveDeviceNumber_NullProvider_FallsBackToDeviceZero()
     {
-        Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber((Func<string>?)null, Devices));
+        AudioDeviceEnumerator.ResolveDeviceNumber((Func<string>?)null, Devices).Should().Be(0);
     }
 
     [Fact]
     public void ResolveDeviceNumber_ProviderYieldingEmpty_FallsBackToDeviceZero()
     {
-        Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber(() => string.Empty, Devices));
+        AudioDeviceEnumerator.ResolveDeviceNumber(() => string.Empty, Devices).Should().Be(0);
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class AudioDeviceEnumeratorTests
         // A null provider must fall back to the empty (system-default) name, not to a literal that could
         // accidentally match a real device — so the scan finds nothing and resolves to device 0.
         IReadOnlyList<string> devices = ["Webcam Mic", "Stryker was here!"];
-        Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber((Func<string>?)null, devices));
+        AudioDeviceEnumerator.ResolveDeviceNumber((Func<string>?)null, devices).Should().Be(0);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class AudioDeviceEnumeratorTests
         // An empty saved name means "system default" and must resolve to device 0 up front, even when an
         // empty-named device sits at a non-zero index that the fall-through scan would otherwise match.
         IReadOnlyList<string> devices = ["Webcam Mic", ""];
-        Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber("", devices));
+        AudioDeviceEnumerator.ResolveDeviceNumber("", devices).Should().Be(0);
     }
 
     [Fact]
@@ -82,10 +82,10 @@ public class AudioDeviceEnumeratorTests
     {
         IReadOnlyList<AudioDeviceOption> options = AudioDeviceEnumerator.EnumerateOptions(Devices);
 
-        Assert.Equal(Devices.Count + 1, options.Count);
-        Assert.Equal(AudioDeviceEnumerator.SystemDefaultLabel, options[0].DisplayName);
-        Assert.Equal("", options[0].DeviceName); // empty name = "follow Windows default"
-        Assert.Equal(new AudioDeviceOption("Webcam Mic", "Webcam Mic"), options[2]);
+        options.Count.Should().Be(Devices.Count + 1);
+        options[0].DisplayName.Should().Be(AudioDeviceEnumerator.SystemDefaultLabel);
+        options[0].DeviceName.Should().Be(""); // empty name = "follow Windows default"
+        options[2].Should().Be(new AudioDeviceOption("Webcam Mic", "Webcam Mic"));
     }
 
     [Fact]
@@ -93,8 +93,8 @@ public class AudioDeviceEnumeratorTests
     {
         AudioDeviceOption only = Assert.Single(AudioDeviceEnumerator.EnumerateOptions([]));
 
-        Assert.Equal(AudioDeviceEnumerator.SystemDefaultLabel, only.DisplayName);
-        Assert.Equal("", only.DeviceName);
+        only.DisplayName.Should().Be(AudioDeviceEnumerator.SystemDefaultLabel);
+        only.DeviceName.Should().Be("");
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class AudioDeviceEnumeratorTests
     {
         // Exercises the hardware-backed enumeration; the count depends on the box but the call must
         // always return a usable (never null) list.
-        Assert.NotNull(AudioDeviceEnumerator.DeviceNames());
+        AudioDeviceEnumerator.DeviceNames().Should().NotBeNull();
     }
 
     [Fact]
@@ -110,14 +110,14 @@ public class AudioDeviceEnumeratorTests
     {
         IReadOnlyList<AudioDeviceOption> options = AudioDeviceEnumerator.EnumerateOptions();
 
-        Assert.Equal(AudioDeviceEnumerator.SystemDefaultLabel, options[0].DisplayName);
-        Assert.Equal("", options[0].DeviceName);
+        options[0].DisplayName.Should().Be(AudioDeviceEnumerator.SystemDefaultLabel);
+        options[0].DeviceName.Should().Be("");
     }
 
     [Fact]
     public void ResolveDeviceNumber_QueryingLiveDevices_EmptyNameResolvesToZero()
     {
         // The single-arg overload resolves against the live device list; an empty name is always device 0.
-        Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber(""));
+        AudioDeviceEnumerator.ResolveDeviceNumber("").Should().Be(0);
     }
 }

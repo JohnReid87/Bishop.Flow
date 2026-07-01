@@ -9,7 +9,7 @@ public class TrayIconStateMachineTests
     {
         var machine = new TrayIconStateMachine();
 
-        Assert.Equal(TrayIconState.Idle, machine.Current);
+        machine.Current.Should().Be(TrayIconState.Idle);
     }
 
     [Fact]
@@ -21,8 +21,8 @@ public class TrayIconStateMachineTests
 
         machine.TransitionTo(TrayIconState.Recording);
 
-        Assert.Equal(TrayIconState.Recording, machine.Current);
-        Assert.Equal([TrayIconState.Recording], raised);
+        machine.Current.Should().Be(TrayIconState.Recording);
+        raised.Should().Equal(TrayIconState.Recording);
     }
 
     [Fact]
@@ -34,8 +34,8 @@ public class TrayIconStateMachineTests
 
         machine.TransitionTo(TrayIconState.Idle);
 
-        Assert.Equal(TrayIconState.Idle, machine.Current);
-        Assert.Equal(0, raisedCount);
+        machine.Current.Should().Be(TrayIconState.Idle);
+        raisedCount.Should().Be(0);
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public class TrayIconStateMachineTests
         machine.TransitionTo(TrayIconState.Processing);
         machine.TransitionTo(TrayIconState.Downloading);
 
-        Assert.Equal([TrayIconState.Processing, TrayIconState.Downloading], raised);
+        raised.Should().Equal(TrayIconState.Processing, TrayIconState.Downloading);
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public class TrayIconStateMachineTests
         // every raise reflects an actual change, so no two consecutive states match.
         for (var i = 1; i < raised.Count; i++)
         {
-            Assert.NotEqual(raised[i - 1], raised[i]);
+            raised[i].Should().NotBe(raised[i - 1]);
         }
     }
 }

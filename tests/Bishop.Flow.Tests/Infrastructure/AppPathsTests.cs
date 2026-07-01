@@ -17,15 +17,15 @@ public class AppPathsTests : IDisposable
     [Fact]
     public void SettingsAndGlossary_ResolveToNamedSubdirectoriesOfRoamingRoot()
     {
-        Assert.Equal(Path.Combine(_paths.RoamingRoot, "settings"), _paths.SettingsDirectory);
-        Assert.Equal(Path.Combine(_paths.RoamingRoot, "glossary"), _paths.GlossaryDirectory);
+        _paths.SettingsDirectory.Should().Be(Path.Combine(_paths.RoamingRoot, "settings"));
+        _paths.GlossaryDirectory.Should().Be(Path.Combine(_paths.RoamingRoot, "glossary"));
     }
 
     [Fact]
     public void ModelsAndLogs_ResolveToNamedSubdirectoriesOfLocalRoot()
     {
-        Assert.Equal(Path.Combine(_paths.LocalRoot, "models"), _paths.ModelsDirectory);
-        Assert.Equal(Path.Combine(_paths.LocalRoot, "logs"), _paths.LogsDirectory);
+        _paths.ModelsDirectory.Should().Be(Path.Combine(_paths.LocalRoot, "models"));
+        _paths.LogsDirectory.Should().Be(Path.Combine(_paths.LocalRoot, "logs"));
     }
 
     [Fact]
@@ -37,10 +37,10 @@ public class AppPathsTests : IDisposable
         _ = _paths.ModelsDirectory;
         _ = _paths.LogsDirectory;
 
-        Assert.False(Directory.Exists(_paths.SettingsDirectory));
-        Assert.False(Directory.Exists(_paths.GlossaryDirectory));
-        Assert.False(Directory.Exists(_paths.ModelsDirectory));
-        Assert.False(Directory.Exists(_paths.LogsDirectory));
+        Directory.Exists(_paths.SettingsDirectory).Should().BeFalse();
+        Directory.Exists(_paths.GlossaryDirectory).Should().BeFalse();
+        Directory.Exists(_paths.ModelsDirectory).Should().BeFalse();
+        Directory.Exists(_paths.LogsDirectory).Should().BeFalse();
     }
 
     [Fact]
@@ -48,10 +48,10 @@ public class AppPathsTests : IDisposable
     {
         _paths.EnsureDirectoriesExist();
 
-        Assert.True(Directory.Exists(_paths.SettingsDirectory));
-        Assert.True(Directory.Exists(_paths.GlossaryDirectory));
-        Assert.True(Directory.Exists(_paths.ModelsDirectory));
-        Assert.True(Directory.Exists(_paths.LogsDirectory));
+        Directory.Exists(_paths.SettingsDirectory).Should().BeTrue();
+        Directory.Exists(_paths.GlossaryDirectory).Should().BeTrue();
+        Directory.Exists(_paths.ModelsDirectory).Should().BeTrue();
+        Directory.Exists(_paths.LogsDirectory).Should().BeTrue();
     }
 
     [Fact]
@@ -62,8 +62,8 @@ public class AppPathsTests : IDisposable
         string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
-        Assert.Equal(Path.Combine(appData, "Bishop", "Flow"), defaults.RoamingRoot);
-        Assert.Equal(Path.Combine(localAppData, "Bishop", "Flow"), defaults.LocalRoot);
+        defaults.RoamingRoot.Should().Be(Path.Combine(appData, "Bishop", "Flow"));
+        defaults.LocalRoot.Should().Be(Path.Combine(localAppData, "Bishop", "Flow"));
     }
 
     public void Dispose()

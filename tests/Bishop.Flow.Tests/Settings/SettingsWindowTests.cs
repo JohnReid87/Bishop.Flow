@@ -12,14 +12,14 @@ public class SettingsWindowTests
     [InlineData(0x41, "A")]            // VK_A maps straight through to Key.A
     public void DescribeKey_KnownCodes_RenderReadableLabels(int vk, string expected)
     {
-        Assert.Equal(expected, SettingsFormLogic.DescribeKey(vk));
+        SettingsFormLogic.DescribeKey(vk).Should().Be(expected);
     }
 
     [Fact]
     public void DescribeKey_UnmappedCode_FallsBackToHexLabel()
     {
         // VK 0 maps to Key.None, so the switch falls through to the raw-hex fallback.
-        Assert.Equal("Key 0x00", SettingsFormLogic.DescribeKey(0x00));
+        SettingsFormLogic.DescribeKey(0x00).Should().Be("Key 0x00");
     }
 
     [Fact]
@@ -35,12 +35,12 @@ public class SettingsWindowTests
             audioDevice: device,
             discordModeEnabled: true);
 
-        Assert.Equal(0x42, settings.PushToTalkKey);
-        Assert.Equal(500, settings.MinimumClipDurationMs);
-        Assert.Equal("tiny.en", settings.Model);
-        Assert.False(settings.ShowRecordingIndicator);
-        Assert.Equal("Headset Microphone", settings.AudioDevice);
-        Assert.True(settings.DiscordModeEnabled);
+        settings.PushToTalkKey.Should().Be(0x42);
+        settings.MinimumClipDurationMs.Should().Be(500);
+        settings.Model.Should().Be("tiny.en");
+        settings.ShowRecordingIndicator.Should().BeFalse();
+        settings.AudioDevice.Should().Be("Headset Microphone");
+        settings.DiscordModeEnabled.Should().BeTrue();
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class SettingsWindowTests
     {
         AppSettings settings = BuildWithDefaults(model: null);
 
-        Assert.Equal(WhisperModel.Default.Id, settings.Model);
+        settings.Model.Should().Be(WhisperModel.Default.Id);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class SettingsWindowTests
     {
         AppSettings settings = BuildWithDefaults(audioDevice: null);
 
-        Assert.Equal(AppSettings.DefaultAudioDevice, settings.AudioDevice);
+        settings.AudioDevice.Should().Be(AppSettings.DefaultAudioDevice);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class SettingsWindowTests
     {
         AppSettings settings = BuildWithDefaults(showIndicator: null);
 
-        Assert.Equal(AppSettings.DefaultShowRecordingIndicator, settings.ShowRecordingIndicator);
+        settings.ShowRecordingIndicator.Should().Be(AppSettings.DefaultShowRecordingIndicator);
     }
 
     [Theory]
@@ -75,7 +75,7 @@ public class SettingsWindowTests
     {
         AppSettings settings = BuildWithDefaults(minClipText: minClipText);
 
-        Assert.Equal(AppSettings.DefaultMinimumClipDurationMs, settings.MinimumClipDurationMs);
+        settings.MinimumClipDurationMs.Should().Be(AppSettings.DefaultMinimumClipDurationMs);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public class SettingsWindowTests
     {
         AppSettings settings = BuildWithDefaults(minClipText: "0");
 
-        Assert.Equal(0, settings.MinimumClipDurationMs);
+        settings.MinimumClipDurationMs.Should().Be(0);
     }
 
     [Fact]
@@ -94,8 +94,8 @@ public class SettingsWindowTests
         (List<AudioDeviceOption> options, AudioDeviceOption selected) =
             SettingsFormLogic.ResolveAudioDeviceSelection(connected, "Headset");
 
-        Assert.Equal(connected.Count, options.Count);
-        Assert.Equal("Headset", selected.DeviceName);
+        options.Count.Should().Be(connected.Count);
+        selected.DeviceName.Should().Be("Headset");
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class SettingsWindowTests
         (_, AudioDeviceOption selected) =
             SettingsFormLogic.ResolveAudioDeviceSelection(Connected(), "headset");
 
-        Assert.Equal("Headset", selected.DeviceName);
+        selected.DeviceName.Should().Be("Headset");
     }
 
     [Fact]
@@ -113,8 +113,8 @@ public class SettingsWindowTests
         (List<AudioDeviceOption> options, AudioDeviceOption selected) =
             SettingsFormLogic.ResolveAudioDeviceSelection(Connected(), "");
 
-        Assert.Same(options[0], selected);
-        Assert.Equal("", selected.DeviceName);
+        selected.Should().BeSameAs(options[0]);
+        selected.DeviceName.Should().Be("");
     }
 
     [Fact]
@@ -125,10 +125,10 @@ public class SettingsWindowTests
         (List<AudioDeviceOption> options, AudioDeviceOption selected) =
             SettingsFormLogic.ResolveAudioDeviceSelection(connected, "Old Mic");
 
-        Assert.Equal(connected.Count + 1, options.Count);
-        Assert.Same(options[^1], selected);
-        Assert.Equal("Old Mic", selected.DeviceName);
-        Assert.Equal("Old Mic (not connected)", selected.DisplayName);
+        options.Count.Should().Be(connected.Count + 1);
+        selected.Should().BeSameAs(options[^1]);
+        selected.DeviceName.Should().Be("Old Mic");
+        selected.DisplayName.Should().Be("Old Mic (not connected)");
     }
 
     private static AppSettings BuildWithDefaults(

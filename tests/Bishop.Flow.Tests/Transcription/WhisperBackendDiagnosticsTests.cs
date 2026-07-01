@@ -15,13 +15,13 @@ public class WhisperBackendDiagnosticsTests
     [InlineData(RuntimeLibrary.CpuNoAvx, "CPU (no AVX)")]
     public void DescribeBackend_MapsRuntimeToReadableName(RuntimeLibrary library, string expected)
     {
-        Assert.Equal(expected, WhisperBackendDiagnostics.DescribeBackend(library));
+        WhisperBackendDiagnostics.DescribeBackend(library).Should().Be(expected);
     }
 
     [Fact]
     public void DescribeBackend_NullLibrary_IsUnknown()
     {
-        Assert.Equal("unknown", WhisperBackendDiagnostics.DescribeBackend(null));
+        WhisperBackendDiagnostics.DescribeBackend(null).Should().Be("unknown");
     }
 
     [Fact]
@@ -30,19 +30,19 @@ public class WhisperBackendDiagnosticsTests
         string? warning = WhisperBackendDiagnostics.DescribeMissingCudaRedist(
             RuntimeLibrary.Cpu, nvidiaGpuPresent: true);
 
-        Assert.NotNull(warning);
-        Assert.Contains("cudart64_13.dll", warning);
-        Assert.Contains("cublas64_13.dll", warning);
-        Assert.Contains("cublasLt64_13.dll", warning);
-        Assert.Contains("install.ps1", warning);
+        warning.Should().NotBeNull();
+        warning.Should().Contain("cudart64_13.dll");
+        warning.Should().Contain("cublas64_13.dll");
+        warning.Should().Contain("cublasLt64_13.dll");
+        warning.Should().Contain("install.ps1");
     }
 
     [Fact]
     public void DescribeMissingCudaRedist_CpuWithoutGpu_IsSilent()
     {
         // No GPU: CPU is the expected backend, so there is nothing to warn about.
-        Assert.Null(WhisperBackendDiagnostics.DescribeMissingCudaRedist(
-            RuntimeLibrary.Cpu, nvidiaGpuPresent: false));
+        WhisperBackendDiagnostics.DescribeMissingCudaRedist(
+            RuntimeLibrary.Cpu, nvidiaGpuPresent: false).Should().BeNull();
     }
 
     [Theory]
@@ -52,6 +52,6 @@ public class WhisperBackendDiagnosticsTests
     public void DescribeMissingCudaRedist_NonCpuBackend_IsSilent(RuntimeLibrary? loaded)
     {
         // A GPU backend loaded (or none reported yet) — the redist warning only applies to a CPU load.
-        Assert.Null(WhisperBackendDiagnostics.DescribeMissingCudaRedist(loaded, nvidiaGpuPresent: true));
+        WhisperBackendDiagnostics.DescribeMissingCudaRedist(loaded, nvidiaGpuPresent: true).Should().BeNull();
     }
 }

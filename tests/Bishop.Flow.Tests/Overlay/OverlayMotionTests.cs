@@ -10,9 +10,9 @@ public class OverlayMotionTests
     {
         OverlayMotion motion = OverlayMotion.For(TrayIconState.Recording);
 
-        Assert.True(motion.ShowDot);
-        Assert.True(motion.BreatheRing);
-        Assert.False(motion.SpinArc);
+        motion.ShowDot.Should().BeTrue();
+        motion.BreatheRing.Should().BeTrue();
+        motion.SpinArc.Should().BeFalse();
     }
 
     [Fact]
@@ -20,9 +20,9 @@ public class OverlayMotionTests
     {
         OverlayMotion motion = OverlayMotion.For(TrayIconState.Processing);
 
-        Assert.True(motion.ShowDot);
-        Assert.False(motion.BreatheRing);
-        Assert.True(motion.SpinArc);
+        motion.ShowDot.Should().BeTrue();
+        motion.BreatheRing.Should().BeFalse();
+        motion.SpinArc.Should().BeTrue();
     }
 
     [Theory]
@@ -32,9 +32,9 @@ public class OverlayMotionTests
     {
         OverlayMotion motion = OverlayMotion.For(state);
 
-        Assert.False(motion.ShowDot);
-        Assert.False(motion.BreatheRing);
-        Assert.False(motion.SpinArc);
+        motion.ShowDot.Should().BeFalse();
+        motion.BreatheRing.Should().BeFalse();
+        motion.SpinArc.Should().BeFalse();
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public class OverlayMotionTests
         // Defends the switch's default arm against a future enum member.
         OverlayMotion motion = OverlayMotion.For((TrayIconState)999);
 
-        Assert.Equal(new OverlayMotion(ShowDot: false, BreatheRing: false, SpinArc: false), motion);
+        motion.Should().Be(new OverlayMotion(ShowDot: false, BreatheRing: false, SpinArc: false));
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public class OverlayMotionTests
         foreach (TrayIconState state in Enum.GetValues<TrayIconState>())
         {
             OverlayMotion motion = OverlayMotion.For(state);
-            Assert.False(motion.BreatheRing && motion.SpinArc);
+            (motion.BreatheRing && motion.SpinArc).Should().BeFalse();
         }
     }
 }

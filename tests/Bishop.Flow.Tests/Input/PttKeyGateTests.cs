@@ -16,7 +16,7 @@ public class PttKeyGateTests
     {
         var gate = new PttKeyGate(VK_RWIN);
 
-        Assert.Equal(PttKeyAction.Press, gate.Evaluate(WM_KEYDOWN, VK_RWIN, isInjected: false));
+        gate.Evaluate(WM_KEYDOWN, VK_RWIN, isInjected: false).Should().Be(PttKeyAction.Press);
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public class PttKeyGateTests
         gate.Evaluate(WM_KEYDOWN, VK_RWIN, isInjected: false);
 
         // A second down while still held does not re-press; it is just swallowed.
-        Assert.Equal(PttKeyAction.Swallow, gate.Evaluate(WM_KEYDOWN, VK_RWIN, isInjected: false));
+        gate.Evaluate(WM_KEYDOWN, VK_RWIN, isInjected: false).Should().Be(PttKeyAction.Swallow);
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public class PttKeyGateTests
 
         gate.Evaluate(WM_KEYDOWN, VK_RWIN, isInjected: false);
 
-        Assert.Equal(PttKeyAction.Release, gate.Evaluate(WM_KEYUP, VK_RWIN, isInjected: false));
+        gate.Evaluate(WM_KEYUP, VK_RWIN, isInjected: false).Should().Be(PttKeyAction.Release);
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class PttKeyGateTests
         var gate = new PttKeyGate(VK_RWIN);
 
         // Nothing is held, so an up is swallowed but signals no release.
-        Assert.Equal(PttKeyAction.Swallow, gate.Evaluate(WM_KEYUP, VK_RWIN, isInjected: false));
+        gate.Evaluate(WM_KEYUP, VK_RWIN, isInjected: false).Should().Be(PttKeyAction.Swallow);
     }
 
     [Fact]
@@ -54,10 +54,10 @@ public class PttKeyGateTests
     {
         var gate = new PttKeyGate(VK_RWIN);
 
-        Assert.Equal(PttKeyAction.Press, gate.Evaluate(WM_KEYDOWN, VK_RWIN, isInjected: false));
-        Assert.Equal(PttKeyAction.Release, gate.Evaluate(WM_KEYUP, VK_RWIN, isInjected: false));
-        Assert.Equal(PttKeyAction.Press, gate.Evaluate(WM_KEYDOWN, VK_RWIN, isInjected: false));
-        Assert.Equal(PttKeyAction.Release, gate.Evaluate(WM_KEYUP, VK_RWIN, isInjected: false));
+        gate.Evaluate(WM_KEYDOWN, VK_RWIN, isInjected: false).Should().Be(PttKeyAction.Press);
+        gate.Evaluate(WM_KEYUP, VK_RWIN, isInjected: false).Should().Be(PttKeyAction.Release);
+        gate.Evaluate(WM_KEYDOWN, VK_RWIN, isInjected: false).Should().Be(PttKeyAction.Press);
+        gate.Evaluate(WM_KEYUP, VK_RWIN, isInjected: false).Should().Be(PttKeyAction.Release);
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class PttKeyGateTests
     {
         var gate = new PttKeyGate(VK_RWIN);
 
-        Assert.Equal(PttKeyAction.Press, gate.Evaluate(WM_SYSKEYDOWN, VK_RWIN, isInjected: false));
+        gate.Evaluate(WM_SYSKEYDOWN, VK_RWIN, isInjected: false).Should().Be(PttKeyAction.Press);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class PttKeyGateTests
     {
         var gate = new PttKeyGate(VK_RWIN);
 
-        Assert.Equal(PttKeyAction.Swallow, gate.Evaluate(WM_SYSKEYUP, VK_RWIN, isInjected: false));
+        gate.Evaluate(WM_SYSKEYUP, VK_RWIN, isInjected: false).Should().Be(PttKeyAction.Swallow);
     }
 
     [Theory]
@@ -83,7 +83,7 @@ public class PttKeyGateTests
     {
         var gate = new PttKeyGate(VK_RWIN);
 
-        Assert.Equal(PttKeyAction.PassThrough, gate.Evaluate(message, VK_A, isInjected: false));
+        gate.Evaluate(message, VK_A, isInjected: false).Should().Be(PttKeyAction.PassThrough);
     }
 
     [Theory]
@@ -95,7 +95,7 @@ public class PttKeyGateTests
     {
         var gate = new PttKeyGate(VK_RWIN);
 
-        Assert.Equal(PttKeyAction.PassThrough, gate.Evaluate(message, VK_RWIN, isInjected: true));
+        gate.Evaluate(message, VK_RWIN, isInjected: true).Should().Be(PttKeyAction.PassThrough);
     }
 
     [Fact]
@@ -105,9 +105,9 @@ public class PttKeyGateTests
 
         gate.Evaluate(WM_KEYDOWN, VK_RWIN, isInjected: false);
         // An injected up passes through and leaves the hold intact...
-        Assert.Equal(PttKeyAction.PassThrough, gate.Evaluate(WM_KEYUP, VK_RWIN, isInjected: true));
+        gate.Evaluate(WM_KEYUP, VK_RWIN, isInjected: true).Should().Be(PttKeyAction.PassThrough);
         // ...so the genuine physical up still releases.
-        Assert.Equal(PttKeyAction.Release, gate.Evaluate(WM_KEYUP, VK_RWIN, isInjected: false));
+        gate.Evaluate(WM_KEYUP, VK_RWIN, isInjected: false).Should().Be(PttKeyAction.Release);
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public class PttKeyGateTests
         var gate = new PttKeyGate(VK_RWIN);
 
         // A message that is neither a down nor an up for the PTT key is not swallowed.
-        Assert.Equal(PttKeyAction.PassThrough, gate.Evaluate(0x0200, VK_RWIN, isInjected: false));
+        gate.Evaluate(0x0200, VK_RWIN, isInjected: false).Should().Be(PttKeyAction.PassThrough);
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public class PttKeyGateTests
     {
         var gate = new PttKeyGate(VK_A);
 
-        Assert.Equal(PttKeyAction.Press, gate.Evaluate(WM_KEYDOWN, VK_A, isInjected: false));
-        Assert.Equal(PttKeyAction.PassThrough, gate.Evaluate(WM_KEYDOWN, VK_RWIN, isInjected: false));
+        gate.Evaluate(WM_KEYDOWN, VK_A, isInjected: false).Should().Be(PttKeyAction.Press);
+        gate.Evaluate(WM_KEYDOWN, VK_RWIN, isInjected: false).Should().Be(PttKeyAction.PassThrough);
     }
 }

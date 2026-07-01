@@ -91,8 +91,8 @@ public class PushToTalkHookTests
 
         bool swallowed = hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
 
-        Assert.True(swallowed);
-        Assert.Equal(1, pressed);
+        swallowed.Should().BeTrue();
+        pressed.Should().Be(1);
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public class PushToTalkHookTests
         hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
         hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
 
-        Assert.Equal(1, pressed);
+        pressed.Should().Be(1);
     }
 
     [Fact]
@@ -122,13 +122,13 @@ public class PushToTalkHookTests
         bool downSwallowed = hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
         bool upSwallowed = hook.ProcessKey(WM_KEYUP, VK_RWIN);
 
-        Assert.True(downSwallowed);
-        Assert.True(upSwallowed);
-        Assert.Equal(1, pressed);
-        Assert.Equal(1, released);
+        downSwallowed.Should().BeTrue();
+        upSwallowed.Should().BeTrue();
+        pressed.Should().Be(1);
+        released.Should().Be(1);
         // The release fires the defensive Win-key clear exactly once.
         IReadOnlyList<ushort> release = Assert.Single(releaser.Releases);
-        Assert.Equal(KeyReleaser.WinKeys, release);
+        release.Should().Equal(KeyReleaser.WinKeys);
     }
 
     [Fact]
@@ -146,8 +146,8 @@ public class PushToTalkHookTests
         hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
         hook.ProcessKey(WM_KEYUP, VK_RWIN);
 
-        Assert.Equal(2, pressed);
-        Assert.Equal(2, released);
+        pressed.Should().Be(2);
+        released.Should().Be(2);
     }
 
     [Fact]
@@ -160,10 +160,10 @@ public class PushToTalkHookTests
 
         bool swallowed = hook.ProcessKey(WM_KEYUP, VK_RWIN);
 
-        Assert.True(swallowed);
-        Assert.Equal(0, released);
+        swallowed.Should().BeTrue();
+        released.Should().Be(0);
         // No prior press means nothing was held, so no defensive release fires either.
-        Assert.Empty(releaser.Releases);
+        releaser.Releases.Should().BeEmpty();
     }
 
     [Theory]
@@ -175,7 +175,7 @@ public class PushToTalkHookTests
 
         bool swallowed = hook.ProcessKey(message, VK_RWIN);
 
-        Assert.True(swallowed);
+        swallowed.Should().BeTrue();
     }
 
     [Theory]
@@ -191,9 +191,9 @@ public class PushToTalkHookTests
 
         bool swallowed = hook.ProcessKey(message, VK_A);
 
-        Assert.False(swallowed);
-        Assert.Equal(0, pressed);
-        Assert.Equal(0, released);
+        swallowed.Should().BeFalse();
+        pressed.Should().Be(0);
+        released.Should().Be(0);
     }
 
     [Fact]
@@ -208,9 +208,9 @@ public class PushToTalkHookTests
         // ...while the old default (Right Windows) now passes through untouched.
         bool rwinSwallowed = hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
 
-        Assert.True(aSwallowed);
-        Assert.False(rwinSwallowed);
-        Assert.Equal(1, pressed);
+        aSwallowed.Should().BeTrue();
+        rwinSwallowed.Should().BeFalse();
+        pressed.Should().Be(1);
     }
 
     [Theory]
@@ -231,10 +231,10 @@ public class PushToTalkHookTests
         // is never swallowed and drives no PTT state.
         bool swallowed = hook.ProcessKey(message, VK_RWIN, isInjected: true);
 
-        Assert.False(swallowed);
-        Assert.Equal(0, pressed);
-        Assert.Equal(0, released);
-        Assert.Empty(releaser.Releases);
+        swallowed.Should().BeFalse();
+        pressed.Should().Be(0);
+        released.Should().Be(0);
+        releaser.Releases.Should().BeEmpty();
     }
 
     [Fact]
@@ -251,10 +251,10 @@ public class PushToTalkHookTests
         // ...so the genuine physical up still raises Released exactly once.
         bool physicalUpSwallowed = hook.ProcessKey(WM_KEYUP, VK_RWIN);
 
-        Assert.False(injectedUpSwallowed);
-        Assert.True(physicalUpSwallowed);
-        Assert.Equal(1, released);
-        Assert.Single(releaser.Releases);
+        injectedUpSwallowed.Should().BeFalse();
+        physicalUpSwallowed.Should().BeTrue();
+        released.Should().Be(1);
+        releaser.Releases.Should().ContainSingle();
     }
 
     [Fact]
@@ -265,7 +265,7 @@ public class PushToTalkHookTests
         using var hook = new PushToTalkHook();
 
         // A non-PTT key still flows through ProcessKey unswallowed, proving the instance is usable.
-        Assert.False(hook.ProcessKey(WM_KEYDOWN, VK_A));
+        hook.ProcessKey(WM_KEYDOWN, VK_A).Should().BeFalse();
     }
 
     [Fact]
@@ -278,7 +278,7 @@ public class PushToTalkHookTests
         hook.Install();
 
         // The second call sees a non-zero handle and returns early, so the seam installs exactly once.
-        Assert.Equal(1, hookSeam.InstallCount);
+        hookSeam.InstallCount.Should().Be(1);
     }
 
     [Fact]
@@ -303,9 +303,9 @@ public class PushToTalkHookTests
             IntPtr result = hook.HookCallback(HC_ACTION, (IntPtr)WM_KEYDOWN, lParam);
 
             // Swallowed (returns 1) and never chained to the next hook.
-            Assert.Equal((IntPtr)1, result);
-            Assert.Equal(1, pressed);
-            Assert.Equal(0, hookSeam.CallNextCount);
+            result.Should().Be((IntPtr)1);
+            pressed.Should().Be(1);
+            hookSeam.CallNextCount.Should().Be(0);
         });
     }
 
@@ -322,9 +322,9 @@ public class PushToTalkHookTests
             IntPtr result = hook.HookCallback(HC_ACTION, (IntPtr)WM_KEYDOWN, lParam);
 
             // Injected events are not swallowed: they fall through to CallNext and raise no PTT state.
-            Assert.Equal(hookSeam.CallNextResult, result);
-            Assert.Equal(1, hookSeam.CallNextCount);
-            Assert.Equal(0, pressed);
+            result.Should().Be(hookSeam.CallNextResult);
+            hookSeam.CallNextCount.Should().Be(1);
+            pressed.Should().Be(0);
         });
     }
 
@@ -341,9 +341,9 @@ public class PushToTalkHookTests
             // nCode < HC_ACTION means "must not process" — the event is passed straight on.
             IntPtr result = hook.HookCallback(-1, (IntPtr)WM_KEYDOWN, lParam);
 
-            Assert.Equal(hookSeam.CallNextResult, result);
-            Assert.Equal(1, hookSeam.CallNextCount);
-            Assert.Equal(0, pressed);
+            result.Should().Be(hookSeam.CallNextResult);
+            hookSeam.CallNextCount.Should().Be(1);
+            pressed.Should().Be(0);
         });
     }
 
@@ -358,9 +358,9 @@ public class PushToTalkHookTests
         hook.Dispose();
 
         IReadOnlyList<ushort> release = Assert.Single(releaser.Releases);
-        Assert.Equal(KeyReleaser.WinKeys, release);
-        Assert.Equal(1, hookSeam.UninstallCount);
-        Assert.Equal(hookSeam.HandleToReturn, hookSeam.LastUninstalled);
+        release.Should().Equal(KeyReleaser.WinKeys);
+        hookSeam.UninstallCount.Should().Be(1);
+        hookSeam.LastUninstalled.Should().Be(hookSeam.HandleToReturn);
     }
 
     [Fact]
@@ -372,8 +372,8 @@ public class PushToTalkHookTests
 
         hook.Dispose();
 
-        Assert.Single(releaser.Releases);
-        Assert.Equal(0, hookSeam.UninstallCount);
+        releaser.Releases.Should().ContainSingle();
+        hookSeam.UninstallCount.Should().Be(0);
     }
 
     [Fact]
@@ -387,7 +387,7 @@ public class PushToTalkHookTests
         hook.Dispose();
         hook.Dispose();
 
-        Assert.Single(releaser.Releases);
-        Assert.Equal(1, hookSeam.UninstallCount);
+        releaser.Releases.Should().ContainSingle();
+        hookSeam.UninstallCount.Should().Be(1);
     }
 }

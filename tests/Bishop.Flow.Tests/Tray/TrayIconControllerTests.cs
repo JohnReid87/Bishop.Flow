@@ -14,7 +14,7 @@ public class TrayIconControllerTests
         // as "stuck" rather than "connecting".
         string tooltip = TrayIconController.FormatConnectingToolTip("small.en");
 
-        Assert.Equal("Bishop Flow - downloading small.en — connecting...", tooltip);
+        tooltip.Should().Be("Bishop Flow - downloading small.en — connecting...");
     }
 
     [Fact]
@@ -22,7 +22,7 @@ public class TrayIconControllerTests
     {
         string tooltip = TrayIconController.FormatDownloadToolTip("small.en", 142_000_000, 466_000_000);
 
-        Assert.Equal("Bishop Flow - downloading small.en 142/466 MB (30%)", tooltip);
+        tooltip.Should().Be("Bishop Flow - downloading small.en 142/466 MB (30%)");
     }
 
     [Fact]
@@ -30,7 +30,7 @@ public class TrayIconControllerTests
     {
         string tooltip = TrayIconController.FormatDownloadToolTip("small.en", 0, 466_000_000);
 
-        Assert.Equal("Bishop Flow - downloading small.en 0/466 MB (0%)", tooltip);
+        tooltip.Should().Be("Bishop Flow - downloading small.en 0/466 MB (0%)");
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public class TrayIconControllerTests
         // claim 100% — that is reserved for the "ready" balloon after warm-up.
         string nearlyDone = TrayIconController.FormatDownloadToolTip("small.en", 466_000_000, 466_000_000);
 
-        Assert.Contains("(99%)", nearlyDone);
+        nearlyDone.Should().Contain("(99%)");
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class TrayIconControllerTests
     {
         string tooltip = TrayIconController.FormatDownloadToolTip("small.en", 0, 0);
 
-        Assert.Equal("Bishop Flow - downloading small.en 0/0 MB (0%)", tooltip);
+        tooltip.Should().Be("Bishop Flow - downloading small.en 0/0 MB (0%)");
     }
 
     // ---- Menu model ----------------------------------------------------------------------------
@@ -74,8 +74,8 @@ public class TrayIconControllerTests
         IReadOnlyList<TrayMenuItem> items = TrayIconController.BuildMenuModel(enabled);
 
         TrayMenuItem discord = Assert.Single(items, i => i.Command == TrayCommand.DiscordMode && i.Kind == TrayMenuItemKind.Command);
-        Assert.True(discord.IsCheckable);
-        Assert.Equal(enabled, discord.IsChecked);
+        discord.IsCheckable.Should().BeTrue();
+        discord.IsChecked.Should().Be(enabled);
     }
 
     [Fact]
@@ -85,9 +85,9 @@ public class TrayIconControllerTests
 
         using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: true, surface);
 
-        Assert.NotNull(surface.Menu);
-        Assert.Equal(5, surface.Menu!.Count);
-        Assert.True(surface.Menu.Single(i => i.Command == TrayCommand.DiscordMode && i.Kind == TrayMenuItemKind.Command).IsChecked);
+        surface.Menu.Should().NotBeNull();
+        surface.Menu!.Count.Should().Be(5);
+        surface.Menu.Single(i => i.Command == TrayCommand.DiscordMode && i.Kind == TrayMenuItemKind.Command).IsChecked.Should().BeTrue();
     }
 
     // ---- Menu command routing → events ---------------------------------------------------------
@@ -102,7 +102,7 @@ public class TrayIconControllerTests
 
         surface.Click(TrayCommand.Settings);
 
-        Assert.True(raised);
+        raised.Should().BeTrue();
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class TrayIconControllerTests
 
         surface.Click(TrayCommand.ReleaseStuckKeys);
 
-        Assert.True(raised);
+        raised.Should().BeTrue();
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public class TrayIconControllerTests
 
         surface.Click(TrayCommand.Quit);
 
-        Assert.True(raised);
+        raised.Should().BeTrue();
     }
 
     [Theory]
@@ -143,7 +143,7 @@ public class TrayIconControllerTests
 
         surface.Click(TrayCommand.DiscordMode, isChecked: newChecked);
 
-        Assert.Equal(newChecked, reported);
+        reported.Should().Be(newChecked);
     }
 
     // ---- State → glyph -------------------------------------------------------------------------
@@ -155,8 +155,8 @@ public class TrayIconControllerTests
 
         using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
 
-        Assert.Same(TrayIconImageFactory.CreateFrames(TrayIconState.Idle)[0], surface.Icon);
-        Assert.False(surface.AnimationRunning);
+        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Idle)[0]);
+        surface.AnimationRunning.Should().BeFalse();
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public class TrayIconControllerTests
 
         using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
 
-        Assert.Equal("Bishop Flow", surface.ToolTip);
+        surface.ToolTip.Should().Be("Bishop Flow");
     }
 
     [Fact]
@@ -178,8 +178,8 @@ public class TrayIconControllerTests
 
         machine.TransitionTo(TrayIconState.Recording);
 
-        Assert.Same(TrayIconImageFactory.CreateFrames(TrayIconState.Recording)[0], surface.Icon);
-        Assert.True(surface.AnimationRunning);
+        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Recording)[0]);
+        surface.AnimationRunning.Should().BeTrue();
     }
 
     [Fact]
@@ -192,8 +192,8 @@ public class TrayIconControllerTests
 
         machine.TransitionTo(TrayIconState.Idle);
 
-        Assert.Same(TrayIconImageFactory.CreateFrames(TrayIconState.Idle)[0], surface.Icon);
-        Assert.False(surface.AnimationRunning);
+        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Idle)[0]);
+        surface.AnimationRunning.Should().BeFalse();
     }
 
     [Fact]
@@ -207,7 +207,7 @@ public class TrayIconControllerTests
 
         surface.Tick();
 
-        Assert.Same(frames[1], surface.Icon);
+        surface.Icon.Should().BeSameAs(frames[1]);
     }
 
     [Fact]
@@ -225,7 +225,7 @@ public class TrayIconControllerTests
             surface.Tick();
         }
 
-        Assert.Same(frames[0], surface.Icon);
+        surface.Icon.Should().BeSameAs(frames[0]);
     }
 
     [Fact]
@@ -238,8 +238,8 @@ public class TrayIconControllerTests
 
         surface.Tick();
 
-        Assert.Same(idle, surface.Icon);
-        Assert.False(surface.AnimationRunning);
+        surface.Icon.Should().BeSameAs(idle);
+        surface.AnimationRunning.Should().BeFalse();
     }
 
     // ---- Tooltip + balloon delegation ----------------------------------------------------------
@@ -252,7 +252,7 @@ public class TrayIconControllerTests
 
         controller.SetConnecting("small.en");
 
-        Assert.Equal("Bishop Flow - downloading small.en — connecting...", surface.ToolTip);
+        surface.ToolTip.Should().Be("Bishop Flow - downloading small.en — connecting...");
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public class TrayIconControllerTests
 
         controller.SetDownloadProgress("small.en", 142_000_000, 466_000_000);
 
-        Assert.Equal("Bishop Flow - downloading small.en 142/466 MB (30%)", surface.ToolTip);
+        surface.ToolTip.Should().Be("Bishop Flow - downloading small.en 142/466 MB (30%)");
     }
 
     [Fact]
@@ -275,7 +275,7 @@ public class TrayIconControllerTests
 
         controller.ClearDownloadProgress();
 
-        Assert.Equal("Bishop Flow", surface.ToolTip);
+        surface.ToolTip.Should().Be("Bishop Flow");
     }
 
     [Fact]
@@ -286,7 +286,7 @@ public class TrayIconControllerTests
 
         controller.ShowBalloon("Bishop Flow", "Ready");
 
-        Assert.Equal(("Bishop Flow", "Ready"), surface.LastBalloon);
+        surface.LastBalloon.Should().Be(("Bishop Flow", "Ready"));
     }
 
     // ---- Disposal ------------------------------------------------------------------------------
@@ -301,8 +301,8 @@ public class TrayIconControllerTests
 
         controller.Dispose();
 
-        Assert.True(surface.Disposed);
-        Assert.False(surface.AnimationRunning);
+        surface.Disposed.Should().BeTrue();
+        surface.AnimationRunning.Should().BeFalse();
     }
 
     [Fact]
@@ -317,7 +317,7 @@ public class TrayIconControllerTests
         // A transition after disposal must not touch the (disposed) surface.
         machine.TransitionTo(TrayIconState.Recording);
 
-        Assert.Same(afterDispose, surface.Icon);
+        surface.Icon.Should().BeSameAs(afterDispose);
     }
 
     [Fact]
@@ -337,16 +337,16 @@ public class TrayIconControllerTests
         surface.Click(TrayCommand.Settings);
         surface.Tick();
 
-        Assert.False(settingsRaised);
-        Assert.Same(afterDispose, surface.Icon);
+        settingsRaised.Should().BeFalse();
+        surface.Icon.Should().BeSameAs(afterDispose);
     }
 
     private static void AssertCommand(TrayMenuItem item, string header, TrayCommand command, bool isCheckable = false)
     {
-        Assert.Equal(TrayMenuItemKind.Command, item.Kind);
-        Assert.Equal(header, item.Header);
-        Assert.Equal(command, item.Command);
-        Assert.Equal(isCheckable, item.IsCheckable);
+        item.Kind.Should().Be(TrayMenuItemKind.Command);
+        item.Header.Should().Be(header);
+        item.Command.Should().Be(command);
+        item.IsCheckable.Should().Be(isCheckable);
     }
 
     /// <summary>

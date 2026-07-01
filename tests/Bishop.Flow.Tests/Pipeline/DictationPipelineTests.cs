@@ -30,8 +30,8 @@ public class DictationPipelineTests
         hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
 
         // Start now runs on the pipeline's background worker, so wait for it to drain the press.
-        Assert.True(capture.WaitForStart());
-        Assert.Equal(1, capture.StartCount);
+        capture.WaitForStart().Should().BeTrue();
+        capture.StartCount.Should().Be(1);
     }
 
     [Fact]
@@ -48,8 +48,8 @@ public class DictationPipelineTests
         hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
         hook.ProcessKey(WM_KEYUP, VK_RWIN);
 
-        Assert.True(capture.WaitForStop());
-        Assert.Equal(0, capture.StartCount);
+        capture.WaitForStop().Should().BeTrue();
+        capture.StartCount.Should().Be(0);
     }
 
     [Fact]
@@ -64,8 +64,8 @@ public class DictationPipelineTests
         hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
         hook.ProcessKey(WM_KEYUP, VK_RWIN);
 
-        Assert.True(capture.WaitForStop());
-        Assert.Equal(1, capture.StopCount);
+        capture.WaitForStop().Should().BeTrue();
+        capture.StopCount.Should().Be(1);
     }
 
     [Fact]
@@ -79,8 +79,8 @@ public class DictationPipelineTests
 
         await pipeline.ProcessCaptureAsync(wav);
 
-        Assert.Equal(wav, Assert.Single(transcription.Received));
-        Assert.Equal("hello world", Assert.Single(injector.Injected));
+        Assert.Single(transcription.Received).Should().Equal(wav);
+        Assert.Single(injector.Injected).Should().Be("hello world");
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class DictationPipelineTests
 
         await pipeline.ProcessCaptureAsync([1, 2, 3]);
 
-        Assert.Equal("i'll meet john at 3.5 today see you", Assert.Single(injector.Injected));
+        Assert.Single(injector.Injected).Should().Be("i'll meet john at 3.5 today see you");
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class DictationPipelineTests
 
         await pipeline.ProcessCaptureAsync([1, 2, 3]);
 
-        Assert.Equal("Hello, World.", Assert.Single(injector.Injected));
+        Assert.Single(injector.Injected).Should().Be("Hello, World.");
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public class DictationPipelineTests
 
         await pipeline.ProcessCaptureAsync([1, 2, 3]);
 
-        Assert.Equal("Hello, World.", Assert.Single(injector.Injected));
+        Assert.Single(injector.Injected).Should().Be("Hello, World.");
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public class DictationPipelineTests
 
         await pipeline.ProcessCaptureAsync([1, 2, 3]);
 
-        Assert.Null(Assert.Single(injector.Injected));
+        Assert.Single(injector.Injected).Should().BeNull();
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public class DictationPipelineTests
         // completion before the event raise returns.
         capture.RaiseCaptureCompleted([4, 5, 6]);
 
-        Assert.Equal("captured text", Assert.Single(injector.Injected));
+        Assert.Single(injector.Injected).Should().Be("captured text");
     }
 
     [Fact]
@@ -166,19 +166,19 @@ public class DictationPipelineTests
 
         // A completed capture starts a fire-and-forget transcription that blocks inside TranscribeAsync.
         capture.RaiseCaptureCompleted([1, 2, 3]);
-        Assert.True(transcription.Entered.Wait(TimeSpan.FromSeconds(2)));
+        transcription.Entered.Wait(TimeSpan.FromSeconds(2)).Should().BeTrue();
 
         // Dispose must wait for that in-flight transcription, so run it off-thread and confirm it does
         // not return while the transcription is still gated.
         Task dispose = Task.Run(pipeline.Dispose);
         Task settled = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromMilliseconds(300)));
-        Assert.NotSame(dispose, settled);
+        settled.Should().NotBeSameAs(dispose);
 
         // Releasing the gate lets the transcription finish; Dispose then drains it and returns, and the
         // result reached the injector before teardown.
         gate.Set();
         await dispose.WaitAsync(TimeSpan.FromSeconds(2));
-        Assert.Equal("drained", Assert.Single(injector.Injected));
+        Assert.Single(injector.Injected).Should().Be("drained");
     }
 
     [Fact]
@@ -195,8 +195,8 @@ public class DictationPipelineTests
 
         // Detach unsubscribes the handler, so the press enqueues nothing — there is no worker activity
         // to wait on and StartCount stays at zero.
-        Assert.False(capture.WaitForStart(TimeSpan.FromMilliseconds(200)));
-        Assert.Equal(0, capture.StartCount);
+        capture.WaitForStart(TimeSpan.FromMilliseconds(200)).Should().BeFalse();
+        capture.StartCount.Should().Be(0);
     }
 
     [Fact]
@@ -212,14 +212,14 @@ public class DictationPipelineTests
         // channel is still open here (the pipeline isn't disposed), so a release that reached the
         // handler would enqueue a Stop the worker actually processes.
         hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
-        Assert.True(capture.WaitForStart());
+        capture.WaitForStart().Should().BeTrue();
 
         pipeline.Detach();
         hook.ProcessKey(WM_KEYUP, VK_RWIN);
 
         // Detach unsubscribed the release handler, so the WM_KEYUP enqueues no Stop.
-        Assert.False(capture.WaitForStop(TimeSpan.FromMilliseconds(200)));
-        Assert.Equal(0, capture.StopCount);
+        capture.WaitForStop(TimeSpan.FromMilliseconds(200)).Should().BeFalse();
+        capture.StopCount.Should().Be(0);
     }
 
     [Fact]
@@ -237,8 +237,8 @@ public class DictationPipelineTests
         // Dispose detaches the hook, so the press never reaches the pressed handler. Once disposed the
         // signal channel is completed, so StartCount can't rise either way — the observable difference is
         // whether the handler ran at all, which it betrays by reading transcription readiness.
-        Assert.Equal(0, transcription.IsReadyReads);
-        Assert.Equal(0, capture.StartCount);
+        transcription.IsReadyReads.Should().Be(0);
+        capture.StartCount.Should().Be(0);
     }
 
     [Fact]
@@ -254,7 +254,7 @@ public class DictationPipelineTests
 
         // Dispose unsubscribed OnCaptureCompleted, so a late capture completion drives no transcription
         // or injection.
-        Assert.Empty(injector.Injected);
+        injector.Injected.Should().BeEmpty();
     }
 
     private sealed class FakeCapture : IAudioCaptureService

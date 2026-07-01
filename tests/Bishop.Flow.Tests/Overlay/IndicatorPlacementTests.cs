@@ -18,8 +18,8 @@ public class IndicatorPlacementTests
             Left, Top, Right, Bottom);
 
         // Dot's bottom-right corner sits `gap` up-and-left of the cursor: x = cursor - size - gap.
-        Assert.Equal(784, x);
-        Assert.Equal(384, y);
+        x.Should().Be(784);
+        y.Should().Be(384);
     }
 
     [Fact]
@@ -30,7 +30,7 @@ public class IndicatorPlacementTests
             Left, Top, Right, Bottom);
 
         // The dot's left edge must not cross the work-area left edge.
-        Assert.Equal(Left, x);
+        x.Should().Be(Left);
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public class IndicatorPlacementTests
             cursorX: 800, cursorY: 5, gap: 2, size: 14,
             Left, Top, Right, Bottom);
 
-        Assert.Equal(Top, y);
+        y.Should().Be(Top);
     }
 
     [Fact]
@@ -52,8 +52,8 @@ public class IndicatorPlacementTests
             cursorX: 1930, cursorY: 400, gap: 2, size: 14,
             Left, Top, Right, Bottom);
 
-        Assert.Equal(1906, x);
-        Assert.Equal(Right, x + 14);
+        x.Should().Be(1906);
+        (x + 14).Should().Be(Right);
     }
 
     [Fact]
@@ -65,8 +65,8 @@ public class IndicatorPlacementTests
             cursorX: 800, cursorY: 1090, gap: 2, size: 14,
             Left, Top, Right, Bottom);
 
-        Assert.Equal(1066, y);
-        Assert.Equal(Bottom, y + 14);
+        y.Should().Be(1066);
+        (y + 14).Should().Be(Bottom);
     }
 
     [Fact]
@@ -78,9 +78,9 @@ public class IndicatorPlacementTests
             workLeft: -1920, workTop: 0, workRight: 0, workBottom: 1080);
 
         // Cursor - size - gap lands at -916; inside [-1920, 0 - 14] so it is not clamped.
-        Assert.Equal(-916, x);
-        Assert.Equal(484, y);
-        Assert.True(x >= -1920 && x + 14 <= 0);
+        x.Should().Be(-916);
+        y.Should().Be(484);
+        (x >= -1920 && x + 14 <= 0).Should().BeTrue();
     }
 
     [Fact]
@@ -91,8 +91,8 @@ public class IndicatorPlacementTests
             cursorX: 1440, cursorY: 810, gap: 3, size: 21,
             workLeft: 0, workTop: 0, workRight: 2880, workBottom: 1620);
 
-        Assert.Equal(1440 - 21 - 3, x);
-        Assert.Equal(810 - 21 - 3, y);
+        x.Should().Be(1440 - 21 - 3);
+        y.Should().Be(810 - 21 - 3);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class IndicatorPlacementTests
             cursorX: 5, cursorY: 5, gap: 18, size: 100,
             workLeft: 0, workTop: 0, workRight: 40, workBottom: 40);
 
-        Assert.Equal(0, x);
-        Assert.Equal(0, y);
+        x.Should().Be(0);
+        y.Should().Be(0);
     }
 }

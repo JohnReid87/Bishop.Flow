@@ -10,15 +10,15 @@ public class AudioCaptureServiceTests
     [Fact]
     public void CaptureFormat_IsWhisperNative_16kMono16Bit()
     {
-        Assert.Equal(16000, AudioCaptureService.CaptureFormat.SampleRate);
-        Assert.Equal(1, AudioCaptureService.CaptureFormat.Channels);
-        Assert.Equal(16, AudioCaptureService.CaptureFormat.BitsPerSample);
+        AudioCaptureService.CaptureFormat.SampleRate.Should().Be(16000);
+        AudioCaptureService.CaptureFormat.Channels.Should().Be(1);
+        AudioCaptureService.CaptureFormat.BitsPerSample.Should().Be(16);
     }
 
     [Fact]
     public void MinimumClipDuration_Is300Milliseconds()
     {
-        Assert.Equal(300, AudioCaptureService.MinimumClipDuration.TotalMilliseconds);
+        AudioCaptureService.MinimumClipDuration.TotalMilliseconds.Should().Be(300);
     }
 
     [Fact]
@@ -32,9 +32,9 @@ public class AudioCaptureServiceTests
 
         service.Start();
 
-        Assert.True(unavailable);
-        Assert.Equal(0, factory.CreateCount);
-        Assert.DoesNotContain(TrayIconState.Recording, status.Reported);
+        unavailable.Should().BeTrue();
+        factory.CreateCount.Should().Be(0);
+        status.Reported.Should().NotContain(TrayIconState.Recording);
     }
 
     [Fact]
@@ -47,9 +47,9 @@ public class AudioCaptureServiceTests
 
         service.Start();
 
-        Assert.Equal(1, factory.RequestedDeviceNumber); // "Mic B" is index 1
-        Assert.True(device.Started);
-        Assert.Equal(TrayIconState.Recording, Assert.Single(status.Reported));
+        factory.RequestedDeviceNumber.Should().Be(1); // "Mic B" is index 1
+        device.Started.Should().BeTrue();
+        Assert.Single(status.Reported).Should().Be(TrayIconState.Recording);
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class AudioCaptureServiceTests
 
         service.Start();
 
-        Assert.Equal(0, factory.RequestedDeviceNumber);
+        factory.RequestedDeviceNumber.Should().Be(0);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class AudioCaptureServiceTests
         service.Start();
         service.Start();
 
-        Assert.Equal(1, factory.CreateCount);
+        factory.CreateCount.Should().Be(1);
     }
 
     [Fact]
@@ -87,8 +87,8 @@ public class AudioCaptureServiceTests
         service.Dispose();
         service.Start();
 
-        Assert.Equal(0, factory.CreateCount);
-        Assert.False(unavailable);
+        factory.CreateCount.Should().Be(0);
+        unavailable.Should().BeFalse();
     }
 
     [Fact]
@@ -103,9 +103,9 @@ public class AudioCaptureServiceTests
 
         service.Start();
 
-        Assert.True(unavailable);
-        Assert.True(device.Disposed);
-        Assert.DoesNotContain(TrayIconState.Recording, status.Reported);
+        unavailable.Should().BeTrue();
+        device.Disposed.Should().BeTrue();
+        status.Reported.Should().NotContain(TrayIconState.Recording);
     }
 
     [Fact]
@@ -122,11 +122,11 @@ public class AudioCaptureServiceTests
         device.EmitData(new byte[32000]); // one second — well above the 300 ms gate
         device.CompleteRecording();
 
-        Assert.NotNull(completed);
+        completed.Should().NotBeNull();
         using var reader = new WaveFileReader(new MemoryStream(completed!));
-        Assert.Equal(32000, reader.Length);
-        Assert.True(device.Disposed);
-        Assert.Equal(TrayIconState.Idle, status.Reported[^1]);
+        reader.Length.Should().Be(32000);
+        device.Disposed.Should().BeTrue();
+        status.Reported[^1].Should().Be(TrayIconState.Idle);
     }
 
     [Fact]
@@ -142,8 +142,8 @@ public class AudioCaptureServiceTests
         device.EmitData(new byte[100]); // a tap — under the 300 ms / 9600-byte gate
         device.CompleteRecording();
 
-        Assert.False(raised);
-        Assert.Equal(TrayIconState.Idle, status.Reported[^1]);
+        raised.Should().BeFalse();
+        status.Reported[^1].Should().Be(TrayIconState.Idle);
     }
 
     [Fact]
@@ -159,8 +159,8 @@ public class AudioCaptureServiceTests
         device.EmitData(new byte[32000]);
         device.CompleteRecording(new InvalidOperationException("device fault"));
 
-        Assert.False(raised);
-        Assert.Equal(TrayIconState.Idle, status.Reported[^1]);
+        raised.Should().BeFalse();
+        status.Reported[^1].Should().Be(TrayIconState.Idle);
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public class AudioCaptureServiceTests
         device.CompleteRecording();
 
         using var reader = new WaveFileReader(new MemoryStream(completed!));
-        Assert.Equal(40000, reader.Length);
+        reader.Length.Should().Be(40000);
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public class AudioCaptureServiceTests
         device.EmitData(new byte[2000]); // ~62 ms: above the 50 ms override, below the 300 ms default gate
         device.CompleteRecording();
 
-        Assert.NotNull(completed); // only passes if the custom duration replaced the 300 ms default
+        completed.Should().NotBeNull(); // only passes if the custom duration replaced the 300 ms default
     }
 
     [Fact]
@@ -218,8 +218,8 @@ public class AudioCaptureServiceTests
         // A leaked/duplicated handler would re-write the chunk and re-report Idle: assert on the
         // outcome (one cycle's bytes, one Idle per cycle), not on whether teardown called -=.
         using var reader = new WaveFileReader(new MemoryStream(completed!));
-        Assert.Equal(32000, reader.Length);
-        Assert.Equal(2, status.Reported.Count(s => s == TrayIconState.Idle));
+        reader.Length.Should().Be(32000);
+        status.Reported.Count(s => s == TrayIconState.Idle).Should().Be(2);
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public class AudioCaptureServiceTests
         service.Start();
         service.Stop();
 
-        Assert.True(device.Stopped);
+        device.Stopped.Should().BeTrue();
     }
 
     [Fact]
@@ -251,7 +251,7 @@ public class AudioCaptureServiceTests
         service.Start();
         service.Dispose();
 
-        Assert.True(device.Disposed);
+        device.Disposed.Should().BeTrue();
     }
 
     private sealed class RecordingStatusReporter : IStatusReporter

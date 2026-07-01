@@ -12,8 +12,8 @@ public class SettingsSavedEventArgsTests
 
         var args = new SettingsSavedEventArgs(settings, glossary);
 
-        Assert.Same(settings, args.Settings);
-        Assert.Same(glossary, args.Glossary);
+        args.Settings.Should().BeSameAs(settings);
+        args.Glossary.Should().BeSameAs(glossary);
     }
 
     [Fact]
@@ -21,6 +21,6 @@ public class SettingsSavedEventArgsTests
     {
         var args = new SettingsSavedEventArgs(new AppSettings(), new Glossary());
 
-        Assert.IsAssignableFrom<EventArgs>(args);
+        args.Should().BeAssignableTo<EventArgs>();
     }
 }

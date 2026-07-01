@@ -9,7 +9,7 @@ public class StartupArgumentsTests
     {
         StartupArguments args = StartupArguments.Parse([]);
 
-        Assert.Null(args.RelaunchAfterProcessId);
+        args.RelaunchAfterProcessId.Should().BeNull();
     }
 
     [Fact]
@@ -17,7 +17,7 @@ public class StartupArgumentsTests
     {
         StartupArguments args = StartupArguments.Parse(["--something", "1234"]);
 
-        Assert.Null(args.RelaunchAfterProcessId);
+        args.RelaunchAfterProcessId.Should().BeNull();
     }
 
     [Fact]
@@ -25,7 +25,7 @@ public class StartupArgumentsTests
     {
         StartupArguments args = StartupArguments.Parse([StartupArguments.RelaunchAfterFlag, "4321"]);
 
-        Assert.Equal(4321, args.RelaunchAfterProcessId);
+        args.RelaunchAfterProcessId.Should().Be(4321);
     }
 
     [Fact]
@@ -33,7 +33,7 @@ public class StartupArgumentsTests
     {
         StartupArguments args = StartupArguments.Parse(["--first", StartupArguments.RelaunchAfterFlag, "77"]);
 
-        Assert.Equal(77, args.RelaunchAfterProcessId);
+        args.RelaunchAfterProcessId.Should().Be(77);
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class StartupArgumentsTests
     {
         StartupArguments args = StartupArguments.Parse([StartupArguments.RelaunchAfterFlag]);
 
-        Assert.Null(args.RelaunchAfterProcessId);
+        args.RelaunchAfterProcessId.Should().BeNull();
     }
 
     [Fact]
@@ -49,13 +49,13 @@ public class StartupArgumentsTests
     {
         StartupArguments args = StartupArguments.Parse([StartupArguments.RelaunchAfterFlag, "not-a-pid"]);
 
-        Assert.Null(args.RelaunchAfterProcessId);
+        args.RelaunchAfterProcessId.Should().BeNull();
     }
 
     [Fact]
     public void ForRelaunchAfter_BuildsFlagFollowedByPid()
     {
-        Assert.Equal("--relaunch-after 4321", StartupArguments.ForRelaunchAfter(4321));
+        StartupArguments.ForRelaunchAfter(4321).Should().Be("--relaunch-after 4321");
     }
 
     [Fact]
@@ -65,6 +65,6 @@ public class StartupArgumentsTests
 
         StartupArguments parsed = StartupArguments.Parse(built.Split(' '));
 
-        Assert.Equal(9090, parsed.RelaunchAfterProcessId);
+        parsed.RelaunchAfterProcessId.Should().Be(9090);
     }
 }

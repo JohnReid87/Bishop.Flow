@@ -33,7 +33,7 @@ public class KeyReleaserTests
 
         releaser.Release([]);
 
-        Assert.Equal(0, sender.CallCount);
+        sender.CallCount.Should().Be(0);
     }
 
     [Fact]
@@ -44,15 +44,15 @@ public class KeyReleaserTests
 
         releaser.Release(KeyReleaser.WinKeys);
 
-        Assert.Equal(1, sender.CallCount);
-        Assert.NotNull(sender.LastEvents);
-        Assert.Equal(KeyReleaser.WinKeys.Count, sender.LastEvents!.Count);
+        sender.CallCount.Should().Be(1);
+        sender.LastEvents.Should().NotBeNull();
+        sender.LastEvents!.Count.Should().Be(KeyReleaser.WinKeys.Count);
         for (int i = 0; i < KeyReleaser.WinKeys.Count; i++)
         {
             KeyboardInput.KeyboardEvent ev = sender.LastEvents[i];
-            Assert.Equal(KeyReleaser.WinKeys[i], ev.VirtualKey);
-            Assert.Equal((ushort)0, ev.ScanCode);
-            Assert.Equal(KEYEVENTF_KEYUP, ev.Flags);
+            ev.VirtualKey.Should().Be(KeyReleaser.WinKeys[i]);
+            ev.ScanCode.Should().Be((ushort)0);
+            ev.Flags.Should().Be(KEYEVENTF_KEYUP);
         }
     }
 
@@ -64,7 +64,7 @@ public class KeyReleaserTests
 
         releaser.Release(KeyReleaser.AllModifiers);
 
-        Assert.Equal(KeyReleaser.AllModifiers.Count, sender.LastEvents!.Count);
+        sender.LastEvents!.Count.Should().Be(KeyReleaser.AllModifiers.Count);
     }
 
     [Fact]
@@ -76,6 +76,6 @@ public class KeyReleaserTests
 
         releaser.Release(KeyReleaser.WinKeys);
 
-        Assert.Equal(1, sender.CallCount);
+        sender.CallCount.Should().Be(1);
     }
 }

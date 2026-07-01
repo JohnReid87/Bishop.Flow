@@ -28,8 +28,8 @@ public class SettingsViewModelTests : IDisposable
     {
         var vm = new SettingsViewModel(Settings(pttKey: 0x42), _store, _glossaryStore);
 
-        Assert.Equal(0x42, vm.PttKey);
-        Assert.False(vm.IsCapturingHotkey);
+        vm.PttKey.Should().Be(0x42);
+        vm.IsCapturingHotkey.Should().BeFalse();
     }
 
     [Fact]
@@ -37,8 +37,8 @@ public class SettingsViewModelTests : IDisposable
     {
         var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
 
-        Assert.Equal(string.Empty, vm.MinClipText);
-        Assert.Equal(string.Empty, vm.GlossaryText);
+        vm.MinClipText.Should().Be(string.Empty);
+        vm.GlossaryText.Should().Be(string.Empty);
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class SettingsViewModelTests : IDisposable
     {
         var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore);
 
-        Assert.Equal("Right Windows", vm.HotkeyButtonLabel);
+        vm.HotkeyButtonLabel.Should().Be("Right Windows");
     }
 
     [Fact]
@@ -56,8 +56,8 @@ public class SettingsViewModelTests : IDisposable
 
         vm.BeginHotkeyCapture();
 
-        Assert.True(vm.IsCapturingHotkey);
-        Assert.Equal("Press a key…", vm.HotkeyButtonLabel);
+        vm.IsCapturingHotkey.Should().BeTrue();
+        vm.HotkeyButtonLabel.Should().Be("Press a key…");
     }
 
     [Fact]
@@ -67,8 +67,8 @@ public class SettingsViewModelTests : IDisposable
 
         bool handled = vm.CaptureHotkey(Key.A, Key.None);
 
-        Assert.False(handled);
-        Assert.Equal(0x5C, vm.PttKey);
+        handled.Should().BeFalse();
+        vm.PttKey.Should().Be(0x5C);
     }
 
     [Fact]
@@ -79,9 +79,9 @@ public class SettingsViewModelTests : IDisposable
 
         bool handled = vm.CaptureHotkey(Key.A, Key.None);
 
-        Assert.True(handled);
-        Assert.Equal(KeyInterop.VirtualKeyFromKey(Key.A), vm.PttKey);
-        Assert.False(vm.IsCapturingHotkey);
+        handled.Should().BeTrue();
+        vm.PttKey.Should().Be(KeyInterop.VirtualKeyFromKey(Key.A));
+        vm.IsCapturingHotkey.Should().BeFalse();
     }
 
     [Fact]
@@ -93,8 +93,8 @@ public class SettingsViewModelTests : IDisposable
         // Alt-combinations arrive as Key.System with the real key on SystemKey.
         bool handled = vm.CaptureHotkey(Key.System, Key.F10);
 
-        Assert.True(handled);
-        Assert.Equal(KeyInterop.VirtualKeyFromKey(Key.F10), vm.PttKey);
+        handled.Should().BeTrue();
+        vm.PttKey.Should().Be(KeyInterop.VirtualKeyFromKey(Key.F10));
     }
 
     [Fact]
@@ -105,9 +105,9 @@ public class SettingsViewModelTests : IDisposable
 
         bool handled = vm.CaptureHotkey(Key.Escape, Key.None);
 
-        Assert.True(handled);
-        Assert.Equal(0x5C, vm.PttKey);
-        Assert.False(vm.IsCapturingHotkey);
+        handled.Should().BeTrue();
+        vm.PttKey.Should().Be(0x5C);
+        vm.IsCapturingHotkey.Should().BeFalse();
     }
 
     [Fact]
@@ -119,9 +119,9 @@ public class SettingsViewModelTests : IDisposable
         // Key.None has no virtual-key code, so the prior binding must survive the guard.
         bool handled = vm.CaptureHotkey(Key.None, Key.None);
 
-        Assert.True(handled);
-        Assert.Equal(0x5C, vm.PttKey);
-        Assert.False(vm.IsCapturingHotkey);
+        handled.Should().BeTrue();
+        vm.PttKey.Should().Be(0x5C);
+        vm.IsCapturingHotkey.Should().BeFalse();
     }
 
     [Fact]
@@ -141,18 +141,18 @@ public class SettingsViewModelTests : IDisposable
 
         bool ok = vm.TrySave();
 
-        Assert.True(ok);
-        Assert.NotNull(raised);
-        Assert.Equal(0x41, raised!.Settings.PushToTalkKey);
-        Assert.Equal("tiny.en", raised.Settings.Model);
-        Assert.Equal(500, raised.Settings.MinimumClipDurationMs);
-        Assert.False(raised.Settings.ShowRecordingIndicator);
-        Assert.Equal("Headset Microphone", raised.Settings.AudioDevice);
-        Assert.Equal(new[] { "MediatR", "CQRS" }, raised.Glossary.Terms);
+        ok.Should().BeTrue();
+        raised.Should().NotBeNull();
+        raised!.Settings.PushToTalkKey.Should().Be(0x41);
+        raised.Settings.Model.Should().Be("tiny.en");
+        raised.Settings.MinimumClipDurationMs.Should().Be(500);
+        raised.Settings.ShowRecordingIndicator.Should().BeFalse();
+        raised.Settings.AudioDevice.Should().Be("Headset Microphone");
+        raised.Glossary.Terms.Should().Equal(new[] { "MediatR", "CQRS" });
 
         // The values must round-trip back through the stores, not just the event.
-        Assert.Equal(0x41, _store.Load().Value.PushToTalkKey);
-        Assert.Equal(new[] { "MediatR", "CQRS" }, _glossaryStore.Load().Terms);
+        _store.Load().Value.PushToTalkKey.Should().Be(0x41);
+        _glossaryStore.Load().Terms.Should().Equal(new[] { "MediatR", "CQRS" });
     }
 
     [Fact]
@@ -171,8 +171,8 @@ public class SettingsViewModelTests : IDisposable
 
         bool ok = vm.TrySave();
 
-        Assert.False(ok);
-        Assert.False(raised);
+        ok.Should().BeFalse();
+        raised.Should().BeFalse();
     }
 
     private static AppSettings Settings(int pttKey = 0x5C) => new() { PushToTalkKey = pttKey };

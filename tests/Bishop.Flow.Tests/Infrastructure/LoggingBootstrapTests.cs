@@ -21,8 +21,8 @@ public class LoggingBootstrapTests : IDisposable
     {
         using Logger logger = LoggingBootstrap.Configure(_paths);
 
-        Assert.NotNull(logger);
-        Assert.Same(logger, Log.Logger);
+        logger.Should().NotBeNull();
+        Log.Logger.Should().BeSameAs(logger);
     }
 
     [Fact]
@@ -35,9 +35,9 @@ public class LoggingBootstrapTests : IDisposable
 
         // The File sink flushes and creates the directory on first write; once the
         // logger is disposed the day-rolling file should exist under LogsDirectory.
-        Assert.True(Directory.Exists(_paths.LogsDirectory));
+        Directory.Exists(_paths.LogsDirectory).Should().BeTrue();
         string[] logs = Directory.GetFiles(_paths.LogsDirectory, "flow-*.log");
-        Assert.NotEmpty(logs);
+        logs.Should().NotBeEmpty();
     }
 
     [Fact]
@@ -53,9 +53,8 @@ public class LoggingBootstrapTests : IDisposable
         // empty or altered template is caught rather than merely a non-empty file.
         string logFile = Assert.Single(Directory.GetFiles(_paths.LogsDirectory, "flow-*.log"));
         string content = File.ReadAllText(logFile);
-        Assert.Matches(
-            @"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} .*\[INF\] probe entry",
-            content);
+        content.Should().MatchRegex(
+            @"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} .*\[INF\] probe entry");
     }
 
     public void Dispose()

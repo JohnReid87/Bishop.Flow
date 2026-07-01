@@ -31,7 +31,7 @@ public class GlossaryStoreTests : IDisposable
     [Fact]
     public void FilePath_IsGlossaryJsonUnderGlossaryDirectory()
     {
-        Assert.Equal(Path.Combine(_paths.GlossaryDirectory, "glossary.json"), _store.FilePath);
+        _store.FilePath.Should().Be(Path.Combine(_paths.GlossaryDirectory, "glossary.json"));
     }
 
     [Fact]
@@ -39,9 +39,9 @@ public class GlossaryStoreTests : IDisposable
     {
         Glossary result = _store.Load();
 
-        Assert.Equal(ExpectedDefaultTerms, result.Terms);
+        result.Terms.Should().Equal(ExpectedDefaultTerms);
         // A missing file is written out so the user has something to edit next time.
-        Assert.True(File.Exists(_store.FilePath));
+        File.Exists(_store.FilePath).Should().BeTrue();
     }
 
     [Fact]
@@ -51,9 +51,9 @@ public class GlossaryStoreTests : IDisposable
 
         Glossary result = _store.Load();
 
-        Assert.Equal(ExpectedDefaultTerms, result.Terms);
+        result.Terms.Should().Equal(ExpectedDefaultTerms);
         // The user's (broken) file is preserved so they can repair it rather than silently lose it.
-        Assert.Equal("{ this is not valid json", File.ReadAllText(_store.FilePath));
+        File.ReadAllText(_store.FilePath).Should().Be("{ this is not valid json");
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class GlossaryStoreTests : IDisposable
         _store.Save(saved);
         Glossary result = _store.Load();
 
-        Assert.Equal(new[] { "MediatR", "CQRS", "vertical slice" }, result.Terms);
+        result.Terms.Should().Equal(new[] { "MediatR", "CQRS", "vertical slice" });
     }
 
     [Fact]
@@ -75,9 +75,9 @@ public class GlossaryStoreTests : IDisposable
         string json = File.ReadAllText(_store.FilePath);
 
         // Indented output spans multiple lines and names the field.
-        Assert.Contains("\n", json);
-        Assert.Contains("Terms", json);
-        Assert.Contains("Kestrel", json);
+        json.Should().Contain("\n");
+        json.Should().Contain("Terms");
+        json.Should().Contain("Kestrel");
     }
 
     [Theory]
@@ -86,7 +86,7 @@ public class GlossaryStoreTests : IDisposable
     [InlineData("[]")]
     public void TryParse_MalformedDocument_ReturnsNull(string json)
     {
-        Assert.Null(JsonFileStore<Glossary>.TryParse(json));
+        JsonFileStore<Glossary>.TryParse(json).Should().BeNull();
     }
 
     public void Dispose()

@@ -7,19 +7,18 @@ public class GlossaryTests
     [Fact]
     public void DefaultTerms_AreTheSeeded_NetVocabulary()
     {
-        Assert.Equal(
+        Glossary.DefaultTerms.Should().Equal(
             new[]
             {
                 ".NET", "MediatR", "CQRS", "EF Core", "DbContext", "Kestrel", "Serilog",
                 "Dapper", "Polly", "vertical slice", "dependency injection", "middleware",
                 "Blazor", "Razor", "NuGet", "Roslyn", "LINQ", "xUnit",
-            },
-            Glossary.DefaultTerms);
+            });
     }
 
     [Fact]
     public void Terms_AreSeededWithTheDefaults()
     {
-        Assert.Equal(Glossary.DefaultTerms, new Glossary().Terms);
+        new Glossary().Terms.Should().Equal(Glossary.DefaultTerms);
     }
 }

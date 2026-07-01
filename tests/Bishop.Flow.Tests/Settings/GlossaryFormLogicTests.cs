@@ -10,7 +10,7 @@ public class GlossaryFormLogicTests
     {
         List<string> terms = GlossaryFormLogic.Parse("  MediatR \n\nCQRS\r\n   \nEF Core");
 
-        Assert.Equal(new[] { "MediatR", "CQRS", "EF Core" }, terms);
+        terms.Should().Equal(new[] { "MediatR", "CQRS", "EF Core" });
     }
 
     [Fact]
@@ -18,25 +18,25 @@ public class GlossaryFormLogicTests
     {
         List<string> terms = GlossaryFormLogic.Parse("MediatR\nmediatr\nCQRS\nMediatR");
 
-        Assert.Equal(new[] { "MediatR", "CQRS" }, terms);
+        terms.Should().Equal(new[] { "MediatR", "CQRS" });
     }
 
     [Fact]
     public void Parse_EmptyText_ReturnsEmptyList()
     {
-        Assert.Empty(GlossaryFormLogic.Parse(""));
+        GlossaryFormLogic.Parse("").Should().BeEmpty();
     }
 
     [Fact]
     public void DescribeBudget_EmptyText_ReportsNoTerms()
     {
-        Assert.Equal("No glossary terms.", GlossaryFormLogic.DescribeBudget(""));
+        GlossaryFormLogic.DescribeBudget("").Should().Be("No glossary terms.");
     }
 
     [Fact]
     public void DescribeBudget_SingleTerm_UsesSingularAndReassures()
     {
-        Assert.Equal("1 term — well within budget.", GlossaryFormLogic.DescribeBudget("MediatR"));
+        GlossaryFormLogic.DescribeBudget("MediatR").Should().Be("1 term — well within budget.");
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class GlossaryFormLogicTests
     {
         string text = string.Join('\n', new[] { "MediatR", "CQRS", "EF Core" });
 
-        Assert.Equal("3 terms — well within budget.", GlossaryFormLogic.DescribeBudget(text));
+        GlossaryFormLogic.DescribeBudget(text).Should().Be("3 terms — well within budget.");
     }
 
     [Fact]
@@ -56,6 +56,6 @@ public class GlossaryFormLogicTests
         string hint = GlossaryFormLogic.DescribeBudget(text);
 
         int kept = GlossaryPrompt.Curate(GlossaryFormLogic.Parse(text)).Count;
-        Assert.Equal($"500 terms — only the first {kept} will be used.", hint);
+        hint.Should().Be($"500 terms — only the first {kept} will be used.");
     }
 }

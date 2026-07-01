@@ -12,7 +12,7 @@ public class RelaunchCoordinatorTests
 
         coordinator.WaitForPriorInstanceExit([]);
 
-        Assert.Empty(process.Waited);
+        process.Waited.Should().BeEmpty();
     }
 
     [Fact]
@@ -23,7 +23,7 @@ public class RelaunchCoordinatorTests
 
         coordinator.WaitForPriorInstanceExit([StartupArguments.RelaunchAfterFlag, "1234"]);
 
-        Assert.Equal(1234, Assert.Single(process.Waited));
+        Assert.Single(process.Waited).Should().Be(1234);
     }
 
     [Fact]
@@ -34,8 +34,8 @@ public class RelaunchCoordinatorTests
 
         bool restarted = coordinator.RequestRestart(executablePath: null, currentProcessId: 42);
 
-        Assert.False(restarted);
-        Assert.Empty(process.Started);
+        restarted.Should().BeFalse();
+        process.Started.Should().BeEmpty();
     }
 
     [Fact]
@@ -46,10 +46,10 @@ public class RelaunchCoordinatorTests
 
         bool restarted = coordinator.RequestRestart(@"C:\Tools\Bishop.Flow\Bishop.Flow.exe", currentProcessId: 42);
 
-        Assert.True(restarted);
+        restarted.Should().BeTrue();
         (string fileName, string arguments) = Assert.Single(process.Started);
-        Assert.Equal(@"C:\Tools\Bishop.Flow\Bishop.Flow.exe", fileName);
-        Assert.Equal("--relaunch-after 42", arguments);
+        fileName.Should().Be(@"C:\Tools\Bishop.Flow\Bishop.Flow.exe");
+        arguments.Should().Be("--relaunch-after 42");
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public class RelaunchCoordinatorTests
 
         bool restarted = coordinator.RequestRestart(@"C:\Tools\Bishop.Flow\Bishop.Flow.exe", currentProcessId: 42);
 
-        Assert.False(restarted);
+        restarted.Should().BeFalse();
     }
 
     private sealed class FakeProcessController : IProcessController

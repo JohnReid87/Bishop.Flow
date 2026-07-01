@@ -13,15 +13,15 @@ public class CaptureClipTests
     [InlineData(0, 0)]
     public void DurationOf_ConvertsBytesToRealTime(long byteCount, double expectedMs)
     {
-        Assert.Equal(expectedMs, CaptureClip.DurationOf(byteCount).TotalMilliseconds, precision: 3);
+        CaptureClip.DurationOf(byteCount).TotalMilliseconds.Should().BeApproximately(expectedMs, 0.001);
     }
 
     [Fact]
     public void DurationOf_BelowThreshold_FailsTheMinDurationGate()
     {
         // 9599 bytes is a hair under 300 ms; 9600 lands exactly on it.
-        Assert.True(CaptureClip.DurationOf(9599) < AudioCaptureService.MinimumClipDuration);
-        Assert.False(CaptureClip.DurationOf(9600) < AudioCaptureService.MinimumClipDuration);
+        (CaptureClip.DurationOf(9599) < AudioCaptureService.MinimumClipDuration).Should().BeTrue();
+        (CaptureClip.DurationOf(9600) < AudioCaptureService.MinimumClipDuration).Should().BeFalse();
     }
 
     [Fact]
@@ -33,11 +33,11 @@ public class CaptureClipTests
         byte[] wav = CaptureClip.BuildWav(pcm);
 
         using var reader = new WaveFileReader(new MemoryStream(wav));
-        Assert.Equal(16000, reader.WaveFormat.SampleRate);
-        Assert.Equal(1, reader.WaveFormat.Channels);
-        Assert.Equal(16, reader.WaveFormat.BitsPerSample);
-        Assert.Equal(pcm.Length, reader.Length);
-        Assert.Equal(1, reader.TotalTime.TotalSeconds, precision: 3);
+        reader.WaveFormat.SampleRate.Should().Be(16000);
+        reader.WaveFormat.Channels.Should().Be(1);
+        reader.WaveFormat.BitsPerSample.Should().Be(16);
+        reader.Length.Should().Be(pcm.Length);
+        reader.TotalTime.TotalSeconds.Should().BeApproximately(1, 0.001);
     }
 
     [Fact]
@@ -47,9 +47,9 @@ public class CaptureClipTests
 
         byte[]? wav = CaptureClip.FromRecording(pcm, error: null, TimeSpan.FromMilliseconds(300));
 
-        Assert.NotNull(wav);
+        wav.Should().NotBeNull();
         using var reader = new WaveFileReader(new MemoryStream(wav!));
-        Assert.Equal(pcm.Length, reader.Length);
+        reader.Length.Should().Be(pcm.Length);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class CaptureClipTests
 
         byte[]? wav = CaptureClip.FromRecording(pcm, error: null, TimeSpan.FromMilliseconds(300));
 
-        Assert.Null(wav);
+        wav.Should().BeNull();
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class CaptureClipTests
 
         byte[]? wav = CaptureClip.FromRecording(pcm, error: null, TimeSpan.FromMilliseconds(300));
 
-        Assert.NotNull(wav);
+        wav.Should().NotBeNull();
     }
 
     [Fact]
@@ -80,6 +80,6 @@ public class CaptureClipTests
         byte[]? wav = CaptureClip.FromRecording(
             pcm, new InvalidOperationException("device fault"), TimeSpan.FromMilliseconds(300));
 
-        Assert.Null(wav);
+        wav.Should().BeNull();
     }
 }

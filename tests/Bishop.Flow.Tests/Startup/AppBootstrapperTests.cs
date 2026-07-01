@@ -27,8 +27,8 @@ public class AppBootstrapperTests
         // completion before the raise returns.
         capture.RaiseCaptureCompleted([1, 2, 3]);
 
-        Assert.Equal([1, 2, 3], Assert.Single(transcription.Received));
-        Assert.Equal("wired transcript", Assert.Single(injector.Injected));
+        Assert.Single(transcription.Received).Should().Equal([1, 2, 3]);
+        Assert.Single(injector.Injected).Should().Be("wired transcript");
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public class AppBootstrapperTests
 
         capture.RaiseCaptureCompleted([1, 2, 3]);
 
-        Assert.Equal("hello world", Assert.Single(injector.Injected));
+        Assert.Single(injector.Injected).Should().Be("hello world");
     }
 
     private sealed class FakeCapture : IAudioCaptureService

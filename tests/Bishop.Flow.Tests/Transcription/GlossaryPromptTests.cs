@@ -7,19 +7,19 @@ public class GlossaryPromptTests
     [Fact]
     public void Build_Null_ReturnsNull()
     {
-        Assert.Null(GlossaryPrompt.Build(null));
+        GlossaryPrompt.Build(null).Should().BeNull();
     }
 
     [Fact]
     public void Build_EmptyList_ReturnsNull()
     {
-        Assert.Null(GlossaryPrompt.Build([]));
+        GlossaryPrompt.Build([]).Should().BeNull();
     }
 
     [Fact]
     public void Build_OnlyBlankTerms_ReturnsNull()
     {
-        Assert.Null(GlossaryPrompt.Build(["", "   ", "\t"]));
+        GlossaryPrompt.Build(["", "   ", "\t"]).Should().BeNull();
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public class GlossaryPromptTests
     {
         string? prompt = GlossaryPrompt.Build(["MediatR", "CQRS", "EF Core"]);
 
-        Assert.Equal("Glossary: MediatR, CQRS, EF Core.", prompt);
+        prompt.Should().Be("Glossary: MediatR, CQRS, EF Core.");
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public class GlossaryPromptTests
     {
         string? prompt = GlossaryPrompt.Build(["  MediatR  ", "", "   ", "CQRS"]);
 
-        Assert.Equal("Glossary: MediatR, CQRS.", prompt);
+        prompt.Should().Be("Glossary: MediatR, CQRS.");
     }
 
     [Fact]
@@ -46,14 +46,14 @@ public class GlossaryPromptTests
         string? prompt = GlossaryPrompt.Build(terms);
 
         // Curation is order-based: the first term always survives, the last never does.
-        Assert.StartsWith("Glossary: LongJargonTerm0,", prompt);
-        Assert.DoesNotContain("LongJargonTerm499", prompt);
+        prompt.Should().StartWith("Glossary: LongJargonTerm0,");
+        prompt.Should().NotContain("LongJargonTerm499");
     }
 
     [Fact]
     public void Curate_Null_ReturnsEmpty()
     {
-        Assert.Empty(GlossaryPrompt.Curate(null));
+        GlossaryPrompt.Curate(null).Should().BeEmpty();
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class GlossaryPromptTests
     {
         IReadOnlyList<string> kept = GlossaryPrompt.Curate(["  MediatR  ", "", "   ", "CQRS"]);
 
-        Assert.Equal(new[] { "MediatR", "CQRS" }, kept);
+        kept.Should().Equal(new[] { "MediatR", "CQRS" });
     }
 
     [Fact]
@@ -72,8 +72,8 @@ public class GlossaryPromptTests
         IReadOnlyList<string> kept = GlossaryPrompt.Curate(terms);
 
         // The curated subset is exactly what Build sends — same earliest-kept, latest-dropped cut.
-        Assert.True(kept.Count is > 0 and < 500);
-        Assert.Equal($"Glossary: {string.Join(", ", kept)}.", GlossaryPrompt.Build(terms));
+        (kept.Count is > 0 and < 500).Should().BeTrue();
+        GlossaryPrompt.Build(terms).Should().Be($"Glossary: {string.Join(", ", kept)}.");
     }
 
     // The following three tests sit a single term on the include/exclude boundary. With the seed
@@ -87,7 +87,7 @@ public class GlossaryPromptTests
     {
         // EstimateTokens(11 + 590) = 201 > 200, so the term is dropped — but only because the seed
         // length is *added* to the budget. Mutating that add to a subtract lets the term slip in.
-        Assert.Empty(GlossaryPrompt.Curate([new string('a', 590)]));
+        GlossaryPrompt.Curate([new string('a', 590)]).Should().BeEmpty();
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public class GlossaryPromptTests
     {
         // EstimateTokens(11 + 588) = 200, so the lone term fits — provided no separator is charged to
         // the first term. Always adding the separator would push it to 201 and drop it.
-        Assert.Single(GlossaryPrompt.Curate([new string('a', 588)]));
+        GlossaryPrompt.Curate([new string('a', 588)]).Should().ContainSingle();
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public class GlossaryPromptTests
     {
         // EstimateTokens(11 + 587) = 200, landing exactly on MaxPromptTokens. The term is kept under
         // the strict `> MaxPromptTokens` check; relaxing it to `>=` would drop the boundary term.
-        Assert.Single(GlossaryPrompt.Curate([new string('a', 587)]));
+        GlossaryPrompt.Curate([new string('a', 587)]).Should().ContainSingle();
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class GlossaryPromptTests
         // and the second term slips in — this is the only case that exercises the separator arm.
         IReadOnlyList<string> kept = GlossaryPrompt.Curate([new string('a', 294), new string('b', 294)]);
 
-        Assert.Single(kept);
+        kept.Should().ContainSingle();
     }
 
     [Theory]
@@ -126,6 +126,6 @@ public class GlossaryPromptTests
     {
         // Independently-computed expectations for (length + 2) / 3, so the assertion pins the actual
         // arithmetic rather than comparing EstimateTokens against its own (possibly mutated) output.
-        Assert.Equal(expectedTokens, GlossaryPrompt.EstimateTokens(new string('a', length)));
+        GlossaryPrompt.EstimateTokens(new string('a', length)).Should().Be(expectedTokens);
     }
 }

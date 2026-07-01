@@ -9,8 +9,8 @@ public class ModelDownloadProgressEventArgsTests
     {
         var args = new ModelDownloadProgressEventArgs("small.en", bytesReceived: 1_024, totalBytes: 466_000_000);
 
-        Assert.Equal("small.en", args.ModelId);
-        Assert.Equal(1_024, args.BytesReceived);
-        Assert.Equal(466_000_000, args.TotalBytes);
+        args.ModelId.Should().Be("small.en");
+        args.BytesReceived.Should().Be(1_024);
+        args.TotalBytes.Should().Be(466_000_000);
     }
 }
