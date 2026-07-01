@@ -40,6 +40,24 @@ public class LoggingBootstrapTests : IDisposable
         Assert.NotEmpty(logs);
     }
 
+    [Fact]
+    public void Configure_WritesEntriesUsingTheOutputTemplate()
+    {
+        using (Logger logger = LoggingBootstrap.Configure(_paths))
+        {
+            logger.Information("probe entry");
+        }
+
+        // Read the single day-rolling file back and pin the meaningful parts of the
+        // output template — timestamp shape, level token, and rendered message — so an
+        // empty or altered template is caught rather than merely a non-empty file.
+        string logFile = Assert.Single(Directory.GetFiles(_paths.LogsDirectory, "flow-*.log"));
+        string content = File.ReadAllText(logFile);
+        Assert.Matches(
+            @"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} .*\[INF\] probe entry",
+            content);
+    }
+
     public void Dispose()
     {
         Log.CloseAndFlush();
