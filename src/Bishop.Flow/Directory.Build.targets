@@ -1,0 +1,35 @@
+<Project>
+
+  <!--
+    Work around NETSDK1022 during WPF markup / design-time builds so mutation
+    testing (Stryker.NET via Buildalyzer) can analyze this project.
+
+    WPF markup compilation (MarkupCompilePass2) builds a generated
+    "<name>_wpftmp.csproj" temporary project to compile the temporary target
+    assembly. That temp project explicitly <Compile>s the generated
+    obj\Debug\<tfm>\**\*.g.cs files, and under Stryker's design-time build those
+    same files end up in @(Compile) a second time, so the SDK's
+    CheckForDuplicateItems task fails the build with NETSDK1022
+    "Duplicate 'Compile' items". A normal (non-design-time) build tolerates this
+    because it self-heals the duplicates; Stryker's build does not, so it aborts.
+
+    The temp project does not import the main .csproj, but it does import this
+    Directory.Build.targets (it lives in the project directory). Only the temp
+    project sets $(_TargetAssemblyProjectName), so scope the fix to it: dedupe
+    @(Compile) just before CheckForDuplicateItems runs. That leaves exactly one
+    entry per source, so the check passes. Normal builds and publish are
+    untouched because the condition is false outside the temp project.
+  -->
+  <Target Name="_DedupeWpfTempCompileItems"
+          BeforeTargets="CheckForDuplicateItems"
+          Condition="'$(_TargetAssemblyProjectName)' != ''">
+    <RemoveDuplicates Inputs="@(Compile)">
+      <Output TaskParameter="Filtered" ItemName="_DedupedWpfCompile" />
+    </RemoveDuplicates>
+    <ItemGroup>
+      <Compile Remove="@(Compile)" />
+      <Compile Include="@(_DedupedWpfCompile)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

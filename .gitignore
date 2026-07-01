@@ -13,6 +13,9 @@
 *.coverage
 coverage/
 
+# Stryker.NET mutation-testing output
+StrykerOutput/
+
 # User / IDE
 *.user
 .vs/
