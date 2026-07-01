@@ -5,8 +5,9 @@
   consumed by the /bish-coverage skill.
 
 .DESCRIPTION
-  1. Runs `dotnet test` with the XPlat Code Coverage collector and
-     coverlet.runsettings, producing a Cobertura XML report under TestResults/.
+  1. Runs `dotnet test` under the Microsoft Testing Platform with its native code
+     coverage (`--coverage`), configured by coverage.settings.xml, producing a
+     Cobertura XML report under TestResults/.
   2. Runs ReportGenerator to produce the human report
      (TestResults/coverage-report/index.html) and Summary.json.
   3. Parses the Cobertura XML and writes the normalized per-class summary at
@@ -28,7 +29,7 @@ $resultsDir    = Join-Path $repoRoot 'TestResults'
 $reportDir     = Join-Path $resultsDir 'coverage-report'
 $summaryPath   = Join-Path $resultsDir 'coverage-summary.json'
 $testProject   = Join-Path $repoRoot 'tests/Bishop.Flow.Tests/Bishop.Flow.Tests.csproj'
-$runSettings   = Join-Path $repoRoot 'coverlet.runsettings'
+$coverageSettings = Join-Path $repoRoot 'coverage.settings.xml'
 
 # ---------------------------------------------------------------------------
 # 1. Clean prior coverage artifacts so we never read a stale report.
@@ -45,9 +46,12 @@ New-Item -ItemType Directory -Force -Path $resultsDir | Out-Null
 # ---------------------------------------------------------------------------
 Write-Host "Running tests with coverage..." -ForegroundColor Cyan
 dotnet test $testProject `
-    --collect:"XPlat Code Coverage" `
-    --settings $runSettings `
-    --results-directory $resultsDir
+    -- `
+    --results-directory $resultsDir `
+    --coverage `
+    --coverage-output-format cobertura `
+    --coverage-output coverage.cobertura.xml `
+    --coverage-settings $coverageSettings
 if ($LASTEXITCODE -ne 0) {
     Write-Error "dotnet test failed (exit $LASTEXITCODE). Fix the suite before scoping coverage work."
     exit $LASTEXITCODE
@@ -84,9 +88,12 @@ Write-Host "Writing $summaryPath..." -ForegroundColor Cyan
 [xml]$xml = Get-Content $cobertura.FullName -Raw
 
 # Cobertura <sources> hold the base directories; class filenames are relative to one of them.
+# Coverlet emits <sources>; MS-coverage omits it and writes absolute filenames instead, so
+# probe for the node rather than dereferencing it (StrictMode throws on a missing property).
 $sourceRoots = @()
-if ($xml.coverage.sources -and $xml.coverage.sources.source) {
-    $sourceRoots = @($xml.coverage.sources.source)
+$sourcesNode = $xml.coverage.SelectSingleNode('sources')
+if ($sourcesNode -and $sourcesNode.source) {
+    $sourceRoots = @($sourcesNode.source)
 }
 
 function Resolve-RepoRelative([string]$filename) {

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Microsoft code-coverage settings for the MTP-native coverage run (see coverage.ps1).
+  Passed to the test host via the `coverage-settings` flag; replaces the retired
+  coverlet.runsettings.
+
+  NOTE: the MS-coverage settings parser rejects XML comments inside the elements below
+  (it accepts them only here, ahead of the root element), so all documentation lives in
+  this block rather than inline.
+
+  The three coverlet exclusion knobs map onto MS-coverage config as follows:
+    coverlet Include        [Bishop.Flow]*  ==> ModulePaths/Include (only the app assembly;
+                                                the test assembly and third-party libs are skipped)
+    coverlet ExcludeByFile  globs           ==> Sources/Exclude
+    coverlet ExcludeByAttribute             ==> Attributes/Exclude
+
+  Excluded sources carry no testable logic: WPF/XAML-generated partials (*.g.cs, *.g.i.cs,
+  *.xaml), assembly metadata (AssemblyInfo.cs), the App bootstrap (App.xaml.cs), and the
+  RecordingIndicatorWindow code-behind (pure WPF shell; its placement/state logic lives in
+  the tested OverlayMetrics/OverlayMotion classes).
+
+  KNOWN DRIFT: coverlet's SkipAutoProps has no MS-coverage equivalent, so a handful of
+  auto-property-only POCOs/records that coverlet dropped now surface in the summary
+  (AppSettings, AudioDeviceOption, JsonFileLoadResult<T>, TrayIconImageFactory.StateProfile).
+  All are fully covered with complexity 1, so /bish-coverage never flags them.
+-->
+<Configuration>
+  <CodeCoverage>
+    <ModulePaths>
+      <Include>
+        <ModulePath>.*[\\/]Bishop\.Flow\.dll$</ModulePath>
+      </Include>
+    </ModulePaths>
+
+    <Sources>
+      <Exclude>
+        <Source>.*\.g\.cs$</Source>
+        <Source>.*\.g\.i\.cs$</Source>
+        <Source>.*\.xaml$</Source>
+        <Source>.*[\\/]AssemblyInfo\.cs$</Source>
+        <Source>.*[\\/]App\.xaml\.cs$</Source>
+        <Source>.*[\\/]RecordingIndicatorWindow\.xaml\.cs$</Source>
+      </Exclude>
+    </Sources>
+
+    <Attributes>
+      <Exclude>
+        <Attribute>^System\.ObsoleteAttribute$</Attribute>
+        <Attribute>^System\.CodeDom\.Compiler\.GeneratedCodeAttribute$</Attribute>
+        <Attribute>^System\.Runtime\.CompilerServices\.CompilerGeneratedAttribute$</Attribute>
+        <Attribute>^System\.Diagnostics\.CodeAnalysis\.ExcludeFromCodeCoverageAttribute$</Attribute>
+      </Exclude>
+    </Attributes>
+  </CodeCoverage>
+</Configuration>
