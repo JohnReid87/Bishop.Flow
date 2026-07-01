@@ -108,7 +108,7 @@ internal sealed class SettingsViewModel
         var settings = SettingsFormLogic.BuildSettings(
             PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled);
 
-        var glossary = new Glossary { Terms = SettingsFormLogic.ParseGlossary(GlossaryText) };
+        var glossary = new Glossary { Terms = GlossaryFormLogic.Parse(GlossaryText) };
 
         try
         {

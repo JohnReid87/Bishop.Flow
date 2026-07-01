@@ -7,9 +7,10 @@ namespace Bishop.Flow.Settings;
 
 /// <summary>
 /// View-independent logic backing <see cref="SettingsWindow"/>: the pure functions that resolve the
-/// audio-device selection, label hotkeys, turn raw form values into a persisted <see cref="AppSettings"/>,
-/// and parse/describe the glossary. Kept out of the code-behind so it stays unit-testable and the window
-/// itself reduces to event wiring and view binding.
+/// audio-device selection, label hotkeys, and turn raw form values into a persisted
+/// <see cref="AppSettings"/>. Glossary parsing/description lives in <see cref="GlossaryFormLogic"/>. Kept
+/// out of the code-behind so it stays unit-testable and the window itself reduces to event wiring and
+/// view binding.
 /// </summary>
 internal static class SettingsFormLogic
 {
@@ -67,47 +68,5 @@ internal static class SettingsFormLogic
             AudioDevice = audioDevice?.DeviceName ?? AppSettings.DefaultAudioDevice,
             DiscordModeEnabled = discordModeEnabled,
         };
-    }
-
-    /// <summary>
-    /// Turns the glossary text box (one term per line) into a clean term list: trims each line, drops
-    /// blanks, and removes case-insensitive duplicates while preserving the first occurrence's order and
-    /// casing.
-    /// </summary>
-    internal static List<string> ParseGlossary(string text)
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var terms = new List<string>();
-        foreach (string line in text.Split('\n'))
-        {
-            string trimmed = line.Trim();
-            if (trimmed.Length > 0 && seen.Add(trimmed))
-            {
-                terms.Add(trimmed);
-            }
-        }
-
-        return terms;
-    }
-
-    /// <summary>
-    /// Describes the glossary box's term count against the prompt budget for the live hint. Reuses
-    /// <see cref="GlossaryPrompt.Curate"/> so the UI and the transcriber agree on what "fits": when every
-    /// term survives curation the hint reassures, and when the tail would be dropped it names how many
-    /// terms will actually prime decoding.
-    /// </summary>
-    internal static string DescribeGlossaryBudget(string text)
-    {
-        List<string> terms = ParseGlossary(text);
-        if (terms.Count == 0)
-        {
-            return "No glossary terms.";
-        }
-
-        int kept = GlossaryPrompt.Curate(terms).Count;
-        string plural = terms.Count == 1 ? "term" : "terms";
-        return kept < terms.Count
-            ? $"{terms.Count} {plural} — only the first {kept} will be used."
-            : $"{terms.Count} {plural} — well within budget.";
     }
 }

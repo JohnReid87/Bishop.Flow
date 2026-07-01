@@ -81,7 +81,7 @@ public partial class SettingsWindow : Window
     }
 
     private void GlossaryBox_TextChanged(object sender, TextChangedEventArgs e) =>
-        GlossaryHint.Text = SettingsFormLogic.DescribeGlossaryBudget(GlossaryBox.Text);
+        GlossaryHint.Text = GlossaryFormLogic.DescribeBudget(GlossaryBox.Text);
 
     private void HotkeyButton_Click(object sender, RoutedEventArgs e)
     {
