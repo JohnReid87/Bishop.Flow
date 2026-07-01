@@ -278,10 +278,14 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
             }
 
             string transcript = CombineSegments(segments);
+            // Keep the transcript text out of the Information sink: it lands in an unencrypted
+            // on-disk log and can carry passwords/PII (CWE-532). Length/duration stay for
+            // troubleshooting; the raw text is available at Debug when explicitly enabled.
             Log.Information(
-                "Transcribed in {Milliseconds:F0} ms: {Transcript}",
-                stopwatch.Elapsed.TotalMilliseconds,
-                transcript);
+                "Transcribed {Length} chars in {Milliseconds:F0} ms",
+                transcript.Length,
+                stopwatch.Elapsed.TotalMilliseconds);
+            Log.Debug("Raw transcript: {Transcript}", transcript);
             return transcript;
         }
         finally

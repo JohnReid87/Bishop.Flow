@@ -171,6 +171,12 @@ internal sealed class DictationPipeline : IDisposable
             transcript = DiscordModeFormatter.Apply(transcript);
         }
 
+        // Debug-only: the final post-transform text about to be injected. Paired with the raw
+        // transcript logged by the transcription service, this makes a text-transformation bug
+        // (Discord/moron mode, punctuation, glossary) chaseable by flipping the level — while
+        // keeping both halves out of the default Information file sink (CWE-532).
+        Log.Debug("Final injected transcript: {Transcript}", transcript);
+
         _injector.Inject(transcript);
     }
 

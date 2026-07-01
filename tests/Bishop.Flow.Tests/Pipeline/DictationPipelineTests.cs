@@ -3,6 +3,9 @@ using Bishop.Flow.Injection;
 using Bishop.Flow.Input;
 using Bishop.Flow.Pipeline;
 using Bishop.Flow.Transcription;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
 
 namespace Bishop.Flow.Tests.Pipeline;
 
@@ -138,6 +141,56 @@ public class DictationPipelineTests
         await pipeline.ProcessCaptureAsync([1, 2, 3]);
 
         Assert.Single(injector.Injected).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ProcessCapture_LogsFinalPostTransformTranscript_AtDebugOnly()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription
+        {
+            IsReady = true,
+            Result = "I'll meet John at 3.5 today, see you.",
+        };
+        var injector = new FakeInjector();
+        // Discord mode on so the injected text is the transformed form — proves the log captures the
+        // final, post-transform text rather than the raw transcript.
+        using var pipeline = new DictationPipeline(capture, transcription, injector, () => true, DiscordForeground);
+        const string expected = "i'll meet john at 3.5 today see you";
+
+        var sink = new CapturingSink();
+        ILogger previous = Log.Logger;
+        Log.Logger = new LoggerConfiguration().MinimumLevel.Debug().WriteTo.Sink(sink).CreateLogger();
+        try
+        {
+            await pipeline.ProcessCaptureAsync([1, 2, 3]);
+        }
+        finally
+        {
+            Log.CloseAndFlush();
+            Log.Logger = previous;
+        }
+
+        // The final injected text must be available at Debug for chasing transform bugs...
+        sink.Events.Should().Contain(e => e.Level == LogEventLevel.Debug && Transcript(e) == expected);
+        // ...but never at Information or above, where it would reach the on-disk file sink (CWE-532).
+        sink.Events.Where(e => e.Level >= LogEventLevel.Information)
+            .Should().NotContain(e => Transcript(e) == expected);
+    }
+
+    // Pulls the {Transcript} structured property off a log event, or null when the event doesn't carry
+    // one — lets the assertions match on the transcript text without depending on message rendering.
+    private static string? Transcript(LogEvent e) =>
+        e.Properties.TryGetValue("Transcript", out LogEventPropertyValue? value)
+        && value is ScalarValue { Value: string s }
+            ? s
+            : null;
+
+    private sealed class CapturingSink : ILogEventSink
+    {
+        public List<LogEvent> Events { get; } = [];
+
+        public void Emit(LogEvent logEvent) => Events.Add(logEvent);
     }
 
     [Fact]
