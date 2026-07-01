@@ -50,6 +50,27 @@ public class DiscordModeFormatterTests
     }
 
     [Fact]
+    public void Apply_StripsLeadingPeriodBeforeDigit()
+    {
+        // A '.' at index 0 has no left neighbour, so the digit that follows can't rescue it.
+        Assert.Equal("5 metres", DiscordModeFormatter.Apply(".5 metres"));
+    }
+
+    [Fact]
+    public void Apply_StripsTrailingPeriodAfterDigit()
+    {
+        // A '.' as the last character has no right neighbour, so the digit before it can't rescue it.
+        Assert.Equal("it is 3", DiscordModeFormatter.Apply("It is 3."));
+    }
+
+    [Fact]
+    public void Apply_StripsPeriodWithLetterLeftDigitRight()
+    {
+        // Only the right neighbour is a digit; the left is a letter, so it isn't digit-sandwiched.
+        Assert.Equal("a5", DiscordModeFormatter.Apply("a.5"));
+    }
+
+    [Fact]
     public void Apply_EmptyString_ReturnsEmpty()
     {
         Assert.Equal(string.Empty, DiscordModeFormatter.Apply(string.Empty));
