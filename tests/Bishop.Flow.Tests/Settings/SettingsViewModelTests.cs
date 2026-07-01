@@ -33,6 +33,15 @@ public class SettingsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Constructor_LeavesFreeTextFieldsEmpty()
+    {
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+
+        Assert.Equal(string.Empty, vm.MinClipText);
+        Assert.Equal(string.Empty, vm.GlossaryText);
+    }
+
+    [Fact]
     public void HotkeyButtonLabel_NotCapturing_DescribesBoundKey()
     {
         var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore);
