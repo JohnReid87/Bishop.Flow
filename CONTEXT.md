@@ -8,9 +8,13 @@
 ## Install & autostart
 
 `install.ps1` at the repo root is the one-command path from a fresh clone to a running,
-auto-starting install. It publishes a self-contained, single-file exe to `C:\Tools\Bishop.Flow\`,
-creates a Startup-folder shortcut for autostart-on-login, and launches the app. Re-running
-republishes cleanly over an existing install.
+auto-starting install. It publishes a self-contained, single-file exe to
+`%LOCALAPPDATA%\Programs\Bishop.Flow\` (a per-user, non-world-writable location; override with
+`-InstallDir`), creates a Startup-folder shortcut for autostart-on-login, and launches the app.
+Re-running republishes cleanly over an existing install. `uninstall.ps1` reverses install.ps1's
+side effects — resolving `InstallDir` the same way — by stopping the app, removing the install
+folder and both shortcuts, and (with confirmation) deleting the `%APPDATA%\Bishop\Flow` and
+`%LOCALAPPDATA%\Bishop\Flow` app data.
 
 ## GPU acceleration (CUDA)
 

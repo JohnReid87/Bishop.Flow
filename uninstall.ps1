@@ -1,0 +1,110 @@
+#requires -Version 5.1
+<#
+.SYNOPSIS
+    Uninstall Bishop.Flow — reverses install.ps1's side effects.
+
+.DESCRIPTION
+    Removes everything install.ps1 creates for the resolved InstallDir:
+      1. Stops the running instance (the autostart shortcut launches one on login).
+      2. Removes the install folder (the published exe + native DLLs).
+      3. Removes the Startup-folder shortcut so the app no longer resurrects on login.
+      4. Removes the Start Menu shortcut.
+      5. Prompts before deleting user/app data — settings, glossary, logs, and the
+         downloaded Whisper model cache — under %APPDATA%\Bishop\Flow and
+         %LOCALAPPDATA%\Bishop\Flow.
+
+    InstallDir is resolved the same way as install.ps1, so uninstall targets whatever
+    install produced. Pass -InstallDir to match a custom install location.
+
+.PARAMETER InstallDir
+    Folder the exe was published to. Defaults to %LOCALAPPDATA%\Programs\Bishop.Flow
+    — the same default install.ps1 uses.
+
+.PARAMETER Force
+    Delete the app data without prompting. Without this, app data is only removed
+    after an interactive confirmation.
+#>
+[CmdletBinding()]
+param(
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Bishop.Flow'),
+    [switch]$Force
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$ExeName = 'Bishop.Flow.exe'
+
+function Write-Step($message) { Write-Host "==> $message" -ForegroundColor Cyan }
+function Write-Ok($message)   { Write-Host "    $message" -ForegroundColor Green }
+
+# --- Stop running instance -----------------------------------------------------------------------
+# A running copy holds an exclusive lock on the exe, so the install dir can't be removed until it
+# exits. install.ps1 stops it for the same reason before republishing.
+$processName = [IO.Path]::GetFileNameWithoutExtension($ExeName)
+$running = Get-Process -Name $processName -ErrorAction SilentlyContinue
+if ($running) {
+    Write-Step 'Stopping the running Bishop.Flow instance'
+    $running | Stop-Process -Force
+    $running | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+    Write-Ok 'Stopped'
+}
+
+# --- Remove install folder -----------------------------------------------------------------------
+if (Test-Path $InstallDir) {
+    Write-Step "Removing install folder $InstallDir"
+    Remove-Item -Path $InstallDir -Recurse -Force
+    Write-Ok 'Removed'
+}
+else {
+    Write-Step "Install folder $InstallDir not present — nothing to remove"
+}
+
+# --- Remove shortcuts ----------------------------------------------------------------------------
+# Same paths install.ps1 writes: Startup for autostart-on-login, per-user Programs for the Start
+# menu. Removing the Startup shortcut is the one that stops the app resurrecting on next login.
+$shortcuts = @(
+    (Join-Path ([Environment]::GetFolderPath('Startup'))  'Bishop.Flow.lnk'),
+    (Join-Path ([Environment]::GetFolderPath('Programs')) 'Bishop.Flow.lnk')
+)
+foreach ($shortcut in $shortcuts) {
+    if (Test-Path $shortcut) {
+        Write-Step "Removing shortcut $shortcut"
+        Remove-Item -Path $shortcut -Force
+        Write-Ok 'Removed'
+    }
+}
+
+# --- App data (settings / glossary / logs / model cache) -----------------------------------------
+# Roaming holds user-authored settings + glossary; Local holds regenerable logs + the downloaded
+# Whisper model cache (which can be hundreds of MB). Mirrors AppPaths.CreateDefault(). Deleting is
+# opt-in — a reinstall reuses this data, so uninstall keeps it unless the user confirms (or -Force).
+$dataRoots = @(
+    (Join-Path $env:APPDATA      'Bishop\Flow'),
+    (Join-Path $env:LOCALAPPDATA 'Bishop\Flow')
+) | Where-Object { Test-Path $_ }
+
+if ($dataRoots) {
+    $remove = $Force
+    if (-not $Force) {
+        Write-Host ''
+        Write-Host 'The following app data still exists (settings, glossary, logs, downloaded models):'
+        $dataRoots | ForEach-Object { Write-Host "    $_" }
+        $answer = Read-Host 'Delete it? [y/N]'
+        $remove = $answer -match '^(y|yes)$'
+    }
+
+    if ($remove) {
+        foreach ($root in $dataRoots) {
+            Write-Step "Removing app data $root"
+            Remove-Item -Path $root -Recurse -Force
+            Write-Ok 'Removed'
+        }
+    }
+    else {
+        Write-Step 'Leaving app data in place'
+    }
+}
+
+Write-Host ''
+Write-Ok 'Bishop.Flow uninstalled.'

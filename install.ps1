@@ -16,11 +16,13 @@
     Re-running republishes cleanly over an existing install with no manual cleanup.
 
 .PARAMETER InstallDir
-    Target folder for the published exe. Defaults to C:\Tools\Bishop.Flow.
+    Target folder for the published exe. Defaults to %LOCALAPPDATA%\Programs\Bishop.Flow
+    — a per-user location that other standard users cannot write, so the native DLLs beside
+    the exe are not a DLL-search-order hijack surface. Overridable for a custom location.
 #>
 [CmdletBinding()]
 param(
-    [string]$InstallDir = 'C:\Tools\Bishop.Flow'
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Bishop.Flow')
 )
 
 Set-StrictMode -Version Latest
