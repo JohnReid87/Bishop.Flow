@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Transcription;
 using Bishop.Flow.Tray;
+using Whisper.net;
 
 namespace Bishop.Flow.Tests.Transcription;
 
@@ -290,6 +291,21 @@ public class WhisperTranscriptionServiceTests
         service.IsReady.Should().BeFalse();
     }
 
+    [Fact]
+    public void Dispose_WithWarmProcessor_DisposesTheProcessor()
+    {
+        // A warm processor must be disposed so the native WhisperProcessor doesn't leak. No test warms
+        // a real GGML model, so the disposal path is reached only through the injected test seam: a fake
+        // processor with an observable Disposed flag lets us assert the behaviour without a mock.
+        var fake = new FakeWhisperProcessor();
+        var service = new WhisperTranscriptionService(
+            new RecordingStatusReporter(), NewPaths(), WhisperModel.SmallEn, fake);
+
+        service.Dispose();
+
+        fake.Disposed.Should().BeTrue();
+    }
+
     private static WhisperTranscriptionService NewService() =>
         new(new RecordingStatusReporter(), NewPaths(), WhisperModel.SmallEn);
 
@@ -317,5 +333,17 @@ public class WhisperTranscriptionServiceTests
         public List<TrayIconState> Reported { get; } = [];
 
         public void Report(TrayIconState state) => Reported.Add(state);
+    }
+
+    // Records disposal through an observable flag so the disposal path can be asserted on behaviour
+    // rather than a mock call-count. ProcessAsync is unused here — the seam exists to reach Dispose.
+    private sealed class FakeWhisperProcessor : IWhisperProcessor
+    {
+        public bool Disposed { get; private set; }
+
+        public IAsyncEnumerable<SegmentData> ProcessAsync(Stream audio, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public void Dispose() => Disposed = true;
     }
 }

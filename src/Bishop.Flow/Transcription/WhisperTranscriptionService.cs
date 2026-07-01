@@ -42,7 +42,7 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
     private readonly SemaphoreSlim _transcribeLock = new(1, 1);
 
     private WhisperFactory? _factory;
-    private WhisperProcessor? _processor;
+    private IWhisperProcessor? _processor;
     // Written on the warm-up/dispose threads and read on the keyboard-hook and capture threads, so
     // both must be volatile or an off-thread reader can see a stale value — a dead PTT (missed _ready)
     // or native inference racing disposal (missed _disposed).
@@ -81,6 +81,18 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
         _paths = paths;
         _model = model;
         _initialPrompt = initialPrompt;
+    }
+
+    /// <summary>
+    /// Test-only constructor that injects an already-warm processor, so the disposal path can be
+    /// exercised without loading a native GGML model — no test warms a real model, so without this
+    /// seam <see cref="_processor"/> is always null and its disposal is never reached.
+    /// </summary>
+    internal WhisperTranscriptionService(
+        IStatusReporter status, AppPaths paths, WhisperModel model, IWhisperProcessor processor)
+        : this(status, paths, model)
+    {
+        _processor = processor;
     }
 
     /// <summary>The on-disk path the cached model lives at for the given model.</summary>
@@ -202,7 +214,9 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
                 builder = builder.WithPrompt(_initialPrompt);
             }
 
-            _processor = builder.Build(); // Token timestamps stay off (the default) — we only need the text.
+            // Token timestamps stay off (the default) — we only need the text. Wrapped in an adapter
+            // so the sealed native processor sits behind the IWhisperProcessor test seam.
+            _processor = new WhisperProcessorAdapter(builder.Build());
         }
         catch (Exception ex)
         {
@@ -365,5 +379,18 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
         _factory?.Dispose();
         _factory = null;
         _transcribeLock.Dispose();
+    }
+
+    /// <summary>
+    /// Adapts the sealed native <see cref="WhisperProcessor"/> to <see cref="IWhisperProcessor"/> so
+    /// the warm processor can be substituted in tests. A thin pass-through: it owns the processor and
+    /// forwards transcription and disposal straight to it.
+    /// </summary>
+    private sealed class WhisperProcessorAdapter(WhisperProcessor processor) : IWhisperProcessor
+    {
+        public IAsyncEnumerable<SegmentData> ProcessAsync(Stream audio, CancellationToken cancellationToken = default) =>
+            processor.ProcessAsync(audio, cancellationToken);
+
+        public void Dispose() => processor.Dispose();
     }
 }
