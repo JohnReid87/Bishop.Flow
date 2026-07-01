@@ -15,17 +15,17 @@ public class AppPathsTests : IDisposable
     }
 
     [Fact]
-    public void SettingsAndGlossary_LiveUnderRoamingRoot()
+    public void SettingsAndGlossary_ResolveToNamedSubdirectoriesOfRoamingRoot()
     {
-        Assert.StartsWith(_paths.RoamingRoot, _paths.SettingsDirectory);
-        Assert.StartsWith(_paths.RoamingRoot, _paths.GlossaryDirectory);
+        Assert.Equal(Path.Combine(_paths.RoamingRoot, "settings"), _paths.SettingsDirectory);
+        Assert.Equal(Path.Combine(_paths.RoamingRoot, "glossary"), _paths.GlossaryDirectory);
     }
 
     [Fact]
-    public void ModelsAndLogs_LiveUnderLocalRoot()
+    public void ModelsAndLogs_ResolveToNamedSubdirectoriesOfLocalRoot()
     {
-        Assert.StartsWith(_paths.LocalRoot, _paths.ModelsDirectory);
-        Assert.StartsWith(_paths.LocalRoot, _paths.LogsDirectory);
+        Assert.Equal(Path.Combine(_paths.LocalRoot, "models"), _paths.ModelsDirectory);
+        Assert.Equal(Path.Combine(_paths.LocalRoot, "logs"), _paths.LogsDirectory);
     }
 
     [Fact]
