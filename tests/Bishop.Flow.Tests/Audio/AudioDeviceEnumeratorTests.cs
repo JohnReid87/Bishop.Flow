@@ -60,6 +60,24 @@ public class AudioDeviceEnumeratorTests
     }
 
     [Fact]
+    public void ResolveDeviceNumber_NullProvider_DoesNotMatchAnyDeviceName()
+    {
+        // A null provider must fall back to the empty (system-default) name, not to a literal that could
+        // accidentally match a real device — so the scan finds nothing and resolves to device 0.
+        IReadOnlyList<string> devices = ["Webcam Mic", "Stryker was here!"];
+        Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber((Func<string>?)null, devices));
+    }
+
+    [Fact]
+    public void ResolveDeviceNumber_EmptyName_ShortCircuitsBeforeScanningEmptyNamedDevices()
+    {
+        // An empty saved name means "system default" and must resolve to device 0 up front, even when an
+        // empty-named device sits at a non-zero index that the fall-through scan would otherwise match.
+        IReadOnlyList<string> devices = ["Webcam Mic", ""];
+        Assert.Equal(0, AudioDeviceEnumerator.ResolveDeviceNumber("", devices));
+    }
+
+    [Fact]
     public void EnumerateOptions_PrependsSystemDefaultThenEachDevice()
     {
         IReadOnlyList<AudioDeviceOption> options = AudioDeviceEnumerator.EnumerateOptions(Devices);
