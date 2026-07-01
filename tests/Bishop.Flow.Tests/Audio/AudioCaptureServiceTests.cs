@@ -181,6 +181,48 @@ public class AudioCaptureServiceTests
     }
 
     [Fact]
+    public void RecordingStopped_CustomMinDuration_HonoursOverrideBelowDefaultGate()
+    {
+        var device = new FakeCaptureDevice();
+        using var service = new AudioCaptureService(
+            new RecordingStatusReporter(),
+            new FakeCaptureDeviceFactory(device),
+            minimumClipDuration: TimeSpan.FromMilliseconds(50));
+        byte[]? completed = null;
+        service.CaptureCompleted += (_, wav) => completed = wav;
+
+        service.Start();
+        device.EmitData(new byte[2000]); // ~62 ms: above the 50 ms override, below the 300 ms default gate
+        device.CompleteRecording();
+
+        Assert.NotNull(completed); // only passes if the custom duration replaced the 300 ms default
+    }
+
+    [Fact]
+    public void SecondCaptureCycle_OnSameDevice_DoesNotLeakDeviceSubscriptions()
+    {
+        var status = new RecordingStatusReporter();
+        var device = new FakeCaptureDevice();
+        using var service = new AudioCaptureService(status, new FakeCaptureDeviceFactory(device));
+        byte[]? completed = null;
+        service.CaptureCompleted += (_, wav) => completed = wav;
+
+        service.Start();
+        device.EmitData(new byte[32000]);
+        device.CompleteRecording();
+
+        service.Start();
+        device.EmitData(new byte[32000]);
+        device.CompleteRecording();
+
+        // A leaked/duplicated handler would re-write the chunk and re-report Idle: assert on the
+        // outcome (one cycle's bytes, one Idle per cycle), not on whether teardown called -=.
+        using var reader = new WaveFileReader(new MemoryStream(completed!));
+        Assert.Equal(32000, reader.Length);
+        Assert.Equal(2, status.Reported.Count(s => s == TrayIconState.Idle));
+    }
+
+    [Fact]
     public void Stop_ForwardsToTheDevice()
     {
         var device = new FakeCaptureDevice();
