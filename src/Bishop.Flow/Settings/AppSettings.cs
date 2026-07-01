@@ -6,7 +6,13 @@ namespace Bishop.Flow.Settings;
 /// carries the application defaults, so a missing or unreadable file falls back to sensible
 /// values without any extra plumbing.
 /// </summary>
-internal sealed class AppSettings
+/// <remarks>
+/// Immutable: properties are <c>init</c>-only, so every change goes through a single
+/// replace-whole-instance path (a <c>with</c>-update, then swap the cached field). This keeps one
+/// mutation style for the object — an in-place setter and a wholesale swap no longer coexist, which
+/// removed an easy source of a stale/lost field when a setting is next added.
+/// </remarks>
+internal sealed record AppSettings
 {
     /// <summary>Virtual-key code for the push-to-talk key. Defaults to Right Windows (<c>VK_RWIN</c>).</summary>
     public const int DefaultPushToTalkKey = 0x5C;
@@ -27,19 +33,19 @@ internal sealed class AppSettings
     public const bool DefaultDiscordModeEnabled = false;
 
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
-    public int PushToTalkKey { get; set; } = DefaultPushToTalkKey;
+    public int PushToTalkKey { get; init; } = DefaultPushToTalkKey;
 
     /// <summary>Captures shorter than this (in ms) are discarded as accidental taps.</summary>
-    public int MinimumClipDurationMs { get; set; } = DefaultMinimumClipDurationMs;
+    public int MinimumClipDurationMs { get; init; } = DefaultMinimumClipDurationMs;
 
     /// <summary>
     /// Whisper model id — one of <c>tiny.en</c> / <c>base.en</c> / <c>small.en</c>. The
     /// latency-vs-accuracy lever; unknown values fall back to the default at load time.
     /// </summary>
-    public string Model { get; set; } = DefaultModel;
+    public string Model { get; init; } = DefaultModel;
 
     /// <summary>Whether to show the cursor-anchored pulsing dot while recording and transcribing.</summary>
-    public bool ShowRecordingIndicator { get; set; } = DefaultShowRecordingIndicator;
+    public bool ShowRecordingIndicator { get; init; } = DefaultShowRecordingIndicator;
 
     /// <summary>
     /// Name of the input device to capture from (e.g. a headset's product name). Empty follows the
@@ -47,12 +53,12 @@ internal sealed class AppSettings
     /// shift on plug/unplug; the name is resolved to an index at capture time, falling back to the
     /// default when the saved device is absent.
     /// </summary>
-    public string AudioDevice { get; set; } = DefaultAudioDevice;
+    public string AudioDevice { get; init; } = DefaultAudioDevice;
 
     /// <summary>
     /// Whether Discord mode is on. When set, dictated text is lowercased and punctuation-stripped, but
     /// only while a Discord client is the foreground window (the transform is a no-op everywhere else),
     /// so leaving it on is safe. Persisted because that scoping makes it harmless outside Discord.
     /// </summary>
-    public bool DiscordModeEnabled { get; set; } = DefaultDiscordModeEnabled;
+    public bool DiscordModeEnabled { get; init; } = DefaultDiscordModeEnabled;
 }

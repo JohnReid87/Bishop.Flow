@@ -363,7 +363,9 @@ public partial class App : Application
     private void OnDiscordModeToggled(object? sender, bool enabled)
     {
         _discordMode = enabled;
-        _settings.DiscordModeEnabled = enabled;
+        // AppSettings is immutable: replace the whole cached instance via a with-update rather than
+        // mutating in place, so this toggle and the SettingsSaved path share one mutation style.
+        _settings = _settings with { DiscordModeEnabled = enabled };
         _settingsStore?.Save(_settings);
         _tray?.ShowBalloon("Bishop Flow", $"Discord mode {(enabled ? "on" : "off")}");
     }
