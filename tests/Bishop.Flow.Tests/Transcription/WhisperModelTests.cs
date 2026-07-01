@@ -15,6 +15,28 @@ public class WhisperModelTests
         Assert.Equal(expected, WhisperModel.FromId(id).GgmlType);
     }
 
+    [Theory]
+    [InlineData("tiny.en", "Tiny — fastest", "ggml-tiny.en.bin")]
+    [InlineData("base.en", "Base — balanced", "ggml-base.en.bin")]
+    [InlineData("small.en", "Small — accurate", "ggml-small.en.bin")]
+    [InlineData("medium.en", "Medium — most accurate (GPU)", "ggml-medium.en.bin")]
+    public void FromId_KnownId_ExposesTheModelMetadata(string id, string displayName, string fileName)
+    {
+        var model = WhisperModel.FromId(id);
+
+        Assert.Equal(id, model.Id);
+        Assert.Equal(displayName, model.DisplayName);
+        Assert.Equal(fileName, model.FileName);
+    }
+
+    [Fact]
+    public void SmallEn_ResolvesByItsOwnId_NotTheDefaultFallback()
+    {
+        // FromId falls back to Default (== SmallEn), so a blanked SmallEn.Id would still resolve
+        // to the right record. Pin the literal id directly to observe that lookup key.
+        Assert.Equal("small.en", WhisperModel.SmallEn.Id);
+    }
+
     [Fact]
     public void FromId_IsCaseInsensitive()
     {
