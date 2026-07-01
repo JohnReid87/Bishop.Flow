@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Bishop.Flow.Audio;
 using Bishop.Flow.Transcription;
+using Whisper.net.LibraryLoader;
 
 namespace Bishop.Flow.Settings;
 
@@ -35,12 +36,21 @@ public partial class SettingsWindow : Window
     /// </summary>
     internal event EventHandler<SettingsSavedEventArgs>? SettingsSaved;
 
-    internal SettingsWindow(AppSettings settings, SettingsStore store, Glossary glossary, GlossaryStore glossaryStore)
+    internal SettingsWindow(
+        AppSettings settings,
+        SettingsStore store,
+        Glossary glossary,
+        GlossaryStore glossaryStore,
+        Task<RuntimeLibrary?> backendResolved)
     {
         _vm = new SettingsViewModel(settings, store, glossaryStore);
         _vm.SettingsSaved += (_, e) => SettingsSaved?.Invoke(this, e);
 
         InitializeComponent();
+
+        // The backend label starts at "Detecting…" (set in XAML) and updates in place once warm-up
+        // resolves, so opening the window mid-warm-up still lands on the real value without reopening.
+        _ = ShowBackendAsync(backendResolved);
 
         UpdateHotkeyButton();
 
@@ -57,6 +67,25 @@ public partial class SettingsWindow : Window
         GlossaryBox.Text = string.Join(Environment.NewLine, glossary.Terms);
 
         PreviewKeyDown += OnPreviewKeyDown;
+    }
+
+    /// <summary>
+    /// Awaits the transcription service's resolved backend and shows it live: the reused
+    /// <see cref="WhisperBackendDiagnostics.DescribeBackend"/> string on success, or "Unavailable" if
+    /// warm-up faulted (the model never loaded). Called on the UI thread, so the continuation resumes
+    /// there and updates the label in place. Awaiting an already-resolved task simply updates at once.
+    /// </summary>
+    private async Task ShowBackendAsync(Task<RuntimeLibrary?> backendResolved)
+    {
+        try
+        {
+            RuntimeLibrary? backend = await backendResolved;
+            BackendLabel.Text = WhisperBackendDiagnostics.DescribeBackend(backend);
+        }
+        catch
+        {
+            BackendLabel.Text = "Unavailable";
+        }
     }
 
     // The native caption isn't reached by the XAML theme, so flip it to dark once the HWND exists.

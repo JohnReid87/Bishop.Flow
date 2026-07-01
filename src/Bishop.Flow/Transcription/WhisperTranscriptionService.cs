@@ -41,6 +41,12 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
     // so serialize it in case a second capture finishes while a prior one is still transcribing.
     private readonly SemaphoreSlim _transcribeLock = new(1, 1);
 
+    // Completes with the runtime Whisper.net actually loaded once warm-up finishes, or faults if
+    // warm-up fails. Runs continuations asynchronously so a UI-thread awaiter (the settings window)
+    // never has its continuation invoked inline on the background warm-up thread.
+    private readonly TaskCompletionSource<RuntimeLibrary?> _backendResolved =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     private WhisperFactory? _factory;
     private IWhisperProcessor? _processor;
     // Written on the warm-up/dispose threads and read on the keyboard-hook and capture threads, so
@@ -51,6 +57,13 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
 
     /// <summary>Whether the model is loaded and ready to transcribe. PTT stays inert until true.</summary>
     public bool IsReady => _ready;
+
+    /// <summary>
+    /// Completes with the inference backend Whisper.net loaded once <see cref="WarmUpAsync"/> succeeds,
+    /// or faults if warm-up fails. Starts incomplete, so an observer (the settings window) can await it
+    /// and update its display in place whether it opens before or after warm-up resolves.
+    /// </summary>
+    public Task<RuntimeLibrary?> BackendResolved => _backendResolved.Task;
 
     /// <summary>Raised once the model is loaded and warm.</summary>
     public event EventHandler? ModelReady;
@@ -163,6 +176,7 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
             {
                 Log.Error(ex, "Whisper model download failed");
                 _status.Report(TrayIconState.Idle);
+                _backendResolved.TrySetException(ex);
                 ModelDownloadFailed?.Invoke(this, EventArgs.Empty);
                 return;
             }
@@ -179,9 +193,14 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
         {
             _factory = await Task.Run(() => WhisperFactory.FromPath(modelPath));
 
+            // Capture the backend the native load selected — RuntimeOptions.LoadedLibrary is process
+            // state, so read it once here and reuse it for the log, the redist warning, and the
+            // resolved-backend value the settings window observes.
+            RuntimeLibrary? loadedLibrary = RuntimeOptions.LoadedLibrary;
+
             Log.Information(
                 "Whisper inference backend: {Backend}",
-                WhisperBackendDiagnostics.DescribeBackend(RuntimeOptions.LoadedLibrary));
+                WhisperBackendDiagnostics.DescribeBackend(loadedLibrary));
 
             // A CPU load on a machine with an NVIDIA GPU means the CUDA redist DLLs are missing — warn
             // with the exact fix rather than silently running slow. The nvidia-smi probe only runs on
@@ -189,7 +208,7 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
             // background thread because this continuation resumes on the UI thread: nvidia-smi can block
             // for seconds (or hang) when the driver is busy, and doing it inline would freeze the tray
             // and the push-to-talk keyboard hook, which share this thread's message pump.
-            if (RuntimeOptions.LoadedLibrary == RuntimeLibrary.Cpu)
+            if (loadedLibrary == RuntimeLibrary.Cpu)
             {
                 string? redistWarning = await Task.Run(
                     () => WhisperBackendDiagnostics.DescribeMissingCudaRedist(
@@ -217,12 +236,17 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
             // Token timestamps stay off (the default) — we only need the text. Wrapped in an adapter
             // so the sealed native processor sits behind the IWhisperProcessor test seam.
             _processor = new WhisperProcessorAdapter(builder.Build());
+
+            // The model is fully loaded and built — publish the backend so an observer awaiting
+            // BackendResolved can display it.
+            _backendResolved.TrySetResult(loadedLibrary);
         }
         catch (Exception ex)
         {
             // Stryker disable once all : diagnostic Log.Error side-effect with no observable output through the public API (equivalent mutant)
             Log.Error(ex, "Whisper model load failed ({Model})", _model.Id);
             _status.Report(TrayIconState.Idle);
+            _backendResolved.TrySetException(ex);
             ModelLoadFailed?.Invoke(this, EventArgs.Empty);
             return;
         }

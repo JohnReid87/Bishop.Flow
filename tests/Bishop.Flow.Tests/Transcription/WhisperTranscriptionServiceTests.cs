@@ -48,6 +48,52 @@ public class WhisperTranscriptionServiceTests
     }
 
     [Fact]
+    public void BackendResolved_BeforeWarmUp_IsNotComplete()
+    {
+        // The settings window keys "Detecting…" off the resolved-backend task still being pending, so
+        // it must start incomplete before warm-up runs.
+        var service = NewService();
+        try
+        {
+            service.BackendResolved.IsCompleted.Should().BeFalse();
+        }
+        finally
+        {
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task WarmUpAsync_CorruptModelFile_FaultsBackendResolved()
+    {
+        // A failed load leaves no backend to report; the resolved-backend task faults so an observer
+        // (the settings window) shows "Unavailable" rather than hanging on "Detecting…".
+        string root = Path.Combine(Path.GetTempPath(), "bishop-flow-tests", Guid.NewGuid().ToString("N"));
+        var paths = new AppPaths(root, root);
+        paths.EnsureDirectoriesExist();
+        File.WriteAllBytes(
+            Path.Combine(paths.ModelsDirectory, WhisperModel.SmallEn.FileName),
+            new byte[] { 0x00, 0x01, 0x02, 0x03 }); // not a valid GGML model — FromPath throws.
+
+        var service = new WhisperTranscriptionService(new RecordingStatusReporter(), paths, WhisperModel.SmallEn);
+
+        try
+        {
+            await service.WarmUpAsync();
+
+            service.BackendResolved.IsFaulted.Should().BeTrue();
+            // Touch the fault so the task's exception is observed, not left to surface later as an
+            // unobserved-task-exception during finalization.
+            service.BackendResolved.Exception.Should().NotBeNull();
+        }
+        finally
+        {
+            service.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ResolveModelPath_SitsUnderModelsDirectoryWithModelFileName()
     {
         var paths = new AppPaths(Path.Combine(Path.GetTempPath(), "roaming"), Path.Combine(Path.GetTempPath(), "local"));

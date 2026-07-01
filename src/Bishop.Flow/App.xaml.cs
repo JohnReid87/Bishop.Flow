@@ -13,6 +13,7 @@ using Bishop.Flow.Tray;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
+using Whisper.net.LibraryLoader;
 
 namespace Bishop.Flow;
 
@@ -349,7 +350,12 @@ public partial class App : Application
             return;
         }
 
-        _settingsWindow = new SettingsWindow(_settings, _settingsStore, _glossary, _glossaryStore);
+        // Hand the window the transcription service's resolved-backend task so it can show which
+        // backend Whisper.net loaded (or "Detecting…" until warm-up finishes). Fall back to an
+        // already-detecting task on the off chance the dictation graph isn't up yet.
+        Task<RuntimeLibrary?> backendResolved =
+            _transcription?.BackendResolved ?? new TaskCompletionSource<RuntimeLibrary?>().Task;
+        _settingsWindow = new SettingsWindow(_settings, _settingsStore, _glossary, _glossaryStore, backendResolved);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.RestartRequested += (_, _) => RequestRestart();
         // Keep our cached copies current so reopening the window reflects the just-saved values,
