@@ -175,6 +175,12 @@ public class SettingsViewModelTests : IDisposable
         raised.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("", "system default")]
+    [InlineData("Headset Microphone", "Headset Microphone")]
+    public void DescribeAudioDevice_ReturnsDeviceNameOrDefaultLabel(string device, string expected)
+        => SettingsViewModel.DescribeAudioDevice(device).Should().Be(expected);
+
     private static AppSettings Settings(int pttKey = 0x5C) => new() { PushToTalkKey = pttKey };
 
     public void Dispose()

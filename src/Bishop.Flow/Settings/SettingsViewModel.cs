@@ -117,7 +117,7 @@ internal sealed class SettingsViewModel
             Log.Information(
                 "Settings saved (key {Key}, model {Model}, device {Device}, minClip {MinClip} ms, {GlossaryCount} glossary terms)",
                 settings.PushToTalkKey, settings.Model,
-                settings.AudioDevice.Length == 0 ? "system default" : settings.AudioDevice,
+                DescribeAudioDevice(settings.AudioDevice),
                 settings.MinimumClipDurationMs, glossary.Terms.Count);
             SettingsSaved?.Invoke(this, new SettingsSavedEventArgs(settings, glossary));
             return true;
@@ -128,4 +128,11 @@ internal sealed class SettingsViewModel
             return false;
         }
     }
+
+    /// <summary>
+    /// The log-friendly label for a chosen audio device: the empty string (system default) reads as
+    /// "system default", any explicit device name passes through unchanged.
+    /// </summary>
+    internal static string DescribeAudioDevice(string audioDevice) =>
+        audioDevice.Length == 0 ? "system default" : audioDevice;
 }

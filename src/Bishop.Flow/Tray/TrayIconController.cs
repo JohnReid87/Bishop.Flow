@@ -165,6 +165,7 @@ public sealed class TrayIconController : IDisposable
         if (_frames.Count <= 1)
         {
             _surface.StopAnimation();
+            // Stryker disable once all : ApplyState already reset _frameIndex/Icon to _frames[0] before any stale tick could land; fall-through recomputes identical values (equivalent mutant)
             return;
         }
 

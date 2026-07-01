@@ -206,6 +206,7 @@ public sealed class WhisperTranscriptionService : ITranscriptionService, IDispos
         }
         catch (Exception ex)
         {
+            // Stryker disable once all : diagnostic Log.Error side-effect with no observable output through the public API (equivalent mutant)
             Log.Error(ex, "Whisper model load failed ({Model})", _model.Id);
             _status.Report(TrayIconState.Idle);
             ModelLoadFailed?.Invoke(this, EventArgs.Empty);
