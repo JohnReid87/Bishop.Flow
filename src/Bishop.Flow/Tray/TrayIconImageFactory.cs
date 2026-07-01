@@ -179,7 +179,7 @@ public static class TrayIconImageFactory
     /// <paramref name="centre"/>/<paramref name="radius"/>, starting at <paramref name="startDeg"/>
     /// (0° = 3 o'clock, increasing clockwise).
     /// </summary>
-    private static Geometry Arc(Point centre, double radius, double startDeg, double sweepDeg)
+    internal static Geometry Arc(Point centre, double radius, double startDeg, double sweepDeg)
     {
         Point start = PointOnCircle(centre, radius, startDeg);
         Point end = PointOnCircle(centre, radius, startDeg + sweepDeg);
@@ -198,7 +198,7 @@ public static class TrayIconImageFactory
         return geometry;
     }
 
-    private static Point PointOnCircle(Point centre, double radius, double degrees)
+    internal static Point PointOnCircle(Point centre, double radius, double degrees)
     {
         double radians = degrees * Math.PI / 180.0;
         return new Point(centre.X + radius * Math.Cos(radians), centre.Y + radius * Math.Sin(radians));
