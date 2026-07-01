@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.Windows;
-using System.Windows.Threading;
 using Bishop.Flow.Audio;
 using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Injection;
@@ -8,6 +6,7 @@ using Bishop.Flow.Input;
 using Bishop.Flow.Overlay;
 using Bishop.Flow.Pipeline;
 using Bishop.Flow.Settings;
+using Bishop.Flow.Startup;
 using Bishop.Flow.Transcription;
 using Bishop.Flow.Tray;
 using Serilog;
@@ -23,11 +22,10 @@ public partial class App : Application
 {
     private const string InstanceName = "Bishop.Flow";
 
-    /// <summary>
-    /// Command-line flag a "Save &amp; Restart" relaunch passes, followed by the prior process id, so
-    /// the fresh copy waits for the old one to release the single-instance mutex before claiming it.
-    /// </summary>
-    private const string RelaunchAfterArg = "--relaunch-after";
+    // The relaunch/single-instance handshake, factored out so its wait/restart decisions are testable
+    // over a process seam (see RelaunchCoordinator). Created here so RequestRestart can run before
+    // OnStartup completes.
+    private readonly RelaunchCoordinator _relaunch = new(new SystemProcessController());
 
     private SingleInstanceGuard? _instanceGuard;
     private Logger? _logger;
@@ -43,6 +41,7 @@ public partial class App : Application
     private AudioCaptureService? _audioCapture;
     private WhisperTranscriptionService? _transcription;
     private DictationPipeline? _pipeline;
+    private AppServices? _services;
 
     /// <summary>
     /// Whether Discord mode (lowercase, punctuation-light output while Discord is foreground) is on.
@@ -68,7 +67,7 @@ public partial class App : Application
         // A "Save & Restart" relaunch starts this copy while the old one is still shutting down.
         // Wait for it to release the single-instance mutex first, or we would see ourselves as a
         // second instance and exit immediately, leaving the user with no running app.
-        WaitForPriorInstanceExit(e.Args);
+        _relaunch.WaitForPriorInstanceExit(e.Args);
 
         _instanceGuard = new SingleInstanceGuard(InstanceName);
         if (!_instanceGuard.IsFirstInstance)
@@ -120,75 +119,44 @@ public partial class App : Application
             _recordingIndicator = new RecordingIndicatorWindow(TrayState);
         }
 
-        // Constructed on the UI thread so NAudio marshals its capture callbacks back here.
-        // The device provider closes over the _settings field (kept current after a save, card 40) so a
-        // changed input device applies on the next capture without a restart.
-        _audioCapture = new AudioCaptureService(
+        // Build the dictation service graph outside the WPF plumbing (see AppBootstrapper). The text
+        // injector is constructed here because it needs the UI Dispatcher — the one WPF dependency the
+        // composition root keeps out; it pastes onto this STA thread. The device / Discord-mode /
+        // foreground delegates are read live so a settings save, the tray's toggle, and the focused app
+        // all take effect on the next dictation without a restart.
+        var injector = new TextInjector(Dispatcher);
+        _services = AppBootstrapper.Build(
             TrayState,
-            TimeSpan.FromMilliseconds(Math.Max(0, _settings.MinimumClipDurationMs)),
-            () => _settings.AudioDevice);
+            paths,
+            _settings,
+            _glossary,
+            injector,
+            () => _settings.AudioDevice,
+            () => _discordMode,
+            () => ForegroundWindow.IsDiscord(ForegroundWindow.ProcessName()));
+
+        _audioCapture = _services.Capture;
         _audioCapture.MicrophoneUnavailable += OnMicrophoneUnavailable;
 
-        // Loads the Whisper model warm. Fire-and-forget: the tray shows the downloading/loading
-        // state and PTT stays inert until IsReady flips true.
-        string? glossaryPrompt = GlossaryPrompt.Build(_glossary.Terms);
-        _transcription = new WhisperTranscriptionService(
-            TrayState, paths, WhisperModel.FromId(_settings.Model), glossaryPrompt);
+        _transcription = _services.Transcription;
         _transcription.DownloadStarted += OnDownloadStarted;
         _transcription.DownloadProgressChanged += OnDownloadProgressChanged;
         _transcription.ModelReady += OnModelReady;
         _transcription.ModelDownloadFailed += OnModelDownloadFailed;
         _transcription.ModelLoadFailed += OnModelLoadFailed;
-        // WarmUpAsync surfaces expected failures via events; a continuation logs anything unexpected
-        // so the task is never silently discarded and left faulted.
+        // Loads the Whisper model warm. Fire-and-forget: the tray shows the downloading/loading state
+        // and PTT stays inert until IsReady flips true. WarmUpAsync surfaces expected failures via
+        // events; a continuation logs anything unexpected so the task is never silently left faulted.
         _ = _transcription.WarmUpAsync().ContinueWith(
             t => Log.Error(t.Exception, "Whisper warm-up faulted"),
             TaskContinuationOptions.OnlyOnFaulted);
 
-        // Pastes the finished transcript into the focused field. Given the UI Dispatcher so its
-        // clipboard set runs on this STA thread.
-        var injector = new TextInjector(Dispatcher);
-
-        // The pipeline owns the PTT -> capture -> transcribe -> inject wiring; App just builds the
-        // services and hands them over. The Discord-mode flag and the foreground-window check are read
-        // through closures so the tray's live toggle and the focused app both take effect on the next
-        // dictation — the formatter only fires when the toggle is on and Discord is foreground.
-        _pipeline = new DictationPipeline(
-            _audioCapture,
-            _transcription,
-            injector,
-            () => _discordMode,
-            () => ForegroundWindow.IsDiscord(ForegroundWindow.ProcessName()));
+        _pipeline = _services.Pipeline;
 
         // Installed on the UI thread so its low-level callbacks ride the WPF message pump.
         _pttHook = new PushToTalkHook(_settings.PushToTalkKey, _keyReleaser);
         _pipeline.Attach(_pttHook);
         _pttHook.Install();
-    }
-
-    /// <summary>
-    /// When launched by a "Save &amp; Restart" relaunch, blocks until the prior process exits so its
-    /// single-instance mutex is released. Bounded so a wedged old process can never hang startup —
-    /// the worst case is the guard then treating this launch as a second instance, which is no worse
-    /// than today. A no-op on a normal launch (no flag) or if the prior process is already gone.
-    /// </summary>
-    private static void WaitForPriorInstanceExit(string[] args)
-    {
-        int flagIndex = Array.IndexOf(args, RelaunchAfterArg);
-        if (flagIndex < 0 || flagIndex + 1 >= args.Length || !int.TryParse(args[flagIndex + 1], out int priorPid))
-        {
-            return;
-        }
-
-        try
-        {
-            using Process prior = Process.GetProcessById(priorPid);
-            prior.WaitForExit(5000);
-        }
-        catch (ArgumentException)
-        {
-            // No process with that id — the prior instance already exited, so the mutex is free.
-        }
     }
 
     /// <summary>
@@ -199,28 +167,10 @@ public partial class App : Application
     /// </summary>
     public void RequestRestart()
     {
-        string? exePath = Environment.ProcessPath;
-        if (exePath is null)
+        if (_relaunch.RequestRestart(Environment.ProcessPath, Environment.ProcessId))
         {
-            Log.Error("Cannot restart: process path is unknown");
-            return;
+            Shutdown();
         }
-
-        try
-        {
-            Log.Information("Restarting to apply settings");
-            Process.Start(new ProcessStartInfo(exePath, $"{RelaunchAfterArg} {Environment.ProcessId}")
-            {
-                UseShellExecute = false,
-            });
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Failed to launch replacement instance; leaving the current one running");
-            return;
-        }
-
-        Shutdown();
     }
 
     private void OnDownloadStarted(object? sender, ModelDownloadProgressEventArgs e)

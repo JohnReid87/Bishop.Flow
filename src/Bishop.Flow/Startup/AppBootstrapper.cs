@@ -1,0 +1,66 @@
+using Bishop.Flow.Audio;
+using Bishop.Flow.Infrastructure;
+using Bishop.Flow.Injection;
+using Bishop.Flow.Pipeline;
+using Bishop.Flow.Settings;
+using Bishop.Flow.Transcription;
+using Bishop.Flow.Tray;
+
+namespace Bishop.Flow.Startup;
+
+/// <summary>
+/// Manual composition root (no DI container) for the dictation service graph, extracted from the WPF
+/// <see cref="System.Windows.Application"/> so the graph can be constructed outside the WPF/hardware
+/// lifecycle. <see cref="Build"/> news up the concrete audio/transcription services; both it and the
+/// seam-based <see cref="AssemblePipeline"/> share the wiring, and the latter lets a smoke test
+/// compose the graph with fakes.
+/// </summary>
+internal static class AppBootstrapper
+{
+    /// <summary>
+    /// Constructs the concrete dictation service graph from loaded configuration. The
+    /// <paramref name="status"/> reporter (the tray state machine) and <paramref name="injector"/> are
+    /// supplied by the host so the WPF-bound pieces (dispatcher-backed text injection) stay out of the
+    /// composition root. The delegates are read live on each use so a tray toggle, a settings save, or
+    /// a change of foreground window all take effect on the next dictation without a restart.
+    /// </summary>
+    public static AppServices Build(
+        IStatusReporter status,
+        AppPaths paths,
+        AppSettings settings,
+        Glossary glossary,
+        ITextInjector injector,
+        Func<string> audioDeviceProvider,
+        Func<bool> isDiscordModeEnabled,
+        Func<bool> isDiscordForeground)
+    {
+        // Reads the saved device fresh on each Start so a device change applies on the next recording.
+        var capture = new AudioCaptureService(
+            status,
+            TimeSpan.FromMilliseconds(Math.Max(0, settings.MinimumClipDurationMs)),
+            audioDeviceProvider);
+
+        // The glossary primes Whisper's decoder toward .NET spellings.
+        string? glossaryPrompt = GlossaryPrompt.Build(glossary.Terms);
+        var transcription = new WhisperTranscriptionService(
+            status, paths, WhisperModel.FromId(settings.Model), glossaryPrompt);
+
+        DictationPipeline pipeline = AssemblePipeline(
+            capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground);
+
+        return new AppServices(capture, transcription, pipeline);
+    }
+
+    /// <summary>
+    /// Wires the capture/transcription/injection seams into a <see cref="DictationPipeline"/>. Kept
+    /// separate from <see cref="Build"/> so a smoke test can assemble the graph with fakes, without
+    /// touching WPF or real audio/model hardware.
+    /// </summary>
+    public static DictationPipeline AssemblePipeline(
+        IAudioCaptureService capture,
+        ITranscriptionService transcription,
+        ITextInjector injector,
+        Func<bool> isDiscordModeEnabled,
+        Func<bool> isDiscordForeground) =>
+        new(capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground);
+}
