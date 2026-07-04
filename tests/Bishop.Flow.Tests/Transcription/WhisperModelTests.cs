@@ -10,6 +10,7 @@ public class WhisperModelTests
     [InlineData("base.en", GgmlType.BaseEn)]
     [InlineData("small.en", GgmlType.SmallEn)]
     [InlineData("medium.en", GgmlType.MediumEn)]
+    [InlineData("large-v3-turbo", GgmlType.LargeV3Turbo)]
     public void FromId_KnownId_MapsToMatchingGgmlType(string id, GgmlType expected)
     {
         WhisperModel.FromId(id).GgmlType.Should().Be(expected);
@@ -19,7 +20,8 @@ public class WhisperModelTests
     [InlineData("tiny.en", "Tiny — fastest", "ggml-tiny.en.bin")]
     [InlineData("base.en", "Base — balanced", "ggml-base.en.bin")]
     [InlineData("small.en", "Small — accurate", "ggml-small.en.bin")]
-    [InlineData("medium.en", "Medium — most accurate (GPU)", "ggml-medium.en.bin")]
+    [InlineData("medium.en", "Medium — high accuracy (GPU)", "ggml-medium.en.bin")]
+    [InlineData("large-v3-turbo", "Large v3 Turbo — recommended (GPU)", "ggml-large-v3-turbo.bin")]
     public void FromId_KnownId_ExposesTheModelMetadata(string id, string displayName, string fileName)
     {
         var model = WhisperModel.FromId(id);
@@ -62,7 +64,7 @@ public class WhisperModelTests
     public void All_ListsTheOfferedModelsInAccuracyOrder()
     {
         WhisperModel.All.Should().Equal(
-            [WhisperModel.TinyEn, WhisperModel.BaseEn, WhisperModel.SmallEn, WhisperModel.MediumEn]);
+            [WhisperModel.TinyEn, WhisperModel.BaseEn, WhisperModel.SmallEn, WhisperModel.MediumEn, WhisperModel.LargeV3Turbo]);
     }
 
     [Fact]
