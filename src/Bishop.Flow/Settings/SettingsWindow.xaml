@@ -4,9 +4,11 @@
         Title="Bishop Flow Settings"
         Icon="pack://application:,,,/Assets/icon-dictation.ico"
         Style="{StaticResource {x:Type Window}}"
-        Width="380"
-        SizeToContent="Height"
-        ResizeMode="NoResize"
+        Width="420"
+        Height="520"
+        MinWidth="380"
+        MinHeight="440"
+        ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True">
     <Grid Margin="16">
@@ -16,7 +18,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -82,7 +84,8 @@
                    Margin="0,2,12,12" />
         <TextBox Grid.Row="5" Grid.Column="1"
                  x:Name="GlossaryBox"
-                 Height="120"
+                 MinHeight="120"
+                 VerticalAlignment="Stretch"
                  Margin="0,0,0,12"
                  Padding="4,2"
                  AcceptsReturn="True"
