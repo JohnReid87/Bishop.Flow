@@ -10,12 +10,12 @@ No audio ever leaves your machine — transcription is done locally with Whisper
 
 - **WPF** on `net10.0-windows` (`WinExe`, runs windowless in the tray)
 - **[Whisper.net](https://github.com/sandrohanea/whisper.net) 1.9.1** for local
-  speech-to-text, with both the CUDA and CPU runtimes shipped
+  speech-to-text, with the CUDA, Vulkan, and CPU runtimes shipped
 - **[NAudio](https://github.com/naudio/NAudio) 2.2.1** for microphone capture
 - **[Hardcodet.NotifyIcon.Wpf](https://github.com/hardcodet/wpf-notifyicon) 2.0.1**
   for the system-tray icon
 - **[Serilog](https://serilog.net/) 4.3.1** for logging
-- **xUnit 2.9.3** for tests
+- **xUnit v3** on the **[Microsoft Testing Platform](https://learn.microsoft.com/dotnet/core/testing/microsoft-testing-platform-intro)** for tests
 
 ## Install
 
@@ -60,8 +60,9 @@ redist DLLs are missing — re-run `install.ps1`. See
 2. **Capture** — NAudio records the clip while the key is held, from the system
    default microphone or a specific input device chosen in Settings.
 3. **Transcribe** — a local Whisper model converts the audio to text, running on
-   the GPU (CUDA) when available and falling back to CPU otherwise. The model is
-   warmed up at startup so the first dictation isn't slow.
+   the GPU (CUDA on NVIDIA, Vulkan on an Intel/AMD integrated GPU) when available
+   and falling back to CPU otherwise. The model is warmed up at startup so the
+   first dictation isn't slow.
 4. **Glossary** — a list of terms primes Whisper's decoder toward the correct
    spellings (e.g. .NET, MediatR, EF Core) before transcription.
 5. **Inject** — the transcribed text is placed on the clipboard and a synthesized
@@ -69,19 +70,35 @@ redist DLLs are missing — re-run `install.ps1`. See
    restored a moment later.
 
 Clips shorter than the minimum duration are ignored, so a stray tap of the key
-does nothing.
+does nothing. Leading and trailing silence is trimmed from each clip before it
+reaches Whisper.
 
 ## Settings
 
-Open **Settings** from the tray icon's menu to configure the app. Settings are
-persisted to `%APPDATA%\Bishop\Flow\settings\settings.json`.
+Open **Settings** from the tray icon's menu to configure the app. The window is
+resizable, with a glossary editor that grows to fill it. Settings are persisted
+to `%APPDATA%\Bishop\Flow\settings\settings.json`.
 
 | Setting | Default | What it does |
 |---|---|---|
 | `PushToTalkKey` | `0x5C` (Right Windows key) | Virtual-key code of the hold-to-talk key |
 | `MinimumClipDurationMs` | `300` | Clips shorter than this (ms) are ignored |
-| `Model` | `small.en` | Whisper model — `tiny.en` (fastest), `base.en` (balanced), `small.en` (accurate, default), or `medium.en` (most accurate; best on a CUDA GPU) |
+| `Model` | `small.en` | Whisper model — see the [Models](#models) table below |
+| `CpuInferenceThreads` | `0` (auto) | Threads Whisper's CPU inference uses. `0` auto-detects the performance-core count on hybrid CPUs (falling back to the logical-processor count); a positive value overrides it. Ignored when transcription runs on the GPU. |
 | `AudioDevice` | _empty_ (system default) | Input device to capture from. Empty follows the Windows default; otherwise the chosen device's name. Persisted by name, so it survives reconnects — if the saved device is absent it falls back to the default mic, and reselects automatically once reconnected. Applies on the next push-to-talk, no restart needed. |
+
+### Models
+
+Pick the Whisper model in Settings. All models are pinned to English (the
+multilingual `large-v3-turbo` weights are run English-only).
+
+| Model | Best for |
+|---|---|
+| `tiny.en` | Fastest, lowest accuracy |
+| `base.en` | Balanced speed and accuracy |
+| `small.en` | Accurate yet CPU-friendly — the **default**, downloaded as the `q5_1` quantized variant |
+| `medium.en` | High accuracy; slowest, best on a GPU |
+| `large-v3-turbo` | **Recommended on GPU** — near-large accuracy with a distilled decoder |
 
 ### Glossary
 
@@ -106,6 +123,18 @@ the toggle is **persisted** and survives a restart (`DiscordModeEnabled` in
 
 It does not apply to Discord open in a browser (the detection keys off the
 desktop client's process name).
+
+### Tray menu
+
+Everything is driven from the tray icon's right-click menu:
+
+- **Settings** — open the settings window.
+- **Copy last transcription** — put the most recent injected transcript back on
+  the clipboard. Greyed out until the first dictation of the session produces
+  text.
+- **Verbose Logs** — toggle debug-level logging at runtime, without a restart.
+- **Discord Mode** — toggle the casual-style rewrite (see above).
+- **Exit** — quit the app.
 
 ### On-disk locations
 

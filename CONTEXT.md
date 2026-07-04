@@ -16,12 +16,18 @@ side effects — resolving `InstallDir` the same way — by stopping the app, re
 folder and both shortcuts, and (with confirmation) deleting the `%APPDATA%\Bishop\Flow` and
 `%LOCALAPPDATA%\Bishop\Flow` app data.
 
-## GPU acceleration (CUDA)
+## GPU acceleration (CUDA & Vulkan)
 
-The app ships both the CUDA and CPU Whisper runtimes. Whisper.net probes CUDA first and falls
-back to CPU when no capable GPU is present, so CPU is the guaranteed backend on every machine.
+The app ships three Whisper runtimes — CUDA, Vulkan, and CPU. Whisper.net probes them in
+`CUDA → Vulkan → CPU` order (`RuntimeOptions.RuntimeLibraryOrder`, set in
+`WhisperTranscriptionService` before the native load): NVIDIA boxes get CUDA, machines without an
+NVIDIA GPU fall through to the Intel/AMD integrated GPU via Vulkan, and CPU is the guaranteed
+fallback on every machine.
 
-GPU works out of the box without a separate CUDA Toolkit install:
+Vulkan is zero-install — its loader ships with the graphics driver, so there is no redist to
+download. Only CUDA needs the redist step below.
+
+CUDA works out of the box without a separate CUDA Toolkit install:
 
 - `Bishop.Flow.csproj` sets `<IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>`,
   so single-file publish keeps the Whisper native libs on disk rather than self-extracting them to
@@ -35,6 +41,7 @@ GPU works out of the box without a separate CUDA Toolkit install:
   `cublas64_13.dll`) and must sit beside the exe. A 12.x redist, or none, leaves CUDA unable to
   load and the app silently falls back to CPU.
 
-On startup the app logs `Whisper inference backend: GPU (CUDA)` or `... CPU`. If it loads CPU on a
+On startup the app logs the resolved backend — `Whisper inference backend: GPU (CUDA)`,
+`GPU (Vulkan)`, or `CPU` — and the same value is shown in the Settings window. If it loads CPU on a
 machine that has an NVIDIA GPU, it logs a warning naming the missing redist DLLs and pointing at
-`install.ps1` — a silent CPU fallback on a GPU box almost always means those DLLs are absent.
+`install.ps1` — a silent CPU fallback on a CUDA box almost always means those DLLs are absent.
