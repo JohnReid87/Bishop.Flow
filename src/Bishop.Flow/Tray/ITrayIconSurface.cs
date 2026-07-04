@@ -28,6 +28,10 @@ internal interface ITrayIconSurface : IDisposable
     /// <see cref="CommandInvoked"/>.</summary>
     void BuildMenu(IReadOnlyList<TrayMenuItem> items);
 
+    /// <summary>Enables or greys out the built menu item for <paramref name="command"/>. A no-op when
+    /// no such item exists. Set only from the UI thread (callers marshal via <see cref="Post"/>).</summary>
+    void SetItemEnabled(TrayCommand command, bool enabled);
+
     /// <summary>Raised when the user clicks a menu item, carrying its command and (for a checkable item)
     /// the new checked state.</summary>
     event EventHandler<TrayMenuCommand>? CommandInvoked;

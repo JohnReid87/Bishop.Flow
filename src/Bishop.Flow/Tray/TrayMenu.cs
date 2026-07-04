@@ -4,6 +4,7 @@ namespace Bishop.Flow.Tray;
 internal enum TrayCommand
 {
     Settings,
+    CopyLastTranscription,
     DiscordMode,
     VerboseLogging,
     Quit,
@@ -19,11 +20,13 @@ internal sealed record TrayMenuItem(
     string? Header = null,
     TrayCommand Command = default,
     bool IsCheckable = false,
-    bool IsChecked = false)
+    bool IsChecked = false,
+    bool IsEnabled = true)
 {
-    /// <summary>A plain clickable item that fires <paramref name="command"/>.</summary>
-    public static TrayMenuItem Action(string header, TrayCommand command) =>
-        new(TrayMenuItemKind.Command, header, command);
+    /// <summary>A plain clickable item that fires <paramref name="command"/>. Pass
+    /// <paramref name="isEnabled"/> as <c>false</c> to start it greyed out until the host enables it.</summary>
+    public static TrayMenuItem Action(string header, TrayCommand command, bool isEnabled = true) =>
+        new(TrayMenuItemKind.Command, header, command, IsEnabled: isEnabled);
 
     /// <summary>A tickable item whose new checked state is reported back on click.</summary>
     public static TrayMenuItem Checkable(string header, TrayCommand command, bool isChecked) =>

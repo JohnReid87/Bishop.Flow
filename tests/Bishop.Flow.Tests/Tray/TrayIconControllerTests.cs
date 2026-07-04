@@ -54,16 +54,27 @@ public class TrayIconControllerTests
     // ---- Menu model ----------------------------------------------------------------------------
 
     [Fact]
-    public void BuildMenuModel_HasSettingsDiscordVerboseSeparatorQuitInOrder()
+    public void BuildMenuModel_HasSettingsCopyDiscordVerboseSeparatorQuitInOrder()
     {
         IReadOnlyList<TrayMenuItem> items = TrayIconController.BuildMenuModel(discordModeEnabled: false);
 
         Assert.Collection(items,
             i => AssertCommand(i, "Settings…", TrayCommand.Settings),
+            i => AssertCommand(i, "Copy last transcription", TrayCommand.CopyLastTranscription),
             i => AssertCommand(i, "Discord Mode", TrayCommand.DiscordMode, isCheckable: true),
             i => AssertCommand(i, "Verbose Logs", TrayCommand.VerboseLogging, isCheckable: true),
             i => Assert.Equal(TrayMenuItemKind.Separator, i.Kind),
             i => AssertCommand(i, "Quit", TrayCommand.Quit));
+    }
+
+    [Fact]
+    public void BuildMenuModel_CopyLastTranscription_StartsDisabled()
+    {
+        // Nothing has been dictated yet, so the recall item must seed greyed out until a transcript exists.
+        IReadOnlyList<TrayMenuItem> items = TrayIconController.BuildMenuModel(discordModeEnabled: false);
+
+        TrayMenuItem copy = Assert.Single(items, i => i.Command == TrayCommand.CopyLastTranscription);
+        copy.IsEnabled.Should().BeFalse();
     }
 
     [Theory]
@@ -100,7 +111,7 @@ public class TrayIconControllerTests
         using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: true, surface);
 
         surface.Menu.Should().NotBeNull();
-        surface.Menu!.Count.Should().Be(5);
+        surface.Menu!.Count.Should().Be(6);
         surface.Menu.Single(i => i.Command == TrayCommand.DiscordMode && i.Kind == TrayMenuItemKind.Command).IsChecked.Should().BeTrue();
     }
 
@@ -160,6 +171,30 @@ public class TrayIconControllerTests
         surface.Click(TrayCommand.VerboseLogging, isChecked: newChecked);
 
         reported.Should().Be(newChecked);
+    }
+
+    [Fact]
+    public void Click_CopyLastTranscription_RaisesCopyRequested()
+    {
+        var surface = new FakeTrayIconSurface();
+        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        bool raised = false;
+        controller.CopyLastTranscriptionRequested += (_, _) => raised = true;
+
+        surface.Click(TrayCommand.CopyLastTranscription);
+
+        raised.Should().BeTrue();
+    }
+
+    [Fact]
+    public void EnableCopyLastTranscription_EnablesTheItemOnTheSurface()
+    {
+        var surface = new FakeTrayIconSurface();
+        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+
+        controller.EnableCopyLastTranscription();
+
+        surface.ItemEnabled[TrayCommand.CopyLastTranscription].Should().BeTrue();
     }
 
     // ---- State → glyph -------------------------------------------------------------------------
@@ -375,6 +410,7 @@ public class TrayIconControllerTests
         public string? ToolTip { get; private set; }
         public ImageSource? Icon { get; private set; }
         public IReadOnlyList<TrayMenuItem>? Menu { get; private set; }
+        public Dictionary<TrayCommand, bool> ItemEnabled { get; } = new();
         public bool AnimationRunning { get; private set; }
         public bool Disposed { get; private set; }
         public (string Title, string Message)? LastBalloon { get; private set; }
@@ -391,6 +427,8 @@ public class TrayIconControllerTests
         public void ShowBalloon(string title, string message) => LastBalloon = (title, message);
 
         public void BuildMenu(IReadOnlyList<TrayMenuItem> items) => Menu = items;
+
+        public void SetItemEnabled(TrayCommand command, bool enabled) => ItemEnabled[command] = enabled;
 
         public void StartAnimation() => AnimationRunning = true;
 

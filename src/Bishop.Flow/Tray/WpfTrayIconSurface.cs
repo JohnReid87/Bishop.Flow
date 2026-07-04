@@ -19,6 +19,10 @@ internal sealed class WpfTrayIconSurface : ITrayIconSurface
     private readonly TaskbarIcon _icon;
     private readonly DispatcherTimer _animationTimer;
 
+    // The realized command items, keyed by command, so SetItemEnabled can grey one out after the menu
+    // is built (the tray's "Copy last transcription" starts disabled and flips on once a transcript exists).
+    private readonly Dictionary<TrayCommand, MenuItem> _commandItems = [];
+
     public event EventHandler<TrayMenuCommand>? CommandInvoked;
     public event EventHandler? AnimationTick;
 
@@ -52,6 +56,7 @@ internal sealed class WpfTrayIconSurface : ITrayIconSurface
 
     public void BuildMenu(IReadOnlyList<TrayMenuItem> items)
     {
+        _commandItems.Clear();
         var menu = new ContextMenu();
         foreach (TrayMenuItem item in items)
         {
@@ -61,12 +66,27 @@ internal sealed class WpfTrayIconSurface : ITrayIconSurface
         _icon.ContextMenu = menu;
     }
 
+    public void SetItemEnabled(TrayCommand command, bool enabled)
+    {
+        if (_commandItems.TryGetValue(command, out MenuItem? item))
+        {
+            item.IsEnabled = enabled;
+        }
+    }
+
     private MenuItem BuildMenuItem(TrayMenuItem item)
     {
         // IsCheckable flips the tick itself on click, so the menu item is the source of truth for the
         // new state — read it back to the controller rather than tracking a parallel bool here.
-        var menuItem = new MenuItem { Header = item.Header, IsCheckable = item.IsCheckable, IsChecked = item.IsChecked };
+        var menuItem = new MenuItem
+        {
+            Header = item.Header,
+            IsCheckable = item.IsCheckable,
+            IsChecked = item.IsChecked,
+            IsEnabled = item.IsEnabled,
+        };
         menuItem.Click += (_, _) => CommandInvoked?.Invoke(this, new TrayMenuCommand(item.Command, menuItem.IsChecked));
+        _commandItems[item.Command] = menuItem;
         return menuItem;
     }
 

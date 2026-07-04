@@ -30,6 +30,10 @@ internal sealed class TrayIconController : IDisposable
     /// <summary>Raised when the user clicks the <c>Quit</c> menu item.</summary>
     public event EventHandler? QuitRequested;
 
+    /// <summary>Raised when the user clicks the <c>Copy last transcription</c> menu item, so the host can
+    /// place the last injected transcript back on the clipboard.</summary>
+    public event EventHandler? CopyLastTranscriptionRequested;
+
     /// <summary>Raised when the user toggles the checkable <c>Discord Mode</c> menu item, carrying the
     /// new checked state so the host can apply it live and persist it.</summary>
     public event EventHandler<bool>? DiscordModeToggled;
@@ -68,11 +72,22 @@ internal sealed class TrayIconController : IDisposable
     internal static IReadOnlyList<TrayMenuItem> BuildMenuModel(bool discordModeEnabled) =>
     [
         TrayMenuItem.Action("Settings…", TrayCommand.Settings),
+        // Starts greyed out — nothing has been dictated yet. EnableCopyLastTranscription flips it on
+        // after the first non-empty transcript of the session.
+        TrayMenuItem.Action("Copy last transcription", TrayCommand.CopyLastTranscription, isEnabled: false),
         TrayMenuItem.Checkable("Discord Mode", TrayCommand.DiscordMode, discordModeEnabled),
         TrayMenuItem.Checkable("Verbose Logs", TrayCommand.VerboseLogging, false),
         TrayMenuItem.Separator,
         TrayMenuItem.Action("Quit", TrayCommand.Quit),
     ];
+
+    /// <summary>
+    /// Enables the (initially greyed-out) <c>Copy last transcription</c> item once a transcript exists to
+    /// recall. Marshals to the UI thread because transcription completes off it. Idempotent — re-enabling
+    /// an already-enabled item is harmless.
+    /// </summary>
+    public void EnableCopyLastTranscription() =>
+        _surface.Post(() => _surface.SetItemEnabled(TrayCommand.CopyLastTranscription, true));
 
     /// <summary>Shows an informational tray balloon.</summary>
     public void ShowBalloon(string title, string message) => _surface.ShowBalloon(title, message);
@@ -121,6 +136,9 @@ internal sealed class TrayIconController : IDisposable
         {
             case TrayCommand.Settings:
                 SettingsRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case TrayCommand.CopyLastTranscription:
+                CopyLastTranscriptionRequested?.Invoke(this, EventArgs.Empty);
                 break;
             case TrayCommand.DiscordMode:
                 DiscordModeToggled?.Invoke(this, command.IsChecked);

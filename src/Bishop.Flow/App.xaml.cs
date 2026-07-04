@@ -164,6 +164,7 @@ internal partial class App : Application
         _tray.QuitRequested += (_, _) => Shutdown();
         _tray.DiscordModeToggled += OnDiscordModeToggled;
         _tray.VerboseLoggingToggled += OnVerboseLoggingToggled;
+        _tray.CopyLastTranscriptionRequested += OnCopyLastTranscriptionRequested;
     }
 
     /// <summary>
@@ -216,6 +217,8 @@ internal partial class App : Application
             TaskContinuationOptions.OnlyOnFaulted);
 
         _pipeline = _services.Pipeline;
+        // Ungrey the tray's "Copy last transcription" item once a transcript exists to recall.
+        _pipeline.LastTranscriptionUpdated += OnLastTranscriptionUpdated;
     }
 
     /// <summary>
@@ -396,6 +399,24 @@ internal partial class App : Application
         }
 
         _tray?.ShowBalloon("Bishop Flow", $"Verbose logging {(enabled ? "on" : "off")}");
+    }
+
+    /// <summary>Enables the tray's <c>Copy last transcription</c> item the moment a transcript exists to
+    /// recall. Fires from the transcription thread; the controller marshals to the UI thread itself.</summary>
+    private void OnLastTranscriptionUpdated(object? sender, EventArgs e) =>
+        _tray?.EnableCopyLastTranscription();
+
+    /// <summary>
+    /// Places the last injected transcript back on the clipboard so a mis-targeted paste is recoverable
+    /// with a manual Ctrl+V. Copy only — it never re-injects or moves focus. Runs on the UI thread (the
+    /// menu click fires there), which the WPF <see cref="Clipboard"/> requires.
+    /// </summary>
+    private void OnCopyLastTranscriptionRequested(object? sender, EventArgs e)
+    {
+        if (_pipeline?.LastTranscription is { } transcript)
+        {
+            Clipboard.SetText(transcript);
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

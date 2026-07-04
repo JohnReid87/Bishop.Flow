@@ -118,6 +118,69 @@ public class DictationPipelineTests
     }
 
     [Fact]
+    public async Task ProcessCapture_StoresInjectedTranscriptAsLastTranscription_AndRaisesUpdated()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true, Result = "hello world" };
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), DiscordModeOff, DiscordForeground);
+        int updates = 0;
+        pipeline.LastTranscriptionUpdated += (_, _) => updates++;
+
+        await pipeline.ProcessCaptureAsync([1, 2, 3]);
+
+        pipeline.LastTranscription.Should().Be("hello world");
+        updates.Should().Be(1);
+    }
+
+    [Fact]
+    public void LastTranscription_BeforeAnyDictation_IsNull()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true };
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), DiscordModeOff, DiscordForeground);
+
+        pipeline.LastTranscription.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ProcessCapture_WhenDiscordModeOn_StoresTransformedTranscript_NotRawOutput()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription
+        {
+            IsReady = true,
+            Result = "I'll meet John at 3.5 today, see you.",
+        };
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), () => true, DiscordForeground);
+
+        await pipeline.ProcessCaptureAsync([1, 2, 3]);
+
+        // The recalled text must match what was injected (the Discord-formatted form), not Whisper's raw output.
+        pipeline.LastTranscription.Should().Be("i'll meet john at 3.5 today see you");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task ProcessCapture_WhenTranscriptBlank_LeavesPreviousLastTranscriptionIntact(string? blank)
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true, Result = "keep me" };
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), DiscordModeOff, DiscordForeground);
+        int updates = 0;
+        pipeline.LastTranscriptionUpdated += (_, _) => updates++;
+
+        // First a good transcript populates the slot, then a blank/failed one must not wipe it.
+        await pipeline.ProcessCaptureAsync([1, 2, 3]);
+        transcription.Result = blank;
+        await pipeline.ProcessCaptureAsync([4, 5, 6]);
+
+        pipeline.LastTranscription.Should().Be("keep me");
+        updates.Should().Be(1);
+    }
+
+    [Fact]
     public async Task ProcessCapture_WhenDiscordModeOff_InjectsTranscriptUnchanged()
     {
         var capture = new FakeCapture();

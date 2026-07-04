@@ -48,6 +48,23 @@ internal sealed class DictationPipeline : IDisposable
     private PushToTalkHook? _hook;
     private bool _disposed;
 
+    // The exact text handed to the last injection (post Discord-mode formatting), kept so the tray can
+    // re-copy it after a mis-targeted paste — TextInjector restores the original clipboard ~250ms after
+    // pasting, so the injected text is otherwise unrecoverable. In-memory only (never written to disk):
+    // the real case is noticing the loss within seconds. Volatile because it is written on the
+    // transcription thread and read on the UI (tray) thread.
+    private volatile string? _lastTranscription;
+
+    /// <summary>
+    /// The exact text handed to the last successful injection, or <c>null</c> before the first non-empty
+    /// transcript of the session. A later blank/failed transcription leaves it untouched.
+    /// </summary>
+    public string? LastTranscription => _lastTranscription;
+
+    /// <summary>Raised after <see cref="LastTranscription"/> is set to a new non-empty transcript, so the
+    /// host can enable the tray's <c>Copy last transcription</c> item.</summary>
+    public event EventHandler? LastTranscriptionUpdated;
+
     // The last fire-and-forget transcription, tracked so Dispose can drain it before returning: once
     // Dispose returns, App.OnExit disposes the transcription service, and disposing it while native
     // Whisper inference is still in flight risks an AccessViolation/ObjectDisposedException (most
@@ -176,6 +193,15 @@ internal sealed class DictationPipeline : IDisposable
         // (Discord/moron mode, punctuation, glossary) chaseable by flipping the level — while
         // keeping both halves out of the default Information file sink (CWE-532).
         Log.Debug("Final injected transcript: {Transcript}", transcript);
+
+        // Stash the exact injected text for tray recall, before injection so the slot is warm the moment
+        // the paste lands. Only non-empty transcripts update it, so a blank/failed transcription can't
+        // wipe the last recoverable text (and the injector no-ops on those anyway).
+        if (!string.IsNullOrWhiteSpace(transcript))
+        {
+            _lastTranscription = transcript;
+            LastTranscriptionUpdated?.Invoke(this, EventArgs.Empty);
+        }
 
         _injector.Inject(transcript);
     }
