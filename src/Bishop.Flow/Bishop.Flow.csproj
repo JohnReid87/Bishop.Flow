@@ -22,9 +22,12 @@
     <PackageReference Include="Serilog.Sinks.Debug" Version="3.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
     <PackageReference Include="Whisper.net" Version="1.9.1" />
-    <!-- Both runtimes ship: Whisper.net probes CUDA first and falls back to CPU when no capable
-         GPU is present, so the CPU runtime stays the guaranteed fallback on every machine. -->
+    <!-- Three runtimes ship: Whisper.net probes CUDA → Vulkan → CPU (see RuntimeLibraryOrder in
+         WhisperTranscriptionService), so NVIDIA boxes get CUDA, iGPU boxes get Vulkan, and the CPU
+         runtime stays the guaranteed fallback on every machine. Vulkan needs no redist DLL — its
+         loader ships with the graphics driver. -->
     <PackageReference Include="Whisper.net.Runtime.Cuda.Windows" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
   </ItemGroup>
 

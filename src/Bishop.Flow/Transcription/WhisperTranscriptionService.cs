@@ -182,9 +182,20 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
             }
         }
 
+        // Probe backends in CUDA → Vulkan → CPU order: NVIDIA boxes keep CUDA, GPU-less machines
+        // fall through to the Intel/AMD iGPU via Vulkan, and CPU stays the guaranteed fallback when
+        // neither is available. RuntimeOptions is process-global and read during the native load, so
+        // set it once before FromPath triggers that load.
+        RuntimeOptions.RuntimeLibraryOrder = new List<RuntimeLibrary>
+        {
+            RuntimeLibrary.Cuda,
+            RuntimeLibrary.Vulkan,
+            RuntimeLibrary.Cpu,
+        };
+
         // Loading the model into memory is CPU-bound; offload it so the UI thread stays free.
-        // FromPath triggers the native load, during which Whisper.net selects a backend: it probes
-        // the CUDA runtime first and falls back to CPU when no capable GPU is present. A corrupt or
+        // FromPath triggers the native load, during which Whisper.net selects a backend by walking
+        // RuntimeLibraryOrder above and using the first that loads. A corrupt or
         // truncated model surfaces lazily — FromPath succeeds and the load only fails when the factory
         // is first used (CreateBuilder) — so the whole load-and-build is guarded together. On failure
         // surface it like a download failure rather than leaving the warm-up task faulted and PTT
