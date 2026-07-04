@@ -13,9 +13,75 @@ namespace Bishop.Flow.Audio;
 /// </summary>
 internal static class CaptureClip
 {
+    /// <summary>
+    /// The amplitude at or above which a 16-bit sample counts as speech, as an absolute magnitude on
+    /// the signed 16-bit range (±32768). ~1.5% of full scale — low enough to keep quiet speech, high
+    /// enough to clear mic self-noise and room tone.
+    /// </summary>
+    private const int SilenceThreshold = 500;
+
+    /// <summary>
+    /// Padding kept either side of the detected speech span so the trim never clips the first or last
+    /// word. Restored back toward the clip edges after the amplitude scan finds the speech boundaries.
+    /// </summary>
+    private static readonly TimeSpan GuardBand = TimeSpan.FromMilliseconds(100);
+
     /// <summary>The real-time duration of <paramref name="byteCount"/> bytes at the capture format.</summary>
     internal static TimeSpan DurationOf(long byteCount) =>
         TimeSpan.FromSeconds(byteCount / (double)AudioCaptureService.CaptureFormat.AverageBytesPerSecond);
+
+    /// <summary>
+    /// Trims leading and trailing silence from <paramref name="pcm"/> (16-bit mono little-endian) using
+    /// an absolute amplitude threshold, keeping a <see cref="GuardBand"/> of padding either side of the
+    /// detected speech so word boundaries survive. Returns the buffer unchanged when it is silent
+    /// throughout, or when there is no dead air to remove past the guard band.
+    /// </summary>
+    internal static byte[] TrimSilence(byte[] pcm)
+    {
+        const int bytesPerSample = 2;
+
+        int firstLoud = -1;
+        int lastLoud = -1;
+        for (int offset = 0; offset + bytesPerSample <= pcm.Length; offset += bytesPerSample)
+        {
+            short sample = (short)(pcm[offset] | (pcm[offset + 1] << 8));
+            if (Math.Abs(sample) < SilenceThreshold)
+            {
+                continue;
+            }
+
+            if (firstLoud < 0)
+            {
+                firstLoud = offset;
+            }
+
+            lastLoud = offset;
+        }
+
+        if (firstLoud < 0)
+        {
+            // Silent throughout — leave the buffer for the caller's gates to judge.
+            return pcm;
+        }
+
+        int guardBytes = ByteCountFor(GuardBand);
+        int start = Math.Max(0, firstLoud - guardBytes);
+        int end = Math.Min(pcm.Length, lastLoud + bytesPerSample + guardBytes);
+
+        if (start == 0 && end == pcm.Length)
+        {
+            return pcm;
+        }
+
+        return pcm[start..end];
+    }
+
+    /// <summary>The sample-aligned byte count spanning <paramref name="duration"/> at the capture format.</summary>
+    private static int ByteCountFor(TimeSpan duration)
+    {
+        int bytes = (int)(duration.TotalSeconds * AudioCaptureService.CaptureFormat.AverageBytesPerSecond);
+        return bytes - (bytes % AudioCaptureService.CaptureFormat.BlockAlign);
+    }
 
     /// <summary>
     /// Wraps raw PCM in an in-memory WAV (capture-format header) for the transcriber, avoiding
@@ -55,8 +121,20 @@ internal static class CaptureClip
             return null;
         }
 
-        byte[] wav = BuildWav(pcm);
-        Log.Information("Captured {Milliseconds:F0} ms ({Bytes} bytes WAV)", duration.TotalMilliseconds, wav.Length);
+        byte[] trimmed = TrimSilence(pcm);
+        if (trimmed.Length < pcm.Length)
+        {
+            Log.Debug(
+                "Trimmed silence: {OriginalMs:F0} ms → {TrimmedMs:F0} ms",
+                duration.TotalMilliseconds,
+                DurationOf(trimmed.LongLength).TotalMilliseconds);
+        }
+
+        byte[] wav = BuildWav(trimmed);
+        Log.Information(
+            "Captured {Milliseconds:F0} ms ({Bytes} bytes WAV)",
+            DurationOf(trimmed.LongLength).TotalMilliseconds,
+            wav.Length);
         return wav;
     }
 }

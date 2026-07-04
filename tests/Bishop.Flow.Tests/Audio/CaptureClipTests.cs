@@ -82,4 +82,70 @@ public class CaptureClipTests
 
         wav.Should().BeNull();
     }
+
+    [Fact]
+    public void TrimSilence_TrimsLeadingAndTrailingSilence_KeepingTheGuardBand()
+    {
+        // Speech occupies bytes 16000..20000 in a one-second (32000-byte) clip; the rest is silence.
+        byte[] pcm = PcmWithSpeech(32000, speechStartByte: 16000, speechEndByte: 20000);
+
+        byte[] trimmed = CaptureClip.TrimSilence(pcm);
+
+        // A 100 ms guard band = 3200 bytes is retained either side of the speech span, so the trim
+        // spans (16000 - 3200)..(20000 + 3200) = 12800..23200 = 10400 bytes.
+        trimmed.Length.Should().Be(10400);
+        trimmed.Length.Should().BeLessThan(pcm.Length);
+    }
+
+    [Fact]
+    public void TrimSilence_SilentThroughout_ReturnsTheBufferUnchanged()
+    {
+        byte[] pcm = new byte[32000]; // all zeros — nothing clears the threshold
+
+        CaptureClip.TrimSilence(pcm).Should().BeSameAs(pcm);
+    }
+
+    [Fact]
+    public void TrimSilence_SpeechThatStartsImmediately_IsNotClippedAtTheFront()
+    {
+        // Speech from the very first sample; only trailing silence to trim.
+        byte[] pcm = PcmWithSpeech(32000, speechStartByte: 0, speechEndByte: 4000);
+
+        byte[] trimmed = CaptureClip.TrimSilence(pcm);
+
+        // firstLoud is 0, so the guard-banded start clamps to 0 — nothing is trimmed from the front,
+        // leaving the speech (4000 bytes) plus a trailing 3200-byte guard band.
+        trimmed.Length.Should().Be(7200);
+    }
+
+    [Fact]
+    public void FromRecording_WithTrailingSilence_DeliversAShorterBufferWithTheSpeech()
+    {
+        // Three seconds captured, speech only in the first second — the rest is release-lag dead air.
+        byte[] pcm = PcmWithSpeech(96000, speechStartByte: 0, speechEndByte: 32000);
+
+        byte[]? wav = CaptureClip.FromRecording(pcm, error: null, TimeSpan.FromMilliseconds(300));
+
+        wav.Should().NotBeNull();
+        using var reader = new WaveFileReader(new MemoryStream(wav!));
+        reader.Length.Should().BeLessThan(pcm.Length); // trailing dead air removed
+        reader.Length.Should().BeGreaterThan(0);
+    }
+
+    /// <summary>
+    /// Builds a <paramref name="totalBytes"/>-long 16-bit mono PCM buffer that is silent except for a
+    /// loud (above-threshold) span over <paramref name="speechStartByte"/>..<paramref name="speechEndByte"/>.
+    /// </summary>
+    private static byte[] PcmWithSpeech(int totalBytes, int speechStartByte, int speechEndByte)
+    {
+        byte[] pcm = new byte[totalBytes];
+        const short loud = 5000; // well above the 500 silence threshold
+        for (int offset = speechStartByte; offset + 2 <= speechEndByte; offset += 2)
+        {
+            pcm[offset] = (byte)(loud & 0xFF);
+            pcm[offset + 1] = (byte)((loud >> 8) & 0xFF);
+        }
+
+        return pcm;
+    }
 }
