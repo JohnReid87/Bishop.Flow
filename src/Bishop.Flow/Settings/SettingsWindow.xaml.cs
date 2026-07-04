@@ -61,6 +61,8 @@ internal partial class SettingsWindow : Window
 
         MinClipBox.Text = settings.MinimumClipDurationMs.ToString();
 
+        CpuThreadsBox.Text = settings.CpuInferenceThreads.ToString();
+
         ShowIndicatorCheck.IsChecked = settings.ShowRecordingIndicator;
 
         // The glossary edits as plain text, one term per line — no extra collection plumbing.
@@ -156,6 +158,7 @@ internal partial class SettingsWindow : Window
     {
         _vm.Model = ModelCombo.SelectedItem as WhisperModel;
         _vm.MinClipText = MinClipBox.Text;
+        _vm.CpuThreadsText = CpuThreadsBox.Text;
         _vm.ShowIndicator = ShowIndicatorCheck.IsChecked;
         _vm.AudioDevice = AudioDeviceCombo.SelectedItem as AudioDeviceOption;
         _vm.GlossaryText = GlossaryBox.Text;

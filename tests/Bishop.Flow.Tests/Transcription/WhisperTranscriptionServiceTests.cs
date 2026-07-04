@@ -312,15 +312,32 @@ public class WhisperTranscriptionServiceTests
         status.Reported.Should().NotContain(TrayIconState.Downloading);
     }
 
-    [Fact]
-    public void InferenceThreads_IsHalfTheProcessorCountFlooredAtOne()
+    [Theory]
+    [InlineData(4, 8, 4)]    // an explicit positive override wins over any detected value
+    [InlineData(1, 8, 1)]    // a minimal override is honoured verbatim
+    public void ResolveInferenceThreads_PositiveConfigured_UsesTheOverride(
+        int configured, int? detected, int expected)
     {
-        // Whisper is threaded at half the logical core count, never below one. Computed here without
-        // Math.Max so a Max->Min or /->* mutation on the field initializer is observable.
-        int cores = Environment.ProcessorCount;
-        int expected = cores / 2 < 1 ? 1 : cores / 2;
+        WhisperTranscriptionService.ResolveInferenceThreads(configured, detected).Should().Be(expected);
+    }
 
-        WhisperTranscriptionService.InferenceThreads.Should().Be(expected);
+    [Fact]
+    public void ResolveInferenceThreads_AutoWithDetectedPerformanceCores_UsesTheDetectedCount()
+    {
+        // 0 is the auto sentinel: resolve to the detected performance-core count (e.g. 8 P-cores on a
+        // hybrid chip), not half the logical count and not the full logical count.
+        WhisperTranscriptionService.ResolveInferenceThreads(0, 8).Should().Be(8);
+    }
+
+    [Theory]
+    [InlineData(null)]  // detection failed
+    [InlineData(0)]     // detection returned a nonsensical value
+    [InlineData(-1)]    // detection returned a nonsensical value
+    public void ResolveInferenceThreads_AutoWithoutUsableDetection_FallsBackToProcessorCount(int? detected)
+    {
+        int expected = Math.Max(1, Environment.ProcessorCount);
+
+        WhisperTranscriptionService.ResolveInferenceThreads(0, detected).Should().Be(expected);
     }
 
     [Fact]

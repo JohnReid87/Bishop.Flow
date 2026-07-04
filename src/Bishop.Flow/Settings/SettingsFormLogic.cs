@@ -48,16 +48,21 @@ internal static class SettingsFormLogic
 
     /// <summary>
     /// Turns the raw form values into a persisted <see cref="AppSettings"/>. A null model or device falls
-    /// back to the documented defaults, and a non-numeric, blank, or negative minimum-clip entry falls back
-    /// to the default gate rather than rejecting the save.
+    /// back to the documented defaults, and a non-numeric, blank, or negative minimum-clip or CPU-thread
+    /// entry falls back to its default (the auto sentinel for threads) rather than rejecting the save.
     /// </summary>
     internal static AppSettings BuildSettings(
         int pttKey, WhisperModel? model, string minClipText, bool? showIndicator,
-        AudioDeviceOption? audioDevice, bool discordModeEnabled)
+        AudioDeviceOption? audioDevice, bool discordModeEnabled, string cpuThreadsText)
     {
         int minClipMs = int.TryParse(minClipText, out int parsed) && parsed >= 0
             ? parsed
             : AppSettings.DefaultMinimumClipDurationMs;
+
+        // A blank, non-numeric, or negative entry falls back to the 0/auto sentinel; 0 stays 0 (auto).
+        int cpuThreads = int.TryParse(cpuThreadsText, out int parsedThreads) && parsedThreads >= 0
+            ? parsedThreads
+            : AppSettings.DefaultCpuInferenceThreads;
 
         return new AppSettings
         {
@@ -67,6 +72,7 @@ internal static class SettingsFormLogic
             ShowRecordingIndicator = showIndicator ?? AppSettings.DefaultShowRecordingIndicator,
             AudioDevice = audioDevice?.DeviceName ?? AppSettings.DefaultAudioDevice,
             DiscordModeEnabled = discordModeEnabled,
+            CpuInferenceThreads = cpuThreads,
         };
     }
 }

@@ -21,6 +21,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
@@ -66,10 +67,20 @@
                  Padding="4,2" />
 
         <TextBlock Grid.Row="4" Grid.Column="0"
+                   Text="CPU threads"
+                   VerticalAlignment="Center"
+                   Margin="0,0,12,12" />
+        <TextBox Grid.Row="4" Grid.Column="1"
+                 x:Name="CpuThreadsBox"
+                 Margin="0,0,0,12"
+                 Padding="4,2"
+                 ToolTip="Threads for CPU inference. 0 = auto (performance-core count). Takes effect after restart." />
+
+        <TextBlock Grid.Row="5" Grid.Column="0"
                    Text="Glossary"
                    VerticalAlignment="Top"
                    Margin="0,2,12,12" />
-        <TextBox Grid.Row="4" Grid.Column="1"
+        <TextBox Grid.Row="5" Grid.Column="1"
                  x:Name="GlossaryBox"
                  Height="120"
                  Margin="0,0,0,12"
@@ -81,36 +92,36 @@
                  TextChanged="GlossaryBox_TextChanged"
                  ToolTip="One term per line — spellings to bias dictation toward (e.g. MediatR, CQRS)." />
 
-        <TextBlock Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2"
+        <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2"
                    x:Name="GlossaryHint"
                    TextWrapping="Wrap"
                    Foreground="{StaticResource MutedBrush}"
                    Margin="0,0,0,12" />
 
-        <CheckBox Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2"
+        <CheckBox Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2"
                   x:Name="ShowIndicatorCheck"
                   Content="Show recording indicator"
                   Margin="0,0,0,12"
                   ToolTip="Show a pulsing dot near the mouse pointer while dictation is live." />
 
-        <TextBlock Grid.Row="7" Grid.Column="0"
+        <TextBlock Grid.Row="8" Grid.Column="0"
                    Text="Inference backend"
                    VerticalAlignment="Center"
                    Margin="0,0,12,12" />
-        <TextBlock Grid.Row="7" Grid.Column="1"
+        <TextBlock Grid.Row="8" Grid.Column="1"
                    x:Name="BackendLabel"
                    Text="Detecting…"
                    VerticalAlignment="Center"
                    Margin="0,0,0,12"
                    ToolTip="Which backend Whisper.net loaded. A silent CPU fallback on a GPU machine usually means the CUDA redist DLLs are missing." />
 
-        <TextBlock Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="2"
+        <TextBlock Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2"
                    Text="Changes take effect after restarting. Save applies them on next launch; Save &amp; Restart applies them now."
                    TextWrapping="Wrap"
                    Opacity="0.7"
                    Margin="0,0,0,16" />
 
-        <StackPanel Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2"
+        <StackPanel Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right">
             <Button Content="Save"

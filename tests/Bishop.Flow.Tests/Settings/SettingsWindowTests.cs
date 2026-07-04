@@ -33,7 +33,8 @@ public class SettingsWindowTests
             minClipText: "500",
             showIndicator: false,
             audioDevice: device,
-            discordModeEnabled: true);
+            discordModeEnabled: true,
+            cpuThreadsText: "6");
 
         settings.PushToTalkKey.Should().Be(0x42);
         settings.MinimumClipDurationMs.Should().Be(500);
@@ -41,6 +42,7 @@ public class SettingsWindowTests
         settings.ShowRecordingIndicator.Should().BeFalse();
         settings.AudioDevice.Should().Be("Headset Microphone");
         settings.DiscordModeEnabled.Should().BeTrue();
+        settings.CpuInferenceThreads.Should().Be(6);
     }
 
     [Fact]
@@ -84,6 +86,33 @@ public class SettingsWindowTests
         AppSettings settings = BuildWithDefaults(minClipText: "0");
 
         settings.MinimumClipDurationMs.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("abc")]   // non-numeric
+    [InlineData("")]      // blank
+    [InlineData("-2")]    // negative is rejected, not clamped
+    public void BuildSettings_InvalidCpuThreads_FallsBackToAutoSentinel(string cpuThreadsText)
+    {
+        AppSettings settings = BuildWithDefaults(cpuThreadsText: cpuThreadsText);
+
+        settings.CpuInferenceThreads.Should().Be(AppSettings.DefaultCpuInferenceThreads);
+    }
+
+    [Fact]
+    public void BuildSettings_ZeroCpuThreads_IsAcceptedAsAuto()
+    {
+        AppSettings settings = BuildWithDefaults(cpuThreadsText: "0");
+
+        settings.CpuInferenceThreads.Should().Be(0);
+    }
+
+    [Fact]
+    public void BuildSettings_PositiveCpuThreads_IsAcceptedAsOverride()
+    {
+        AppSettings settings = BuildWithDefaults(cpuThreadsText: "8");
+
+        settings.CpuInferenceThreads.Should().Be(8);
     }
 
     [Fact]
@@ -137,9 +166,10 @@ public class SettingsWindowTests
         string minClipText = "300",
         bool? showIndicator = true,
         AudioDeviceOption? audioDevice = null,
-        bool discordModeEnabled = false) =>
+        bool discordModeEnabled = false,
+        string cpuThreadsText = "0") =>
         SettingsFormLogic.BuildSettings(
-            pttKey, model, minClipText, showIndicator, audioDevice, discordModeEnabled);
+            pttKey, model, minClipText, showIndicator, audioDevice, discordModeEnabled, cpuThreadsText);
 
     private static IReadOnlyList<AudioDeviceOption> Connected() =>
     [

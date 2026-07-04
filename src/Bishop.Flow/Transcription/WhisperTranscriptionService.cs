@@ -26,16 +26,17 @@ namespace Bishop.Flow.Transcription;
 /// </remarks>
 internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisposable
 {
-    /// <summary>
-    /// Whisper inference threads. Whisper scales with physical cores, not logical ones, so half
-    /// the logical count is a sane default on hyperthreaded CPUs without starving the rest of the app.
-    /// </summary>
-    internal static readonly int InferenceThreads = Math.Max(1, Environment.ProcessorCount / 2);
-
     private readonly IStatusReporter _status;
     private readonly AppPaths _paths;
     private readonly WhisperModel _model;
     private readonly string? _initialPrompt;
+
+    /// <summary>
+    /// Threads Whisper's CPU inference runs on. Whisper scales with fast physical cores, so this is
+    /// resolved from the configured setting (a performance-core-aware auto default, or an explicit
+    /// override) rather than a fixed fraction of the logical count. See <see cref="ResolveInferenceThreads"/>.
+    /// </summary>
+    private readonly int _inferenceThreads;
 
     // The warm processor is reused across presses; ProcessAsync is not safe to call concurrently,
     // so serialize it in case a second capture finishes while a prior one is still transcribing.
@@ -87,13 +88,40 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
     /// Optional Whisper initial prompt (typically the glossary) used to bias decoding toward known
     /// spellings. A <c>null</c> or blank value leaves the prompt unset.
     /// </param>
+    /// <param name="inferenceThreads">
+    /// The already-resolved CPU inference thread count (see <see cref="ResolveInferenceThreads"/>).
+    /// <c>null</c> — used by tests that don't exercise threading — auto-resolves without P-core
+    /// detection, landing on the logical processor count.
+    /// </param>
     public WhisperTranscriptionService(
-        IStatusReporter status, AppPaths paths, WhisperModel model, string? initialPrompt = null)
+        IStatusReporter status, AppPaths paths, WhisperModel model,
+        string? initialPrompt = null, int? inferenceThreads = null)
     {
         _status = status;
         _paths = paths;
         _model = model;
         _initialPrompt = initialPrompt;
+        _inferenceThreads = inferenceThreads ?? ResolveInferenceThreads(0, null);
+    }
+
+    /// <summary>
+    /// Resolves the CPU inference thread count. A positive <paramref name="configured"/> value is an
+    /// explicit user override, used verbatim. Otherwise (the <c>0</c>/auto sentinel) it resolves to
+    /// <paramref name="detectedPerformanceCores"/> — the performance-core count on hybrid CPUs —
+    /// falling back to <see cref="Environment.ProcessorCount"/> when detection failed (<c>null</c>)
+    /// or returned a nonsensical value. Never returns below one.
+    /// </summary>
+    internal static int ResolveInferenceThreads(int configured, int? detectedPerformanceCores)
+    {
+        if (configured > 0)
+        {
+            return configured;
+        }
+
+        int resolved = detectedPerformanceCores is int cores && cores > 0
+            ? cores
+            : Environment.ProcessorCount;
+        return Math.Max(1, resolved);
     }
 
     /// <summary>
@@ -210,8 +238,9 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
             RuntimeLibrary? loadedLibrary = RuntimeOptions.LoadedLibrary;
 
             Log.Information(
-                "Whisper inference backend: {Backend}",
-                WhisperBackendDiagnostics.DescribeBackend(loadedLibrary));
+                "Whisper inference backend: {Backend} ({Threads} CPU threads)",
+                WhisperBackendDiagnostics.DescribeBackend(loadedLibrary),
+                _inferenceThreads);
 
             // A CPU load on a machine with an NVIDIA GPU means the CUDA redist DLLs are missing — warn
             // with the exact fix rather than silently running slow. The nvidia-smi probe only runs on
@@ -235,7 +264,7 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
             WhisperProcessorBuilder builder = _factory.CreateBuilder()
                 .WithLanguage("en")
                 .WithGreedySamplingStrategy() // Greedy beats beam search on latency at no cost for short clips.
-                .WithThreads(InferenceThreads);
+                .WithThreads(_inferenceThreads);
 
             // The glossary prompt biases decoding toward known spellings (e.g. "CQRS", "MediatR"). Only
             // applied when present, so an empty glossary leaves Whisper's default unprimed behaviour.

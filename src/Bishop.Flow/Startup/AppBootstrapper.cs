@@ -42,8 +42,13 @@ internal static class AppBootstrapper
 
         // The glossary primes Whisper's decoder toward .NET spellings.
         string? glossaryPrompt = GlossaryPrompt.Build(glossary.Terms);
+
+        // Resolve the CPU inference thread count once at startup: the configured override, or the
+        // performance-core count on hybrid CPUs (falling back to the logical count when detection fails).
+        int inferenceThreads = WhisperTranscriptionService.ResolveInferenceThreads(
+            settings.CpuInferenceThreads, ProcessorTopology.PerformanceCoreCount());
         var transcription = new WhisperTranscriptionService(
-            status, paths, WhisperModel.FromId(settings.Model), glossaryPrompt);
+            status, paths, WhisperModel.FromId(settings.Model), glossaryPrompt, inferenceThreads);
 
         DictationPipeline pipeline = AssemblePipeline(
             capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground);

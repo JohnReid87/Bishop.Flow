@@ -32,6 +32,12 @@ internal sealed record AppSettings
     /// <summary>Discord mode is off on a fresh install — opt-in, then persisted once toggled.</summary>
     public const bool DefaultDiscordModeEnabled = false;
 
+    /// <summary>
+    /// Auto-detect sentinel for the CPU inference thread count: <c>0</c> means "resolve at startup"
+    /// (to the performance-core count, or the logical processor count when detection fails).
+    /// </summary>
+    public const int DefaultCpuInferenceThreads = 0;
+
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
     public int PushToTalkKey { get; init; } = DefaultPushToTalkKey;
 
@@ -61,4 +67,13 @@ internal sealed record AppSettings
     /// so leaving it on is safe. Persisted because that scoping makes it harmless outside Discord.
     /// </summary>
     public bool DiscordModeEnabled { get; init; } = DefaultDiscordModeEnabled;
+
+    /// <summary>
+    /// Number of threads Whisper's CPU inference runs on. <c>0</c> means auto-detect (the
+    /// performance-core count on hybrid CPUs, falling back to the logical processor count); a
+    /// positive value is an explicit override. On hybrid Intel chips half the logical count
+    /// under-utilises and all-cores over-subscribes onto the slow E-cores, so the P-core count is
+    /// the auto default.
+    /// </summary>
+    public int CpuInferenceThreads { get; init; } = DefaultCpuInferenceThreads;
 }

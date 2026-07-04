@@ -38,6 +38,7 @@ public class SettingsViewModelTests : IDisposable
         var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
 
         vm.MinClipText.Should().Be(string.Empty);
+        vm.CpuThreadsText.Should().Be(string.Empty);
         vm.GlossaryText.Should().Be(string.Empty);
     }
 
@@ -131,6 +132,7 @@ public class SettingsViewModelTests : IDisposable
         {
             Model = WhisperModel.TinyEn,
             MinClipText = "500",
+            CpuThreadsText = "6",
             ShowIndicator = false,
             AudioDevice = new AudioDeviceOption("Headset", "Headset Microphone"),
             GlossaryText = "MediatR\nCQRS",
@@ -146,6 +148,7 @@ public class SettingsViewModelTests : IDisposable
         raised!.Settings.PushToTalkKey.Should().Be(0x41);
         raised.Settings.Model.Should().Be("tiny.en");
         raised.Settings.MinimumClipDurationMs.Should().Be(500);
+        raised.Settings.CpuInferenceThreads.Should().Be(6);
         raised.Settings.ShowRecordingIndicator.Should().BeFalse();
         raised.Settings.AudioDevice.Should().Be("Headset Microphone");
         raised.Glossary.Terms.Should().Equal(new[] { "MediatR", "CQRS" });

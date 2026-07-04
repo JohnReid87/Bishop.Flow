@@ -43,6 +43,9 @@ internal sealed class SettingsViewModel
     /// <summary>The raw minimum-clip text; validated (and defaulted) on save.</summary>
     public string MinClipText { get; set; } = string.Empty;
 
+    /// <summary>The raw CPU inference thread-count text (0 = auto); validated (and defaulted) on save.</summary>
+    public string CpuThreadsText { get; set; } = string.Empty;
+
     /// <summary>Whether to show the recording indicator, or null to fall back to the default on save.</summary>
     public bool? ShowIndicator { get; set; }
 
@@ -106,7 +109,7 @@ internal sealed class SettingsViewModel
     public bool TrySave()
     {
         var settings = SettingsFormLogic.BuildSettings(
-            PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled);
+            PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText);
 
         var glossary = new Glossary { Terms = GlossaryFormLogic.Parse(GlossaryText) };
 
