@@ -14,7 +14,14 @@ namespace Bishop.Flow.Transcription;
 /// few, so a per-model constant is more dependable than a Content-Length read. Decimal megabytes
 /// (÷1,000,000) so 466,000,000 reads as "466 MB".
 /// </param>
-internal sealed record WhisperModel(string Id, string DisplayName, GgmlType GgmlType, string FileName, long SizeBytes)
+/// <param name="Quantization">
+/// GGML quantization level to download. Defaults to <see cref="QuantizationType.NoQuantization"/>
+/// (full precision); a quantized level (e.g. <see cref="QuantizationType.Q5_1"/>) trades a sliver of
+/// accuracy for a smaller, faster-on-CPU model.
+/// </param>
+internal sealed record WhisperModel(
+    string Id, string DisplayName, GgmlType GgmlType, string FileName, long SizeBytes,
+    QuantizationType Quantization = QuantizationType.NoQuantization)
 {
     /// <summary>Smallest and fastest English model; lowest accuracy.</summary>
     public static readonly WhisperModel TinyEn = new("tiny.en", "Tiny — fastest", GgmlType.TinyEn, "ggml-tiny.en.bin", 75_000_000);
@@ -22,8 +29,13 @@ internal sealed record WhisperModel(string Id, string DisplayName, GgmlType Ggml
     /// <summary>Mid-size English model; balances speed and accuracy.</summary>
     public static readonly WhisperModel BaseEn = new("base.en", "Base — balanced", GgmlType.BaseEn, "ggml-base.en.bin", 142_000_000);
 
-    /// <summary>Accurate English model that still runs comfortably on CPU; the default.</summary>
-    public static readonly WhisperModel SmallEn = new("small.en", "Small — accurate", GgmlType.SmallEn, "ggml-small.en.bin", 466_000_000);
+    /// <summary>
+    /// Accurate English model that still runs comfortably on CPU; the default. Downloaded as the
+    /// q5_1 quantized variant — roughly a third the size of full precision and cheaper to run on CPU,
+    /// with negligible dictation-accuracy loss. The persisted id stays <c>small.en</c> so existing
+    /// <c>settings.json</c> selections keep resolving here.
+    /// </summary>
+    public static readonly WhisperModel SmallEn = new("small.en", "Small — accurate", GgmlType.SmallEn, "ggml-small.en-q5_1.bin", 182_000_000, QuantizationType.Q5_1);
 
     /// <summary>
     /// Largest of the offered English models; highly accurate, slowest to load and run. Practical on a

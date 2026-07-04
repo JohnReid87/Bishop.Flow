@@ -372,7 +372,7 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
     {
         Log.Information("Downloading Whisper model {Model}", model.Id);
 
-        using Stream modelStream = await WhisperGgmlDownloader.Default.GetGgmlModelAsync(model.GgmlType);
+        using Stream modelStream = await WhisperGgmlDownloader.Default.GetGgmlModelAsync(model.GgmlType, model.Quantization);
 
         // Write to a temp file and move on success, so an interrupted or offline download never
         // leaves a partial file that later looks like a valid cached model.
