@@ -47,7 +47,7 @@ confirmation) deletes the app data.
 On startup the app logs `Whisper inference backend: GPU (CUDA)` or `... CPU`. A
 silent CPU fallback on a machine with an NVIDIA GPU almost always means the CUDA
 redist DLLs are missing — re-run `install.ps1`. See
-[`.CONTEXT.md`](./CONTEXT.md) and the GPU notes in
+[`CONTEXT.md`](./CONTEXT.md) and the GPU notes in
 [`CLAUDE.md`](./CLAUDE.md) for the details.
 
 > Building by hand instead of using the script: `dotnet publish src/Bishop.Flow`
