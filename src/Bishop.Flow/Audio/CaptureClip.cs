@@ -45,7 +45,9 @@ internal static class CaptureClip
         for (int offset = 0; offset + bytesPerSample <= pcm.Length; offset += bytesPerSample)
         {
             short sample = (short)(pcm[offset] | (pcm[offset + 1] << 8));
-            if (Math.Abs(sample) < SilenceThreshold)
+            // Widen to int before taking the magnitude: Math.Abs on a short throws OverflowException
+            // for short.MinValue (-32768), whose magnitude (+32768) has no short representation.
+            if (Math.Abs((int)sample) < SilenceThreshold)
             {
                 continue;
             }

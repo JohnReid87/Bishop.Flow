@@ -106,6 +106,25 @@ public class CaptureClipTests
     }
 
     [Fact]
+    public void TrimSilence_FullyClippedSample_IsTreatedAsLoudWithoutThrowing()
+    {
+        // A single full-scale-negative sample (short.MinValue, -32768) at the middle of an otherwise
+        // silent one-second clip. Math.Abs on a short throws for -32768, so this must not crash, and the
+        // sample — well above the 500 threshold — must count as speech and survive the trim.
+        byte[] pcm = new byte[32000];
+        const int clippedByte = 16000;
+        pcm[clippedByte] = 0x00;     // low byte of -32768 (0x8000, little-endian)
+        pcm[clippedByte + 1] = 0x80; // high byte
+
+        byte[] trimmed = CaptureClip.TrimSilence(pcm);
+
+        // The surrounding silence is trimmed away (guard band = 3200 bytes either side of the loud
+        // sample), so the result is shorter than the input but still contains the clipped sample.
+        trimmed.Length.Should().BeLessThan(pcm.Length);
+        trimmed.Length.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
     public void TrimSilence_SpeechThatStartsImmediately_IsNotClippedAtTheFront()
     {
         // Speech from the very first sample; only trailing silence to trim.
