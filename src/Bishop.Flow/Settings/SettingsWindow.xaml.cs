@@ -57,6 +57,9 @@ internal partial class SettingsWindow : Window
         ModelCombo.ItemsSource = WhisperModel.All;
         ModelCombo.SelectedItem = WhisperModel.FromId(settings.Model);
 
+        BackendCombo.ItemsSource = WhisperBackend.All;
+        BackendCombo.SelectedItem = WhisperBackend.FromId(settings.InferenceBackend);
+
         PopulateAudioDevices(settings.AudioDevice);
 
         MinClipBox.Text = settings.MinimumClipDurationMs.ToString();
@@ -157,6 +160,7 @@ internal partial class SettingsWindow : Window
     private bool TrySave()
     {
         _vm.Model = ModelCombo.SelectedItem as WhisperModel;
+        _vm.Backend = BackendCombo.SelectedItem as WhisperBackend;
         _vm.MinClipText = MinClipBox.Text;
         _vm.CpuThreadsText = CpuThreadsBox.Text;
         _vm.ShowIndicator = ShowIndicatorCheck.IsChecked;

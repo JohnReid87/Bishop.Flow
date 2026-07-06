@@ -32,6 +32,12 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
     private readonly string? _initialPrompt;
 
     /// <summary>
+    /// The configured inference backend. <see cref="WhisperBackend.Auto"/> keeps the full probe order;
+    /// a forced value pins the <see cref="RuntimeOptions.RuntimeLibraryOrder"/> before the native load.
+    /// </summary>
+    private readonly WhisperBackend _backend;
+
+    /// <summary>
     /// Threads Whisper's CPU inference runs on. Whisper scales with fast physical cores, so this is
     /// resolved from the configured setting (a performance-core-aware auto default, or an explicit
     /// override) rather than a fixed fraction of the logical count. See <see cref="ResolveInferenceThreads"/>.
@@ -93,15 +99,20 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
     /// <c>null</c> — used by tests that don't exercise threading — auto-resolves without P-core
     /// detection, landing on the logical processor count.
     /// </param>
+    /// <param name="backend">
+    /// The configured inference backend; <c>null</c> (the default) uses <see cref="WhisperBackend.Auto"/>,
+    /// keeping today's full <c>CUDA → Vulkan → CPU</c> probe order.
+    /// </param>
     public WhisperTranscriptionService(
         IStatusReporter status, AppPaths paths, WhisperModel model,
-        string? initialPrompt = null, int? inferenceThreads = null)
+        string? initialPrompt = null, int? inferenceThreads = null, WhisperBackend? backend = null)
     {
         _status = status;
         _paths = paths;
         _model = model;
         _initialPrompt = initialPrompt;
         _inferenceThreads = inferenceThreads ?? ResolveInferenceThreads(0, null);
+        _backend = backend ?? WhisperBackend.Default;
     }
 
     /// <summary>
@@ -210,16 +221,12 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
             }
         }
 
-        // Probe backends in CUDA → Vulkan → CPU order: NVIDIA boxes keep CUDA, GPU-less machines
-        // fall through to the Intel/AMD iGPU via Vulkan, and CPU stays the guaranteed fallback when
-        // neither is available. RuntimeOptions is process-global and read during the native load, so
-        // set it once before FromPath triggers that load.
-        RuntimeOptions.RuntimeLibraryOrder = new List<RuntimeLibrary>
-        {
-            RuntimeLibrary.Cuda,
-            RuntimeLibrary.Vulkan,
-            RuntimeLibrary.Cpu,
-        };
+        // Probe backends in the configured backend's order: Auto keeps CUDA → Vulkan → CPU (NVIDIA
+        // boxes keep CUDA, GPU-less machines fall through to the Intel/AMD iGPU via Vulkan, CPU stays
+        // the guaranteed fallback), while a forced backend pins its own choice ahead of CPU so a broken
+        // GPU backend can be sidestepped. RuntimeOptions is process-global and read during the native
+        // load, so set it once before FromPath triggers that load.
+        RuntimeOptions.RuntimeLibraryOrder = _backend.ResolveLibraryOrder();
 
         // Loading the model into memory is CPU-bound; offload it so the UI thread stays free.
         // FromPath triggers the native load, during which Whisper.net selects a backend by walking
@@ -241,6 +248,15 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
                 "Whisper inference backend: {Backend} ({Threads} CPU threads)",
                 WhisperBackendDiagnostics.DescribeBackend(loadedLibrary),
                 _inferenceThreads);
+
+            // When the user pinned a GPU backend that failed to load and CPU took over, name the
+            // requested backend so the log explains the fallback (the settings readout shows what
+            // actually loaded). No-op for Auto or a load that landed on the requested backend.
+            string? fallbackWarning = WhisperBackendDiagnostics.DescribeForcedBackendFallback(_backend, loadedLibrary);
+            if (fallbackWarning is not null)
+            {
+                Log.Warning("{ForcedBackendWarning}", fallbackWarning);
+            }
 
             // A CPU load on a machine with an NVIDIA GPU means the CUDA redist DLLs are missing — warn
             // with the exact fix rather than silently running slow. The nvidia-smi probe only runs on

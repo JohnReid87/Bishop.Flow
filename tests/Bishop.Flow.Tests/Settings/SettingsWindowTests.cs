@@ -34,7 +34,8 @@ public class SettingsWindowTests
             showIndicator: false,
             audioDevice: device,
             discordModeEnabled: true,
-            cpuThreadsText: "6");
+            cpuThreadsText: "6",
+            backend: WhisperBackend.Vulkan);
 
         settings.PushToTalkKey.Should().Be(0x42);
         settings.MinimumClipDurationMs.Should().Be(500);
@@ -43,6 +44,15 @@ public class SettingsWindowTests
         settings.AudioDevice.Should().Be("Headset Microphone");
         settings.DiscordModeEnabled.Should().BeTrue();
         settings.CpuInferenceThreads.Should().Be(6);
+        settings.InferenceBackend.Should().Be("vulkan");
+    }
+
+    [Fact]
+    public void BuildSettings_NullBackend_FallsBackToDefaultBackend()
+    {
+        AppSettings settings = BuildWithDefaults(backend: null);
+
+        settings.InferenceBackend.Should().Be(WhisperBackend.Default.Id);
     }
 
     [Fact]
@@ -167,9 +177,10 @@ public class SettingsWindowTests
         bool? showIndicator = true,
         AudioDeviceOption? audioDevice = null,
         bool discordModeEnabled = false,
-        string cpuThreadsText = "0") =>
+        string cpuThreadsText = "0",
+        WhisperBackend? backend = null) =>
         SettingsFormLogic.BuildSettings(
-            pttKey, model, minClipText, showIndicator, audioDevice, discordModeEnabled, cpuThreadsText);
+            pttKey, model, minClipText, showIndicator, audioDevice, discordModeEnabled, cpuThreadsText, backend);
 
     private static IReadOnlyList<AudioDeviceOption> Connected() =>
     [

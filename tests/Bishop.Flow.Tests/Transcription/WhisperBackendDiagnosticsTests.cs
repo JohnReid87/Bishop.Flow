@@ -54,4 +54,39 @@ public class WhisperBackendDiagnosticsTests
         // A GPU backend loaded (or none reported yet) — the redist warning only applies to a CPU load.
         WhisperBackendDiagnostics.DescribeMissingCudaRedist(loaded, nvidiaGpuPresent: true).Should().BeNull();
     }
+
+    [Fact]
+    public void DescribeForcedBackendFallback_ForcedGpuFellBackToCpu_NamesTheRequestedBackend()
+    {
+        string? warning = WhisperBackendDiagnostics.DescribeForcedBackendFallback(
+            WhisperBackend.Vulkan, RuntimeLibrary.Cpu);
+
+        warning.Should().NotBeNull();
+        warning.Should().Contain(WhisperBackend.Vulkan.DisplayName);
+        warning.Should().Contain("CPU");
+    }
+
+    [Fact]
+    public void DescribeForcedBackendFallback_ForcedGpuLoadedAsRequested_IsSilent()
+    {
+        // The requested backend loaded — nothing fell back, so there is nothing to warn about.
+        WhisperBackendDiagnostics.DescribeForcedBackendFallback(
+            WhisperBackend.Vulkan, RuntimeLibrary.Vulkan).Should().BeNull();
+    }
+
+    [Fact]
+    public void DescribeForcedBackendFallback_Auto_IsSilent()
+    {
+        // Auto never "fails to load" its pick — a CPU landing is the expected tail of the probe order.
+        WhisperBackendDiagnostics.DescribeForcedBackendFallback(
+            WhisperBackend.Auto, RuntimeLibrary.Cpu).Should().BeNull();
+    }
+
+    [Fact]
+    public void DescribeForcedBackendFallback_ForcedCpuLoadedCpu_IsSilent()
+    {
+        // Forcing CPU and landing on CPU is success, not a fallback.
+        WhisperBackendDiagnostics.DescribeForcedBackendFallback(
+            WhisperBackend.Cpu, RuntimeLibrary.Cpu).Should().BeNull();
+    }
 }

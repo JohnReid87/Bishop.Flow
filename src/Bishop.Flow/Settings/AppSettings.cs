@@ -38,6 +38,9 @@ internal sealed record AppSettings
     /// </summary>
     public const int DefaultCpuInferenceThreads = 0;
 
+    /// <summary>Default inference backend id — <c>auto</c> keeps the full <c>CUDA → Vulkan → CPU</c> probe order.</summary>
+    public const string DefaultInferenceBackend = "auto";
+
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
     public int PushToTalkKey { get; init; } = DefaultPushToTalkKey;
 
@@ -76,4 +79,12 @@ internal sealed record AppSettings
     /// the auto default.
     /// </summary>
     public int CpuInferenceThreads { get; init; } = DefaultCpuInferenceThreads;
+
+    /// <summary>
+    /// Inference backend id — one of <c>auto</c> / <c>cuda</c> / <c>vulkan</c> / <c>cpu</c>. <c>auto</c>
+    /// keeps the <c>CUDA → Vulkan → CPU</c> probe order; a forced value overrides it, letting a user on a
+    /// machine with a broken GPU backend pin a working one. Unknown values fall back to the default at
+    /// load time. Only bound during the native model load, so a change takes effect on the next launch.
+    /// </summary>
+    public string InferenceBackend { get; init; } = DefaultInferenceBackend;
 }

@@ -24,6 +24,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
@@ -118,13 +119,23 @@
                    Margin="0,0,0,12"
                    ToolTip="Which backend Whisper.net loaded. A silent CPU fallback on a GPU machine usually means the CUDA redist DLLs are missing." />
 
-        <TextBlock Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2"
+        <TextBlock Grid.Row="9" Grid.Column="0"
+                   Text="Force backend"
+                   VerticalAlignment="Center"
+                   Margin="0,0,12,12" />
+        <ComboBox Grid.Row="9" Grid.Column="1"
+                  x:Name="BackendCombo"
+                  DisplayMemberPath="DisplayName"
+                  Margin="0,0,0,12"
+                  ToolTip="Pin the inference backend instead of auto-probing. Use this to sidestep a broken GPU backend; a forced GPU backend still falls back to CPU if it can't load. Takes effect after restart." />
+
+        <TextBlock Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2"
                    Text="Changes take effect after restarting. Save applies them on next launch; Save &amp; Restart applies them now."
                    TextWrapping="Wrap"
                    Opacity="0.7"
                    Margin="0,0,0,16" />
 
-        <StackPanel Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2"
+        <StackPanel Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right">
             <Button Content="Save"

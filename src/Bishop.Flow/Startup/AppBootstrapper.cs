@@ -48,7 +48,8 @@ internal static class AppBootstrapper
         int inferenceThreads = WhisperTranscriptionService.ResolveInferenceThreads(
             settings.CpuInferenceThreads, ProcessorTopology.PerformanceCoreCount());
         var transcription = new WhisperTranscriptionService(
-            status, paths, WhisperModel.FromId(settings.Model), glossaryPrompt, inferenceThreads);
+            status, paths, WhisperModel.FromId(settings.Model), glossaryPrompt, inferenceThreads,
+            WhisperBackend.FromId(settings.InferenceBackend));
 
         DictationPipeline pipeline = AssemblePipeline(
             capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground);

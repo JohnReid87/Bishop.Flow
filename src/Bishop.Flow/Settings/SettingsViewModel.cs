@@ -40,6 +40,9 @@ internal sealed class SettingsViewModel
     /// <summary>The chosen Whisper model, or null to fall back to the default on save.</summary>
     public WhisperModel? Model { get; set; }
 
+    /// <summary>The chosen inference backend, or null to fall back to the default (Auto) on save.</summary>
+    public WhisperBackend? Backend { get; set; }
+
     /// <summary>The raw minimum-clip text; validated (and defaulted) on save.</summary>
     public string MinClipText { get; set; } = string.Empty;
 
@@ -109,7 +112,7 @@ internal sealed class SettingsViewModel
     public bool TrySave()
     {
         var settings = SettingsFormLogic.BuildSettings(
-            PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText);
+            PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText, Backend);
 
         var glossary = new Glossary { Terms = GlossaryFormLogic.Parse(GlossaryText) };
 
