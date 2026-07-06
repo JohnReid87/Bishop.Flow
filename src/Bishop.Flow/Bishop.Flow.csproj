@@ -7,8 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets\icon-dictation.ico</ApplicationIcon>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <Copyright>Copyright (c) 2026 John Reid</Copyright>
+    <Copyright>Copyright (c) 2026 John Reid. All Rights Reserved.</Copyright>
     <!-- Keep native DLLs (ggml-cuda-whisper.dll et al.) beside the exe on single-file publish
          rather than self-extracting them to a temp dir. install.ps1 drops the CUDA redist DLLs
          into the same folder, and CUDA only loads when the native libs sit alongside them. -->

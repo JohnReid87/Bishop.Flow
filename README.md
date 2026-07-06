@@ -159,5 +159,6 @@ dotnet test
 
 ## License
 
-Bishop.Flow is licensed under the MIT License — see [`LICENSE`](./LICENSE) for
-the full text.
+Bishop.Flow is **not** open source. The source is published for viewing and
+reference only — see [`LICENSE`](./LICENSE). All rights are reserved; you may not
+use, copy, modify, or redistribute the code without express written permission.
