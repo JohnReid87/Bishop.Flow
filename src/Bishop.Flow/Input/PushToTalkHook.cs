@@ -28,11 +28,17 @@ internal sealed class PushToTalkHook : IDisposable
     private const int VK_RWIN = 0x5C;
 
     // KBDLLHOOKSTRUCT.flags bit set when the event was synthesised (e.g. our own SendInput releases)
-    // rather than typed on a physical keyboard.
+    // rather than typed on a physical keyboard. Set for both our own and foreign injected input, so on
+    // its own it can't tell the two apart — the dwExtraInfo signature below does.
     private const int LLKHF_INJECTED = 0x10;
 
     // Byte offset of the flags field in KBDLLHOOKSTRUCT: vkCode (4) + scanCode (4) = 8.
     private const int KbdLlHookStructFlagsOffset = 8;
+
+    // Byte offset of the dwExtraInfo field in KBDLLHOOKSTRUCT (x64): vkCode (4) + scanCode (4) +
+    // flags (4) + time (4) = 16. Carries the app's signature on our own SendInput events (see
+    // KeyboardInput.InjectedEventSignature) and zero on foreign injected input.
+    private const int KbdLlHookStructExtraInfoOffset = 16;
 
     // Windows silently removes a low-level hook whose callback overruns LowLevelHooksTimeout (300 ms by
     // default) and then delivers the keystroke un-swallowed — which is how a slow callback leaves the
@@ -122,12 +128,16 @@ internal sealed class PushToTalkHook : IDisposable
         try
         {
             // KBDLLHOOKSTRUCT.vkCode is the first field, so it sits at the start of lParam; the flags
-            // field (carrying LLKHF_INJECTED) sits a further two DWORDs in.
+            // field (carrying LLKHF_INJECTED) sits a further two DWORDs in, and dwExtraInfo two DWORDs
+            // beyond that. Self-injected = injected AND carrying our signature, which is the only input
+            // the gate ignores; foreign injected input (unsigned) is treated as a real press.
             if (nCode == HC_ACTION)
             {
                 int vkCode = Marshal.ReadInt32(lParam);
                 bool isInjected = (Marshal.ReadInt32(lParam, KbdLlHookStructFlagsOffset) & LLKHF_INJECTED) != 0;
-                if (ProcessKey((int)wParam, vkCode, isInjected))
+                IntPtr extraInfo = Marshal.ReadIntPtr(lParam, KbdLlHookStructExtraInfoOffset);
+                bool isSelfInjected = isInjected && extraInfo == KeyboardInput.InjectedEventSignature;
+                if (ProcessKey((int)wParam, vkCode, isSelfInjected))
                 {
                     // Non-zero swallows the key: it never reaches the focused app or the shell,
                     // which is what suppresses the Start-menu-on-tap.
@@ -154,15 +164,16 @@ internal sealed class PushToTalkHook : IDisposable
     /// down/up/auto-repeat behaviour can be unit-tested without installing a hook. Raises the PTT
     /// events and returns <c>true</c> when the key should be swallowed.
     /// </summary>
-    /// <param name="isInjected">
-    /// <c>true</c> when the event was synthesised (LLKHF_INJECTED) rather than physically typed.
-    /// Injected events are always passed through un-swallowed so the app's own <c>SendInput</c>
-    /// releases reach the OS — without this, our defensive Win-key release would be swallowed by our
-    /// own hook and never clear a stuck key.
+    /// <param name="isSelfInjected">
+    /// <c>true</c> only when the event was synthesised by this app — LLKHF_INJECTED set and
+    /// <c>dwExtraInfo</c> carrying <see cref="KeyboardInput.InjectedEventSignature"/>. Self-injected
+    /// events are always passed through un-swallowed so the app's own <c>SendInput</c> releases reach
+    /// the OS — without this, our defensive Win-key release would be swallowed by our own hook and
+    /// never clear a stuck key. Foreign injected input (unsigned) is treated as a real key press.
     /// </param>
-    internal bool ProcessKey(int message, int vkCode, bool isInjected = false)
+    internal bool ProcessKey(int message, int vkCode, bool isSelfInjected = false)
     {
-        switch (_gate.Evaluate(message, vkCode, isInjected))
+        switch (_gate.Evaluate(message, vkCode, isSelfInjected))
         {
             case PttKeyAction.Press:
                 PttPressed?.Invoke(this, EventArgs.Empty);

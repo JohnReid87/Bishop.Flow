@@ -25,8 +25,9 @@ internal enum PttKeyAction
 /// The push-to-talk key state machine: turns a stream of raw key-down/up messages for a single
 /// configurable virtual-key into <see cref="PttKeyAction"/> decisions. The first key-down is a
 /// <see cref="PttKeyAction.Press"/>, the matching up is a <see cref="PttKeyAction.Release"/>, and
-/// auto-repeat downs in between are swallowed without re-pressing. Injected events and other keys
-/// pass through untouched.
+/// auto-repeat downs in between are swallowed without re-pressing. The app's own self-injected events
+/// (and other keys) pass through untouched, while foreign injected input matching the PTT key is
+/// treated as a real press.
 /// </summary>
 /// <remarks>
 /// Extracted from <see cref="PushToTalkHook"/> so the hold/auto-repeat logic can be reasoned about
@@ -51,14 +52,16 @@ internal sealed class PttKeyGate
     /// Decides what to do with one keyboard message. Mutates the held state so successive calls
     /// implement the press/auto-repeat/release sequence.
     /// </summary>
-    /// <param name="isInjected">
-    /// <c>true</c> when the event was synthesised (LLKHF_INJECTED) rather than physically typed.
-    /// Injected events always <see cref="PttKeyAction.PassThrough"/> so the app's own <c>SendInput</c>
-    /// releases reach the OS instead of being swallowed and never clearing a stuck key.
+    /// <param name="isSelfInjected">
+    /// <c>true</c> only when the event was synthesised by this app (its <c>dwExtraInfo</c> signature
+    /// matched), not merely injected. Self-injected events always <see cref="PttKeyAction.PassThrough"/>
+    /// so the app's own <c>SendInput</c> releases reach the OS instead of being swallowed and never
+    /// clearing a stuck key. Foreign injected input — e.g. a firmware-remapped mouse button — is not
+    /// self-injected, so a foreign event matching the PTT key becomes a real press/release.
     /// </param>
-    public PttKeyAction Evaluate(int message, int vkCode, bool isInjected)
+    public PttKeyAction Evaluate(int message, int vkCode, bool isSelfInjected)
     {
-        if (isInjected || vkCode != _pttKey)
+        if (isSelfInjected || vkCode != _pttKey)
         {
             return PttKeyAction.PassThrough;
         }

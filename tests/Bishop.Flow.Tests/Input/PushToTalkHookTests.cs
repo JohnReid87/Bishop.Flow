@@ -65,16 +65,21 @@ public class PushToTalkHookTests
     private static PushToTalkHook CreateHook(RecordingKeyReleaser releaser, int pttKey = VK_RWIN) =>
         new(pttKey, releaser);
 
-    /// <summary>Allocates an unmanaged KBDLLHOOKSTRUCT-shaped buffer (vkCode, scanCode, flags) and runs
-    /// <paramref name="body"/> with its pointer, freeing it afterwards.</summary>
-    private static void WithHookStruct(int vkCode, int flags, Action<IntPtr> body)
+    /// <summary>Allocates a full unmanaged KBDLLHOOKSTRUCT-shaped buffer (vkCode, scanCode, flags,
+    /// time, dwExtraInfo) and runs <paramref name="body"/> with its pointer, freeing it afterwards.
+    /// The buffer must span through dwExtraInfo (offset 16, x64) because the hook reads that field to
+    /// tell self-injected input from foreign.</summary>
+    private static void WithHookStruct(int vkCode, int flags, Action<IntPtr> body, IntPtr? extraInfo = null)
     {
-        IntPtr lParam = Marshal.AllocHGlobal(12);
+        // vkCode (4) + scanCode (4) + flags (4) + time (4) + dwExtraInfo (8) = 24 bytes on x64.
+        IntPtr lParam = Marshal.AllocHGlobal(24);
         try
         {
-            Marshal.WriteInt32(lParam, 0, vkCode);  // vkCode
-            Marshal.WriteInt32(lParam, 4, 0);       // scanCode
-            Marshal.WriteInt32(lParam, 8, flags);   // flags (LLKHF_INJECTED lives here)
+            Marshal.WriteInt32(lParam, 0, vkCode);            // vkCode
+            Marshal.WriteInt32(lParam, 4, 0);                 // scanCode
+            Marshal.WriteInt32(lParam, 8, flags);             // flags (LLKHF_INJECTED lives here)
+            Marshal.WriteInt32(lParam, 12, 0);                // time
+            Marshal.WriteIntPtr(lParam, 16, extraInfo ?? IntPtr.Zero); // dwExtraInfo (self-injected signature)
             body(lParam);
         }
         finally
@@ -234,7 +239,7 @@ public class PushToTalkHookTests
     [InlineData(WM_KEYUP)]
     [InlineData(WM_SYSKEYDOWN)]
     [InlineData(WM_SYSKEYUP)]
-    public void ProcessKey_InjectedPttKey_PassesThroughWithoutSwallowingOrRaising(int message)
+    public void ProcessKey_SelfInjectedPttKey_PassesThroughWithoutSwallowingOrRaising(int message)
     {
         var releaser = new RecordingKeyReleaser();
         var hook = CreateHook(releaser);
@@ -243,9 +248,9 @@ public class PushToTalkHookTests
         hook.PttPressed += (_, _) => pressed++;
         hook.PttReleased += (_, _) => released++;
 
-        // An injected event on the PTT key (e.g. our own SendInput release) must reach the OS, so it
+        // The app's own injected event on the PTT key (our SendInput release) must reach the OS, so it
         // is never swallowed and drives no PTT state.
-        bool swallowed = hook.ProcessKey(message, VK_RWIN, isInjected: true);
+        bool swallowed = hook.ProcessKey(message, VK_RWIN, isSelfInjected: true);
 
         swallowed.Should().BeFalse();
         pressed.Should().Be(0);
@@ -254,7 +259,7 @@ public class PushToTalkHookTests
     }
 
     [Fact]
-    public void ProcessKey_InjectedUp_DoesNotEndAHeldPress()
+    public void ProcessKey_SelfInjectedUp_DoesNotEndAHeldPress()
     {
         var releaser = new RecordingKeyReleaser();
         var hook = CreateHook(releaser);
@@ -262,8 +267,8 @@ public class PushToTalkHookTests
         hook.PttReleased += (_, _) => released++;
 
         hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
-        // An injected up (our own release) passes through and leaves the physical hold intact...
-        bool injectedUpSwallowed = hook.ProcessKey(WM_KEYUP, VK_RWIN, isInjected: true);
+        // The app's own injected up passes through and leaves the physical hold intact...
+        bool injectedUpSwallowed = hook.ProcessKey(WM_KEYUP, VK_RWIN, isSelfInjected: true);
         // ...so the genuine physical up still raises Released exactly once.
         bool physicalUpSwallowed = hook.ProcessKey(WM_KEYUP, VK_RWIN);
 
@@ -326,21 +331,42 @@ public class PushToTalkHookTests
     }
 
     [Fact]
-    public void HookCallback_ActionInjectedPttKey_ChainsToNextHook()
+    public void HookCallback_ActionSelfInjectedPttKey_ChainsToNextHook()
     {
         var hookSeam = new FakeKeyboardHook();
         var hook = new PushToTalkHook(VK_RWIN, new RecordingKeyReleaser(), hookSeam);
         var pressed = 0;
         hook.PttPressed += (_, _) => pressed++;
 
+        // Injected AND carrying the app's signature = the app's own auto-release. It must reach the OS,
+        // so it falls through to CallNext and raises no PTT state.
         WithHookStruct(VK_RWIN, flags: LLKHF_INJECTED, lParam =>
         {
             IntPtr result = hook.HookCallback(HC_ACTION, (IntPtr)WM_KEYDOWN, lParam);
 
-            // Injected events are not swallowed: they fall through to CallNext and raise no PTT state.
             result.Should().Be(hookSeam.CallNextResult);
             hookSeam.CallNextCount.Should().Be(1);
             pressed.Should().Be(0);
+        }, extraInfo: KeyboardInput.InjectedEventSignature);
+    }
+
+    [Fact]
+    public void HookCallback_ActionForeignInjectedPttKey_SwallowsAndRaisesPressed()
+    {
+        var hookSeam = new FakeKeyboardHook();
+        var hook = new PushToTalkHook(VK_RWIN, new RecordingKeyReleaser(), hookSeam);
+        var pressed = 0;
+        hook.PttPressed += (_, _) => pressed++;
+
+        // Injected but WITHOUT the app's signature = foreign input (e.g. a firmware-remapped mouse
+        // button mapped to Win). It is treated as a real press: swallowed and never chained.
+        WithHookStruct(VK_RWIN, flags: LLKHF_INJECTED, lParam =>
+        {
+            IntPtr result = hook.HookCallback(HC_ACTION, (IntPtr)WM_KEYDOWN, lParam);
+
+            result.Should().Be((IntPtr)1);
+            pressed.Should().Be(1);
+            hookSeam.CallNextCount.Should().Be(0);
         });
     }
 

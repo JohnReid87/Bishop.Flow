@@ -18,6 +18,14 @@ internal static class KeyboardInput
     private const uint INPUT_KEYBOARD = 1;
 
     /// <summary>
+    /// Sentinel written to <c>KEYBDINPUT.dwExtraInfo</c> on every event this app synthesises, so the
+    /// PTT hook can tell its own auto-release input — which must be ignored, or it would re-trigger
+    /// dictation — from foreign injected input such as a firmware-remapped mouse button, which must be
+    /// honoured. The value is the ASCII bytes of "Bishop"; any non-app injector leaves this field zero.
+    /// </summary>
+    internal static readonly IntPtr InjectedEventSignature = new(0x42_69_73_68_6F_70);
+
+    /// <summary>
     /// One synthesised keyboard event. Callers set <see cref="VirtualKey"/> for a virtual-key press,
     /// or <see cref="ScanCode"/> with <c>KEYEVENTF_UNICODE</c> in <see cref="Flags"/> for a literal
     /// character; <see cref="Flags"/> carries the <c>KEYEVENTF_*</c> bits (key-up, Unicode) the caller
@@ -50,6 +58,7 @@ internal static class KeyboardInput
                         wVk = events[i].VirtualKey,
                         wScan = events[i].ScanCode,
                         dwFlags = events[i].Flags,
+                        dwExtraInfo = InjectedEventSignature,
                     },
                 },
             };
