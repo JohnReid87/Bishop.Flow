@@ -54,6 +54,11 @@ internal partial class SettingsWindow : Window
 
         UpdateHotkeyButton();
 
+        (List<PttTriggerOption> triggerOptions, PttTriggerOption selectedTrigger) =
+            SettingsFormLogic.ResolveTriggerSelection(settings.PushToTalkTrigger.MouseButton);
+        TriggerCombo.ItemsSource = triggerOptions;
+        TriggerCombo.SelectedItem = selectedTrigger;
+
         ModelCombo.ItemsSource = WhisperModel.All;
         ModelCombo.SelectedItem = WhisperModel.FromId(settings.Model);
 
@@ -161,6 +166,7 @@ internal partial class SettingsWindow : Window
     {
         _vm.Model = ModelCombo.SelectedItem as WhisperModel;
         _vm.Backend = BackendCombo.SelectedItem as WhisperBackend;
+        _vm.MouseButton = (TriggerCombo.SelectedItem as PttTriggerOption)?.MouseButton;
         _vm.MinClipText = MinClipBox.Text;
         _vm.CpuThreadsText = CpuThreadsBox.Text;
         _vm.ShowIndicator = ShowIndicatorCheck.IsChecked;

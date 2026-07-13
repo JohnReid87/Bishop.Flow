@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using Bishop.Flow.Input;
+
 namespace Bishop.Flow.Settings;
 
 /// <summary>
@@ -43,6 +46,25 @@ internal sealed record AppSettings
 
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
     public int PushToTalkKey { get; init; } = DefaultPushToTalkKey;
+
+    /// <summary>
+    /// The mouse button bound as the push-to-talk trigger, as a <see cref="PttMouseButton"/> id (e.g.
+    /// <c>x1</c> for MB4), or <c>null</c> — the default — to trigger on <see cref="PushToTalkKey"/>
+    /// instead. Persisting the keyboard key alongside means switching back to it keeps the prior
+    /// binding. Unknown ids fall back to the keyboard trigger via <see cref="PushToTalkTrigger"/>.
+    /// </summary>
+    public string? PushToTalkMouseButton { get; init; }
+
+    /// <summary>
+    /// The resolved push-to-talk trigger: a mouse button when <see cref="PushToTalkMouseButton"/> names
+    /// a known one, otherwise the keyboard <see cref="PushToTalkKey"/>. Computed, so it is not itself
+    /// persisted — the two backing fields above are.
+    /// </summary>
+    [JsonIgnore]
+    public PttTrigger PushToTalkTrigger =>
+        PttMouseButton.FromId(PushToTalkMouseButton) is { } button
+            ? PttTrigger.Mouse(button)
+            : PttTrigger.Keyboard(PushToTalkKey);
 
     /// <summary>Captures shorter than this (in ms) are discarded as accidental taps.</summary>
     public int MinimumClipDurationMs { get; init; } = DefaultMinimumClipDurationMs;

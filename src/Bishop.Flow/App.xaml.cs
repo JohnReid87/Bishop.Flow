@@ -44,7 +44,7 @@ internal partial class App : Application
     private SettingsWindow? _settingsWindow;
     private TrayIconController? _tray;
     private RecordingIndicatorWindow? _recordingIndicator;
-    private PushToTalkHook? _pttHook;
+    private IPushToTalkHook? _pttHook;
     private readonly KeyReleaser _keyReleaser = new();
     private AudioCaptureService? _audioCapture;
     private WhisperTranscriptionService? _transcription;
@@ -223,11 +223,16 @@ internal partial class App : Application
 
     /// <summary>
     /// Installs the push-to-talk hook and attaches it to the pipeline. Done on the UI thread so its
-    /// low-level callbacks ride the WPF message pump.
+    /// low-level callbacks ride the WPF message pump. The hook kind follows the configured trigger — a
+    /// mouse hook for a mouse button, the keyboard hook for a virtual-key — but both raise the same
+    /// press/release events the pipeline consumes.
     /// </summary>
     private void InstallPushToTalk()
     {
-        _pttHook = new PushToTalkHook(_settings.PushToTalkKey, _keyReleaser);
+        PttTrigger trigger = _settings.PushToTalkTrigger;
+        _pttHook = trigger.MouseButton is { } mouseButton
+            ? new MousePushToTalkHook(mouseButton)
+            : new PushToTalkHook(trigger.KeyboardKey, _keyReleaser);
         _pipeline!.Attach(_pttHook);
         _pttHook.Install();
     }

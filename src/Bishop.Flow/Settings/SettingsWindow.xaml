@@ -5,14 +5,15 @@
         Icon="pack://application:,,,/Assets/icon-dictation.ico"
         Style="{StaticResource {x:Type Window}}"
         Width="420"
-        Height="520"
+        Height="560"
         MinWidth="380"
-        MinHeight="440"
+        MinHeight="480"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True">
     <Grid Margin="16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -42,48 +43,58 @@
                 Click="HotkeyButton_Click" />
 
         <TextBlock Grid.Row="1" Grid.Column="0"
-                   Text="Model"
+                   Text="Push-to-talk trigger"
                    VerticalAlignment="Center"
                    Margin="0,0,12,12" />
         <ComboBox Grid.Row="1" Grid.Column="1"
+                  x:Name="TriggerCombo"
+                  DisplayMemberPath="DisplayName"
+                  Margin="0,0,0,12"
+                  ToolTip="Hold the keyboard key bound above, or a mouse button (e.g. Mouse Button 4). Takes effect after restart." />
+
+        <TextBlock Grid.Row="2" Grid.Column="0"
+                   Text="Model"
+                   VerticalAlignment="Center"
+                   Margin="0,0,12,12" />
+        <ComboBox Grid.Row="2" Grid.Column="1"
                   x:Name="ModelCombo"
                   DisplayMemberPath="DisplayName"
                   Margin="0,0,0,12" />
 
-        <TextBlock Grid.Row="2" Grid.Column="0"
+        <TextBlock Grid.Row="3" Grid.Column="0"
                    Text="Input device"
                    VerticalAlignment="Center"
                    Margin="0,0,12,12" />
-        <ComboBox Grid.Row="2" Grid.Column="1"
+        <ComboBox Grid.Row="3" Grid.Column="1"
                   x:Name="AudioDeviceCombo"
                   DisplayMemberPath="DisplayName"
                   Margin="0,0,0,12"
                   ToolTip="The microphone dictation captures from. Applies on the next push-to-talk — no restart needed." />
 
-        <TextBlock Grid.Row="3" Grid.Column="0"
+        <TextBlock Grid.Row="4" Grid.Column="0"
                    Text="Min clip (ms)"
                    VerticalAlignment="Center"
                    Margin="0,0,12,12" />
-        <TextBox Grid.Row="3" Grid.Column="1"
+        <TextBox Grid.Row="4" Grid.Column="1"
                  x:Name="MinClipBox"
                  Margin="0,0,0,12"
                  Padding="4,2" />
 
-        <TextBlock Grid.Row="4" Grid.Column="0"
+        <TextBlock Grid.Row="5" Grid.Column="0"
                    Text="CPU threads"
                    VerticalAlignment="Center"
                    Margin="0,0,12,12" />
-        <TextBox Grid.Row="4" Grid.Column="1"
+        <TextBox Grid.Row="5" Grid.Column="1"
                  x:Name="CpuThreadsBox"
                  Margin="0,0,0,12"
                  Padding="4,2"
                  ToolTip="Threads for CPU inference. 0 = auto (performance-core count). Takes effect after restart." />
 
-        <TextBlock Grid.Row="5" Grid.Column="0"
+        <TextBlock Grid.Row="6" Grid.Column="0"
                    Text="Glossary"
                    VerticalAlignment="Top"
                    Margin="0,2,12,12" />
-        <TextBox Grid.Row="5" Grid.Column="1"
+        <TextBox Grid.Row="6" Grid.Column="1"
                  x:Name="GlossaryBox"
                  MinHeight="120"
                  VerticalAlignment="Stretch"
@@ -96,46 +107,46 @@
                  TextChanged="GlossaryBox_TextChanged"
                  ToolTip="One term per line — spellings to bias dictation toward (e.g. MediatR, CQRS)." />
 
-        <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2"
+        <TextBlock Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2"
                    x:Name="GlossaryHint"
                    TextWrapping="Wrap"
                    Foreground="{StaticResource MutedBrush}"
                    Margin="0,0,0,12" />
 
-        <CheckBox Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2"
+        <CheckBox Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="2"
                   x:Name="ShowIndicatorCheck"
                   Content="Show recording indicator"
                   Margin="0,0,0,12"
                   ToolTip="Show a pulsing dot near the mouse pointer while dictation is live." />
 
-        <TextBlock Grid.Row="8" Grid.Column="0"
+        <TextBlock Grid.Row="9" Grid.Column="0"
                    Text="Inference backend"
                    VerticalAlignment="Center"
                    Margin="0,0,12,12" />
-        <TextBlock Grid.Row="8" Grid.Column="1"
+        <TextBlock Grid.Row="9" Grid.Column="1"
                    x:Name="BackendLabel"
                    Text="Detecting…"
                    VerticalAlignment="Center"
                    Margin="0,0,0,12"
                    ToolTip="Which backend Whisper.net loaded. A silent CPU fallback on a GPU machine usually means the CUDA redist DLLs are missing." />
 
-        <TextBlock Grid.Row="9" Grid.Column="0"
+        <TextBlock Grid.Row="10" Grid.Column="0"
                    Text="Force backend"
                    VerticalAlignment="Center"
                    Margin="0,0,12,12" />
-        <ComboBox Grid.Row="9" Grid.Column="1"
+        <ComboBox Grid.Row="10" Grid.Column="1"
                   x:Name="BackendCombo"
                   DisplayMemberPath="DisplayName"
                   Margin="0,0,0,12"
                   ToolTip="Pin the inference backend instead of auto-probing. Use this to sidestep a broken GPU backend; a forced GPU backend still falls back to CPU if it can't load. Takes effect after restart." />
 
-        <TextBlock Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2"
+        <TextBlock Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2"
                    Text="Changes take effect after restarting. Save applies them on next launch; Save &amp; Restart applies them now."
                    TextWrapping="Wrap"
                    Opacity="0.7"
                    Margin="0,0,0,16" />
 
-        <StackPanel Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2"
+        <StackPanel Grid.Row="12" Grid.Column="0" Grid.ColumnSpan="2"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right">
             <Button Content="Save"

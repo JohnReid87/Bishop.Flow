@@ -1,9 +1,16 @@
 using System.Linq;
 using System.Windows.Input;
 using Bishop.Flow.Audio;
+using Bishop.Flow.Input;
 using Bishop.Flow.Transcription;
 
 namespace Bishop.Flow.Settings;
+
+/// <summary>
+/// One entry in the push-to-talk trigger dropdown: either the keyboard key (bound separately by the
+/// capture button, so <see cref="MouseButton"/> is <c>null</c>) or a specific mouse button.
+/// </summary>
+internal sealed record PttTriggerOption(string DisplayName, PttMouseButton? MouseButton);
 
 /// <summary>
 /// View-independent logic backing <see cref="SettingsWindow"/>: the pure functions that resolve the
@@ -36,6 +43,23 @@ internal static class SettingsFormLogic
         return (options, selected ?? options[0]);
     }
 
+    /// <summary>
+    /// Builds the push-to-talk trigger dropdown options and selects the one matching <paramref name="savedMouseButton"/>.
+    /// The leading option is the keyboard key (whose specific key the bind button sets); the rest are the
+    /// offered mouse buttons. A null or unknown saved button selects the keyboard option.
+    /// </summary>
+    internal static (List<PttTriggerOption> Options, PttTriggerOption Selected) ResolveTriggerSelection(
+        PttMouseButton? savedMouseButton)
+    {
+        var options = new List<PttTriggerOption> { new("Keyboard key (bound above)", null) };
+        options.AddRange(PttMouseButton.All.Select(button => new PttTriggerOption(button.DisplayName, button)));
+
+        PttTriggerOption selected =
+            options.FirstOrDefault(option => option.MouseButton?.Id == savedMouseButton?.Id) ?? options[0];
+
+        return (options, selected);
+    }
+
     /// <summary>Renders a virtual-key code as a readable label for the bind button.</summary>
     internal static string DescribeKey(int vk) => vk switch
     {
@@ -50,12 +74,13 @@ internal static class SettingsFormLogic
     /// Turns the raw form values into a persisted <see cref="AppSettings"/>. A null model, device, or
     /// backend falls back to the documented defaults, and a non-numeric, blank, or negative minimum-clip
     /// or CPU-thread entry falls back to its default (the auto sentinel for threads) rather than
-    /// rejecting the save.
+    /// rejecting the save. A null <paramref name="mouseButton"/> means the trigger is the keyboard key;
+    /// <paramref name="pttKey"/> is persisted either way so switching back to the keyboard keeps it.
     /// </summary>
     internal static AppSettings BuildSettings(
         int pttKey, WhisperModel? model, string minClipText, bool? showIndicator,
         AudioDeviceOption? audioDevice, bool discordModeEnabled, string cpuThreadsText,
-        WhisperBackend? backend)
+        WhisperBackend? backend, PttMouseButton? mouseButton = null)
     {
         int minClipMs = int.TryParse(minClipText, out int parsed) && parsed >= 0
             ? parsed
@@ -69,6 +94,7 @@ internal static class SettingsFormLogic
         return new AppSettings
         {
             PushToTalkKey = pttKey,
+            PushToTalkMouseButton = mouseButton?.Id,
             MinimumClipDurationMs = minClipMs,
             Model = (model ?? WhisperModel.Default).Id,
             ShowRecordingIndicator = showIndicator ?? AppSettings.DefaultShowRecordingIndicator,

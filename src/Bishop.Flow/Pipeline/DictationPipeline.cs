@@ -45,7 +45,7 @@ internal sealed class DictationPipeline : IDisposable
         Channel.CreateUnbounded<PttSignal>(new UnboundedChannelOptions { SingleReader = true });
     private readonly Task _worker;
 
-    private PushToTalkHook? _hook;
+    private IPushToTalkHook? _hook;
     private bool _disposed;
 
     // The exact text handed to the last injection (post Discord-mode formatting), kept so the tray can
@@ -94,10 +94,11 @@ internal sealed class DictationPipeline : IDisposable
     }
 
     /// <summary>
-    /// Wires the push-to-talk hook so a press starts capture and a release stops it. The hook is
-    /// not installed here — the host owns that — only its events are subscribed.
+    /// Wires the push-to-talk hook so a press starts capture and a release stops it. Takes the
+    /// <see cref="IPushToTalkHook"/> contract so a keyboard or mouse hook attaches identically. The hook
+    /// is not installed here — the host owns that — only its events are subscribed.
     /// </summary>
-    public void Attach(PushToTalkHook hook)
+    public void Attach(IPushToTalkHook hook)
     {
         _hook = hook;
         hook.PttPressed += OnPttPressed;

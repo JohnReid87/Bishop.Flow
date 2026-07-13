@@ -1,4 +1,5 @@
 using Bishop.Flow.Audio;
+using Bishop.Flow.Input;
 using Bishop.Flow.Settings;
 using Bishop.Flow.Transcription;
 
@@ -45,6 +46,55 @@ public class SettingsWindowTests
         settings.DiscordModeEnabled.Should().BeTrue();
         settings.CpuInferenceThreads.Should().Be(6);
         settings.InferenceBackend.Should().Be("vulkan");
+    }
+
+    [Fact]
+    public void BuildSettings_NullMouseButton_PersistsNullSoTheTriggerIsTheKeyboardKey()
+    {
+        AppSettings settings = BuildWithDefaults(mouseButton: null);
+
+        settings.PushToTalkMouseButton.Should().BeNull();
+        settings.PushToTalkTrigger.Kind.Should().Be(PttTriggerKind.Keyboard);
+    }
+
+    [Fact]
+    public void BuildSettings_MouseButton_PersistsItsIdAndKeepsTheKeyboardKey()
+    {
+        AppSettings settings = SettingsFormLogic.BuildSettings(
+            pttKey: 0x42,
+            model: null,
+            minClipText: "300",
+            showIndicator: true,
+            audioDevice: null,
+            discordModeEnabled: false,
+            cpuThreadsText: "0",
+            backend: null,
+            mouseButton: PttMouseButton.XButton1);
+
+        settings.PushToTalkMouseButton.Should().Be("x1");
+        settings.PushToTalkTrigger.Kind.Should().Be(PttTriggerKind.Mouse);
+        // The keyboard key is still persisted, so switching back to it keeps the prior binding.
+        settings.PushToTalkKey.Should().Be(0x42);
+    }
+
+    [Fact]
+    public void ResolveTriggerSelection_NullSavedButton_SelectsTheLeadingKeyboardOption()
+    {
+        (List<PttTriggerOption> options, PttTriggerOption selected) =
+            SettingsFormLogic.ResolveTriggerSelection(null);
+
+        selected.Should().BeSameAs(options[0]);
+        selected.MouseButton.Should().BeNull();
+        // Keyboard option plus every offered mouse button.
+        options.Count.Should().Be(PttMouseButton.All.Count + 1);
+    }
+
+    [Fact]
+    public void ResolveTriggerSelection_SavedButton_SelectsTheMatchingOption()
+    {
+        (_, PttTriggerOption selected) = SettingsFormLogic.ResolveTriggerSelection(PttMouseButton.XButton1);
+
+        selected.MouseButton!.Id.Should().Be("x1");
     }
 
     [Fact]
@@ -178,9 +228,11 @@ public class SettingsWindowTests
         AudioDeviceOption? audioDevice = null,
         bool discordModeEnabled = false,
         string cpuThreadsText = "0",
-        WhisperBackend? backend = null) =>
+        WhisperBackend? backend = null,
+        PttMouseButton? mouseButton = null) =>
         SettingsFormLogic.BuildSettings(
-            pttKey, model, minClipText, showIndicator, audioDevice, discordModeEnabled, cpuThreadsText, backend);
+            pttKey, model, minClipText, showIndicator, audioDevice, discordModeEnabled, cpuThreadsText, backend,
+            mouseButton);
 
     private static IReadOnlyList<AudioDeviceOption> Connected() =>
     [

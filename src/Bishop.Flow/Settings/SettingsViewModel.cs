@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using Bishop.Flow.Audio;
+using Bishop.Flow.Input;
 using Bishop.Flow.Transcription;
 using Serilog;
 
@@ -28,11 +29,18 @@ internal sealed class SettingsViewModel
         _glossaryStore = glossaryStore;
 
         PttKey = settings.PushToTalkKey;
+        MouseButton = settings.PushToTalkTrigger.MouseButton;
         _discordModeEnabled = settings.DiscordModeEnabled;
     }
 
     /// <summary>The captured push-to-talk virtual-key code.</summary>
     public int PttKey { get; private set; }
+
+    /// <summary>
+    /// The chosen push-to-talk mouse button, or <c>null</c> to trigger on the keyboard <see cref="PttKey"/>.
+    /// Set from the trigger dropdown; the keyboard key is still persisted so switching back keeps it.
+    /// </summary>
+    public PttMouseButton? MouseButton { get; set; }
 
     /// <summary>True while the bind button is waiting for the next key press to rebind the hotkey.</summary>
     public bool IsCapturingHotkey { get; private set; }
@@ -112,7 +120,8 @@ internal sealed class SettingsViewModel
     public bool TrySave()
     {
         var settings = SettingsFormLogic.BuildSettings(
-            PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText, Backend);
+            PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText, Backend,
+            MouseButton);
 
         var glossary = new Glossary { Terms = GlossaryFormLogic.Parse(GlossaryText) };
 

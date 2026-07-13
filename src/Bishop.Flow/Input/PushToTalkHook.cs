@@ -22,7 +22,7 @@ namespace Bishop.Flow.Input;
 /// for every keystroke on the machine. Subscribers must marshal to their own thread.
 /// </para>
 /// </remarks>
-internal sealed class PushToTalkHook : IDisposable
+internal sealed class PushToTalkHook : IPushToTalkHook
 {
     private const int HC_ACTION = 0;
     private const int VK_RWIN = 0x5C;
