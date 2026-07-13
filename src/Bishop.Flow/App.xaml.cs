@@ -45,9 +45,6 @@ internal partial class App : Application
     private TrayIconController? _tray;
     private RecordingIndicatorWindow? _recordingIndicator;
     private PushToTalkHook? _pttHook;
-    // #173 spike: throwaway Raw Input probe to characterize MB4's firmware emission (which never reaches
-    // the LL keyboard hook, per #172). Reverted once MB4 is characterized.
-    private RawInputProbe? _rawInputProbe;
     private readonly KeyReleaser _keyReleaser = new();
     private AudioCaptureService? _audioCapture;
     private WhisperTranscriptionService? _transcription;
@@ -137,11 +134,6 @@ internal partial class App : Application
         BuildRecordingIndicator();
         BuildDictationServices(paths);
         InstallPushToTalk();
-
-        // #173 spike: stand up the throwaway Raw Input probe on the UI thread so its WM_INPUT messages
-        // ride the WPF message pump. Reverted once MB4's firmware emission is characterized.
-        _rawInputProbe = new RawInputProbe();
-        _rawInputProbe.Install();
     }
 
     /// <summary>
@@ -432,7 +424,6 @@ internal partial class App : Application
         Log.Information("Bishop Flow exiting");
         _pipeline?.Dispose();
         _pttHook?.Dispose();
-        _rawInputProbe?.Dispose(); // #173 spike: reverted once MB4 is characterized
         _audioCapture?.Dispose();
         _transcription?.Dispose();
         _recordingIndicator?.Close();

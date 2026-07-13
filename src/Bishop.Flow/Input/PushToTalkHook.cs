@@ -32,18 +32,6 @@ internal sealed class PushToTalkHook : IDisposable
     // its own it can't tell the two apart — the dwExtraInfo signature below does.
     private const int LLKHF_INJECTED = 0x10;
 
-    // KBDLLHOOKSTRUCT.flags bit set when the event was injected from a lower integrity level than the
-    // hook. Read only by the #172 MB4 characterization spike; remove with that instrumentation.
-    private const int LLKHF_LOWER_IL_INJECTED = 0x02;
-
-    // KBDLLHOOKSTRUCT.flags bit set for extended keys (right-hand modifiers, nav cluster, etc.). Read
-    // only by the #172 MB4 characterization spike; remove with that instrumentation.
-    private const int LLKHF_EXTENDED = 0x01;
-
-    // Byte offset of the scanCode field in KBDLLHOOKSTRUCT: it follows vkCode (4). Read only by the
-    // #172 MB4 characterization spike; remove with that instrumentation.
-    private const int KbdLlHookStructScanCodeOffset = 4;
-
     // Byte offset of the flags field in KBDLLHOOKSTRUCT: vkCode (4) + scanCode (4) = 8.
     private const int KbdLlHookStructFlagsOffset = 8;
 
@@ -146,22 +134,9 @@ internal sealed class PushToTalkHook : IDisposable
             if (nCode == HC_ACTION)
             {
                 int vkCode = Marshal.ReadInt32(lParam);
-                int flags = Marshal.ReadInt32(lParam, KbdLlHookStructFlagsOffset);
-                bool isInjected = (flags & LLKHF_INJECTED) != 0;
+                bool isInjected = (Marshal.ReadInt32(lParam, KbdLlHookStructFlagsOffset) & LLKHF_INJECTED) != 0;
                 IntPtr extraInfo = Marshal.ReadIntPtr(lParam, KbdLlHookStructExtraInfoOffset);
                 bool isSelfInjected = isInjected && extraInfo == KeyboardInput.InjectedEventSignature;
-
-                // #172 spike: throwaway diagnostic. Emit one always-on Information line per event,
-                // BEFORE any gating, capturing the full raw hook fields so MB4 can be characterized and
-                // an LWIN/RWIN mismatch read at a glance. A total absence of MB4 lines is itself the
-                // diagnosis (it never reaches the LL keyboard hook). Remove once MB4 is characterized.
-                int scanCode = Marshal.ReadInt32(lParam, KbdLlHookStructScanCodeOffset);
-                Log.Information(
-                    "PTT hook event {Message} vk=0x{Vk:X2} targetVk=0x{TargetVk:X2} scan=0x{Scan:X2} flags=0x{Flags:X} injected={Injected} lowerIlInjected={LowerIlInjected} extended={Extended} extraInfo=0x{ExtraInfo:X}",
-                    MessageName((int)wParam), vkCode, _pushToTalkKey, scanCode, flags,
-                    isInjected, (flags & LLKHF_LOWER_IL_INJECTED) != 0, (flags & LLKHF_EXTENDED) != 0,
-                    extraInfo.ToInt64());
-
                 if (ProcessKey((int)wParam, vkCode, isSelfInjected))
                 {
                     // Non-zero swallows the key: it never reaches the focused app or the shell,
@@ -183,17 +158,6 @@ internal sealed class PushToTalkHook : IDisposable
             }
         }
     }
-
-    // #172 spike: maps the wParam window message to its KEYDOWN/KEYUP/SYSKEYDOWN/SYSKEYUP name for the
-    // diagnostic log line. Remove with the HookCallback instrumentation once MB4 is characterized.
-    private static string MessageName(int message) => message switch
-    {
-        0x0100 => "KEYDOWN",
-        0x0101 => "KEYUP",
-        0x0104 => "SYSKEYDOWN",
-        0x0105 => "SYSKEYUP",
-        _ => $"0x{message:X4}",
-    };
 
     /// <summary>
     /// Decision logic for a single keyboard message, split out from the native callback so the
