@@ -80,7 +80,7 @@ public class DictationPipelineTests
         using var pipeline = new DictationPipeline(capture, transcription, injector, DiscordModeOff, DiscordForeground);
         byte[] wav = [1, 2, 3];
 
-        await pipeline.ProcessCaptureAsync(wav);
+        await pipeline.ProcessCaptureAsync(wav, discordForeground: true);
 
         Assert.Single(transcription.Received).Should().Equal(wav);
         Assert.Single(injector.Injected).Should().Be("hello world");
@@ -98,7 +98,7 @@ public class DictationPipelineTests
         var injector = new FakeInjector();
         using var pipeline = new DictationPipeline(capture, transcription, injector, () => true, DiscordForeground);
 
-        await pipeline.ProcessCaptureAsync([1, 2, 3]);
+        await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: true);
 
         Assert.Single(injector.Injected).Should().Be("i'll meet john at 3.5 today, see you");
     }
@@ -112,7 +112,7 @@ public class DictationPipelineTests
         // Toggle on, but a non-Discord app is foreground, so the transform must not fire.
         using var pipeline = new DictationPipeline(capture, transcription, injector, () => true, () => false);
 
-        await pipeline.ProcessCaptureAsync([1, 2, 3]);
+        await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: false);
 
         Assert.Single(injector.Injected).Should().Be("Hello, World.");
     }
@@ -126,7 +126,7 @@ public class DictationPipelineTests
         int updates = 0;
         pipeline.LastTranscriptionUpdated += (_, _) => updates++;
 
-        await pipeline.ProcessCaptureAsync([1, 2, 3]);
+        await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: true);
 
         pipeline.LastTranscription.Should().Be("hello world");
         updates.Should().Be(1);
@@ -153,7 +153,7 @@ public class DictationPipelineTests
         };
         using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), () => true, DiscordForeground);
 
-        await pipeline.ProcessCaptureAsync([1, 2, 3]);
+        await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: true);
 
         // The recalled text must match what was injected (the Discord-formatted form), not Whisper's raw output.
         pipeline.LastTranscription.Should().Be("i'll meet john at 3.5 today, see you");
@@ -172,9 +172,9 @@ public class DictationPipelineTests
         pipeline.LastTranscriptionUpdated += (_, _) => updates++;
 
         // First a good transcript populates the slot, then a blank/failed one must not wipe it.
-        await pipeline.ProcessCaptureAsync([1, 2, 3]);
+        await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: true);
         transcription.Result = blank;
-        await pipeline.ProcessCaptureAsync([4, 5, 6]);
+        await pipeline.ProcessCaptureAsync([4, 5, 6], discordForeground: true);
 
         pipeline.LastTranscription.Should().Be("keep me");
         updates.Should().Be(1);
@@ -188,7 +188,7 @@ public class DictationPipelineTests
         var injector = new FakeInjector();
         using var pipeline = new DictationPipeline(capture, transcription, injector, DiscordModeOff, DiscordForeground);
 
-        await pipeline.ProcessCaptureAsync([1, 2, 3]);
+        await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: true);
 
         Assert.Single(injector.Injected).Should().Be("Hello, World.");
     }
@@ -201,7 +201,7 @@ public class DictationPipelineTests
         var injector = new FakeInjector();
         using var pipeline = new DictationPipeline(capture, transcription, injector, () => true, DiscordForeground);
 
-        await pipeline.ProcessCaptureAsync([1, 2, 3]);
+        await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: true);
 
         Assert.Single(injector.Injected).Should().BeNull();
     }
@@ -226,7 +226,7 @@ public class DictationPipelineTests
         Log.Logger = new LoggerConfiguration().MinimumLevel.Debug().WriteTo.Sink(sink).CreateLogger();
         try
         {
-            await pipeline.ProcessCaptureAsync([1, 2, 3]);
+            await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: true);
         }
         finally
         {
@@ -269,6 +269,54 @@ public class DictationPipelineTests
         capture.RaiseCaptureCompleted([4, 5, 6]);
 
         Assert.Single(injector.Injected).Should().Be("captured text");
+    }
+
+    [Fact]
+    public void Dictation_WhenDiscordForegroundAtPress_ButFocusLeavesBeforeCompletion_StillFormatsForDiscord()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true, Result = "Hello, World." };
+        var injector = new FakeInjector();
+        // Discord mode on; the foreground getter starts true (Discord) and flips false mid-dictation.
+        bool discordForeground = true;
+        using var pipeline = new DictationPipeline(capture, transcription, injector, () => true, () => discordForeground);
+        var hook = new PushToTalkHook();
+        pipeline.Attach(hook);
+
+        // Press while Discord is foreground — the pipeline snapshots the Discord target now.
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+        capture.WaitForStart().Should().BeTrue();
+
+        // Focus leaves Discord during the transcription gap, then the capture completes.
+        discordForeground = false;
+        capture.RaiseCaptureCompleted([1, 2, 3]);
+
+        // The press-time snapshot decides, so Discord formatting still applies despite the focus change.
+        Assert.Single(injector.Injected).Should().Be("hello, world");
+    }
+
+    [Fact]
+    public void Dictation_WhenNonDiscordForegroundAtPress_ButFocusMovesToDiscordBeforeCompletion_DoesNotFormat()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true, Result = "Hello, World." };
+        var injector = new FakeInjector();
+        // Discord mode on; the foreground getter starts false (non-Discord app) and flips true mid-dictation.
+        bool discordForeground = false;
+        using var pipeline = new DictationPipeline(capture, transcription, injector, () => true, () => discordForeground);
+        var hook = new PushToTalkHook();
+        pipeline.Attach(hook);
+
+        // Press while a non-Discord app is foreground — the snapshot records "not Discord".
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+        capture.WaitForStart().Should().BeTrue();
+
+        // Focus moves to Discord during the transcription gap, then the capture completes.
+        discordForeground = true;
+        capture.RaiseCaptureCompleted([1, 2, 3]);
+
+        // The press-time snapshot decides, so the text stays unformatted despite Discord now being foreground.
+        Assert.Single(injector.Injected).Should().Be("Hello, World.");
     }
 
     [Fact]

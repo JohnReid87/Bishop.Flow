@@ -48,6 +48,13 @@ internal sealed class DictationPipeline : IDisposable
     private IPushToTalkHook? _hook;
     private bool _disposed;
 
+    // Whether Discord was the foreground window at the moment the last capture started (PTT press),
+    // snapshotted so the Discord-mode decision reflects the app the user aimed at when they began
+    // dictating — not whatever happens to be focused after the multi-second transcription gap, which
+    // could be an unrelated app. A single slot is enough: PTT is hold-to-talk, so only one capture is
+    // ever in flight. Volatile because it is written on the hook thread and read on the capture thread.
+    private volatile bool _discordForegroundAtCaptureStart;
+
     // The exact text handed to the last injection (post Discord-mode formatting), kept so the tray can
     // re-copy it after a mis-targeted paste — TextInjector restores the original clipboard ~250ms after
     // pasting, so the injected text is otherwise unrecoverable. In-memory only (never written to disk):
@@ -125,6 +132,9 @@ internal sealed class DictationPipeline : IDisposable
         // the actual _capture.Start() runs on the worker.
         if (_transcription.IsReady)
         {
+            // Snapshot the foreground target now, at capture-start, so the Discord-mode decision made
+            // after transcription can't be swayed by a focus change during the transcription gap.
+            _discordForegroundAtCaptureStart = _isDiscordForeground();
             _signals.Writer.TryWrite(PttSignal.Start);
         }
     }
@@ -162,7 +172,7 @@ internal sealed class DictationPipeline : IDisposable
     // hottest path in the app: it runs on every key release.
     private void OnCaptureCompleted(object? sender, byte[] wav)
     {
-        Task capture = ProcessCaptureAsync(wav);
+        Task capture = ProcessCaptureAsync(wav, _discordForegroundAtCaptureStart);
 
         // Record it so Dispose can wait for an in-flight transcription before the host tears down the
         // transcription service underneath it.
@@ -181,10 +191,16 @@ internal sealed class DictationPipeline : IDisposable
     /// Exposed internally so it can be awaited directly in tests without racing the fire-and-forget
     /// event handler.
     /// </summary>
-    internal async Task ProcessCaptureAsync(byte[] wav)
+    /// <param name="wav">The captured audio to transcribe.</param>
+    /// <param name="discordForeground">
+    /// Whether Discord was the foreground window when this capture started (snapshotted at PTT press),
+    /// used for the Discord-mode decision instead of re-querying the live foreground window — which may
+    /// have changed during the transcription gap. The Discord-mode toggle is still read live.
+    /// </param>
+    internal async Task ProcessCaptureAsync(byte[] wav, bool discordForeground)
     {
         string? transcript = await _transcription.TranscribeAsync(wav);
-        if (transcript is not null && _isDiscordModeEnabled() && _isDiscordForeground())
+        if (transcript is not null && _isDiscordModeEnabled() && discordForeground)
         {
             transcript = DiscordModeFormatter.Apply(transcript);
         }

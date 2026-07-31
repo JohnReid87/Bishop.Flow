@@ -1,5 +1,6 @@
 using Bishop.Flow.Audio;
 using Bishop.Flow.Injection;
+using Bishop.Flow.Input;
 using Bishop.Flow.Startup;
 using Bishop.Flow.Transcription;
 
@@ -7,6 +8,9 @@ namespace Bishop.Flow.Tests.Startup;
 
 public class AppBootstrapperTests
 {
+    private const int WM_KEYDOWN = 0x0100;
+    private const int VK_RWIN = 0x5C;
+
     private static readonly Func<bool> DiscordModeOff = () => false;
     private static readonly Func<bool> DiscordForeground = () => true;
 
@@ -40,7 +44,12 @@ public class AppBootstrapperTests
 
         using var pipeline = AppBootstrapper.AssemblePipeline(
             capture, transcription, injector, () => true, () => true);
+        var hook = new PushToTalkHook();
+        pipeline.Attach(hook);
 
+        // The foreground target is snapshotted at PTT press, so a press must precede the capture
+        // completion for the Discord-mode decision to see "Discord is foreground".
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
         capture.RaiseCaptureCompleted([1, 2, 3]);
 
         Assert.Single(injector.Injected).Should().Be("hello, world");
