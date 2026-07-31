@@ -43,7 +43,7 @@ public class AppBootstrapperTests
 
         capture.RaiseCaptureCompleted([1, 2, 3]);
 
-        Assert.Single(injector.Injected).Should().Be("hello world");
+        Assert.Single(injector.Injected).Should().Be("hello, world");
     }
 
     private sealed class FakeCapture : IAudioCaptureService

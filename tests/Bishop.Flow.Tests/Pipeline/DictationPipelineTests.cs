@@ -100,7 +100,7 @@ public class DictationPipelineTests
 
         await pipeline.ProcessCaptureAsync([1, 2, 3]);
 
-        Assert.Single(injector.Injected).Should().Be("i'll meet john at 3.5 today see you");
+        Assert.Single(injector.Injected).Should().Be("i'll meet john at 3.5 today, see you");
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public class DictationPipelineTests
         await pipeline.ProcessCaptureAsync([1, 2, 3]);
 
         // The recalled text must match what was injected (the Discord-formatted form), not Whisper's raw output.
-        pipeline.LastTranscription.Should().Be("i'll meet john at 3.5 today see you");
+        pipeline.LastTranscription.Should().Be("i'll meet john at 3.5 today, see you");
     }
 
     [Theory]
@@ -219,7 +219,7 @@ public class DictationPipelineTests
         // Discord mode on so the injected text is the transformed form — proves the log captures the
         // final, post-transform text rather than the raw transcript.
         using var pipeline = new DictationPipeline(capture, transcription, injector, () => true, DiscordForeground);
-        const string expected = "i'll meet john at 3.5 today see you";
+        const string expected = "i'll meet john at 3.5 today, see you";
 
         var sink = new CapturingSink();
         ILogger previous = Log.Logger;

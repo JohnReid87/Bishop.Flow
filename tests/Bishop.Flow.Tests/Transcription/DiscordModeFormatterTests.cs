@@ -5,21 +5,27 @@ namespace Bishop.Flow.Tests.Transcription;
 public class DiscordModeFormatterTests
 {
     [Fact]
-    public void Apply_LowercasesAndStripsSentencePunctuation()
+    public void Apply_LowercasesAndDropsOnlyTrailingPeriod()
     {
         string result = DiscordModeFormatter.Apply("I'll meet John at 3.5 today, see you.");
 
-        result.Should().Be("i'll meet john at 3.5 today see you");
+        result.Should().Be("i'll meet john at 3.5 today, see you");
     }
 
     [Fact]
-    public void Apply_KeepsDecimalPointBetweenDigits()
+    public void Apply_KeepsInternalPeriodsBetweenSentences()
+    {
+        DiscordModeFormatter.Apply("This is one. This is two.").Should().Be("this is one. this is two");
+    }
+
+    [Fact]
+    public void Apply_KeepsDecimalPoint()
     {
         DiscordModeFormatter.Apply("It is 3.5 metres").Should().Be("it is 3.5 metres");
     }
 
     [Fact]
-    public void Apply_KeepsThousandsSeparatorBetweenDigits()
+    public void Apply_KeepsThousandsSeparator()
     {
         DiscordModeFormatter.Apply("Over 1,000 hits").Should().Be("over 1,000 hits");
     }
@@ -37,37 +43,47 @@ public class DiscordModeFormatterTests
     }
 
     [Fact]
-    public void Apply_StripsCommaNotBetweenDigits()
+    public void Apply_KeepsCommas()
     {
-        DiscordModeFormatter.Apply("Apples, oranges, and pears").Should().Be("apples oranges and pears");
+        DiscordModeFormatter.Apply("Apples, oranges, and pears").Should().Be("apples, oranges, and pears");
     }
 
     [Fact]
-    public void Apply_StripsPeriodTouchingOnlyOneDigit()
+    public void Apply_KeepsInternalPeriodTouchingOneDigit()
     {
-        // A period with a digit on just one side is sentence punctuation, not a decimal — drop it.
-        DiscordModeFormatter.Apply("Call me at 5. ok").Should().Be("call me at 5 ok");
+        DiscordModeFormatter.Apply("Call me at 5. ok").Should().Be("call me at 5. ok");
     }
 
     [Fact]
-    public void Apply_StripsLeadingPeriodBeforeDigit()
+    public void Apply_KeepsLeadingPeriodBeforeDigit()
     {
-        // A '.' at index 0 has no left neighbour, so the digit that follows can't rescue it.
-        DiscordModeFormatter.Apply(".5 metres").Should().Be("5 metres");
+        DiscordModeFormatter.Apply(".5 metres").Should().Be(".5 metres");
     }
 
     [Fact]
     public void Apply_StripsTrailingPeriodAfterDigit()
     {
-        // A '.' as the last character has no right neighbour, so the digit before it can't rescue it.
         DiscordModeFormatter.Apply("It is 3.").Should().Be("it is 3");
     }
 
     [Fact]
-    public void Apply_StripsPeriodWithLetterLeftDigitRight()
+    public void Apply_StripsOnlyASingleTrailingPeriod()
     {
-        // Only the right neighbour is a digit; the left is a letter, so it isn't digit-sandwiched.
-        DiscordModeFormatter.Apply("a.5").Should().Be("a5");
+        // Two trailing periods: only the final one drops, leaving the other as internal punctuation.
+        DiscordModeFormatter.Apply("wait..").Should().Be("wait.");
+    }
+
+    [Fact]
+    public void Apply_StripsTrailingPeriodDespiteTrailingWhitespace()
+    {
+        // The period is the last non-whitespace character, so it still counts as the trailing period.
+        DiscordModeFormatter.Apply("see you.  ").Should().Be("see you  ");
+    }
+
+    [Fact]
+    public void Apply_DoesNotStripTrailingQuestionMark()
+    {
+        DiscordModeFormatter.Apply("you there?").Should().Be("you there?");
     }
 
     [Fact]
