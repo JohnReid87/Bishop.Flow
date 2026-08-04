@@ -151,6 +151,19 @@ if ($running) {
     Write-Ok 'Stopped'
 }
 
+# --- Clean previous build output ------------------------------------------------------------------
+# MSBuild's incremental publish has been observed to decide the exe and its native-dependency DLLs
+# (PresentationNative_cor3.dll, wpfgfx_cor3.dll, etc.) are already up to date against a stale bin/obj
+# and skip regenerating them — leaving a broken, incomplete install with no error. Wiping bin/obj
+# forces a genuinely clean publish every time.
+$ProjectDir = Split-Path $Project -Parent
+foreach ($dir in 'bin', 'obj') {
+    $path = Join-Path $ProjectDir $dir
+    if (Test-Path $path) {
+        Remove-Item -Path $path -Recurse -Force
+    }
+}
+
 # --- Publish -------------------------------------------------------------------------------------
 Write-Step "Publishing $ExeName to $InstallDir"
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
