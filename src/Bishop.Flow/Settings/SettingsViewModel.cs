@@ -45,8 +45,8 @@ internal sealed class SettingsViewModel
     /// <summary>True while the bind button is waiting for the next key press to rebind the hotkey.</summary>
     public bool IsCapturingHotkey { get; private set; }
 
-    /// <summary>The chosen Whisper model, or null to fall back to the default on save.</summary>
-    public WhisperModel? Model { get; set; }
+    /// <summary>The chosen speech model (either engine), or null to fall back to the default on save.</summary>
+    public ISpeechModel? Model { get; set; }
 
     /// <summary>The chosen inference backend, or null to fall back to the default (Auto) on save.</summary>
     public WhisperBackend? Backend { get; set; }

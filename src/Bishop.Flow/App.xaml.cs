@@ -13,7 +13,6 @@ using Bishop.Flow.Tray;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
-using Whisper.net.LibraryLoader;
 
 namespace Bishop.Flow;
 
@@ -47,7 +46,7 @@ internal partial class App : Application
     private IPushToTalkHook? _pttHook;
     private readonly KeyReleaser _keyReleaser = new();
     private AudioCaptureService? _audioCapture;
-    private WhisperTranscriptionService? _transcription;
+    private ILocalTranscriptionService? _transcription;
     private DictationPipeline? _pipeline;
     private AppServices? _services;
     private FatalExceptionHandler? _fatalHandler;
@@ -209,11 +208,11 @@ internal partial class App : Application
         _transcription.ModelReady += OnModelReady;
         _transcription.ModelDownloadFailed += OnModelDownloadFailed;
         _transcription.ModelLoadFailed += OnModelLoadFailed;
-        // Loads the Whisper model warm. Fire-and-forget: the tray shows the downloading/loading state
+        // Loads the speech model warm. Fire-and-forget: the tray shows the downloading/loading state
         // and PTT stays inert until IsReady flips true. WarmUpAsync surfaces expected failures via
         // events; a continuation logs anything unexpected so the task is never silently left faulted.
         _ = _transcription.WarmUpAsync().ContinueWith(
-            t => Log.Error(t.Exception, "Whisper warm-up faulted"),
+            t => Log.Error(t.Exception, "Transcription warm-up faulted"),
             TaskContinuationOptions.OnlyOnFaulted);
 
         _pipeline = _services.Pipeline;
@@ -361,8 +360,8 @@ internal partial class App : Application
         // Hand the window the transcription service's resolved-backend task so it can show which
         // backend Whisper.net loaded (or "Detecting…" until warm-up finishes). Fall back to an
         // already-detecting task on the off chance the dictation graph isn't up yet.
-        Task<RuntimeLibrary?> backendResolved =
-            _transcription?.BackendResolved ?? new TaskCompletionSource<RuntimeLibrary?>().Task;
+        Task<string> backendResolved =
+            _transcription?.BackendDescription ?? new TaskCompletionSource<string>().Task;
         _settingsWindow = new SettingsWindow(_settings, _settingsStore, _glossary, _glossaryStore, backendResolved);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.RestartRequested += (_, _) => RequestRestart();

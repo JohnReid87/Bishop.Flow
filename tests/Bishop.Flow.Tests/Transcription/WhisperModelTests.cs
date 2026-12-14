@@ -17,11 +17,11 @@ public class WhisperModelTests
     }
 
     [Theory]
-    [InlineData("tiny.en", "Tiny — fastest", "ggml-tiny.en.bin")]
-    [InlineData("base.en", "Base — balanced", "ggml-base.en.bin")]
-    [InlineData("small.en", "Small — accurate", "ggml-small.en-q5_1.bin")]
-    [InlineData("medium.en", "Medium — high accuracy (GPU)", "ggml-medium.en.bin")]
-    [InlineData("large-v3-turbo", "Large v3 Turbo — recommended (GPU)", "ggml-large-v3-turbo.bin")]
+    [InlineData("tiny.en", "Whisper Tiny — fastest", "ggml-tiny.en.bin")]
+    [InlineData("base.en", "Whisper Base — balanced", "ggml-base.en.bin")]
+    [InlineData("small.en", "Whisper Small — accurate", "ggml-small.en-q5_1.bin")]
+    [InlineData("medium.en", "Whisper Medium — high accuracy (GPU)", "ggml-medium.en.bin")]
+    [InlineData("large-v3-turbo", "Whisper Large v3 Turbo — fastest on GPU", "ggml-large-v3-turbo.bin")]
     public void FromId_KnownId_ExposesTheModelMetadata(string id, string displayName, string fileName)
     {
         var model = WhisperModel.FromId(id);

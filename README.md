@@ -4,13 +4,16 @@ Local, offline push-to-talk dictation for Windows. Hold a key, speak, and your
 words are transcribed on-device and pasted into whatever app has focus. It runs
 windowless in the system tray and starts with Windows.
 
-No audio ever leaves your machine — transcription is done locally with Whisper.
+No audio ever leaves your machine — transcription is done locally, with NVIDIA Parakeet (the
+default) or Whisper.
 
 ## Tech stack
 
 - **WPF** on `net10.0-windows` (`WinExe`, runs windowless in the tray)
-- **[Whisper.net](https://github.com/sandrohanea/whisper.net) 1.9.1** for local
-  speech-to-text, with the CUDA, Vulkan, and CPU runtimes shipped
+- **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4** running NVIDIA Parakeet on the
+  CPU — the default speech-to-text engine
+- **[Whisper.net](https://github.com/sandrohanea/whisper.net) 1.9.1** as the alternative engine,
+  with the CUDA, Vulkan, and CPU runtimes shipped
 - **[NAudio](https://github.com/naudio/NAudio) 2.2.1** for microphone capture
 - **[Hardcodet.NotifyIcon.Wpf](https://github.com/hardcodet/wpf-notifyicon) 2.0.1**
   for the system-tray icon
@@ -44,7 +47,8 @@ Re-running republishes cleanly over an existing install. `uninstall.ps1` reverse
 it — stops the app, removes the install folder and both shortcuts, and (with
 confirmation) deletes the app data.
 
-On startup the app logs `Whisper inference backend: GPU (CUDA)` or `... CPU`. A
+On startup the app logs the engine's backend — `Parakeet inference backend: CPU (sherpa-onnx, …)`,
+or for a Whisper model `Whisper inference backend: GPU (CUDA)` or `... CPU`. For Whisper, a
 silent CPU fallback on a machine with an NVIDIA GPU almost always means the CUDA
 redist DLLs are missing — re-run `install.ps1`. See
 [`CONTEXT.md`](./CONTEXT.md) and the GPU notes in
@@ -59,19 +63,22 @@ redist DLLs are missing — re-run `install.ps1`. See
    keyboard hook detects the press.
 2. **Capture** — NAudio records the clip while the key is held, from the system
    default microphone or a specific input device chosen in Settings.
-3. **Transcribe** — a local Whisper model converts the audio to text, running on
-   the GPU (CUDA on NVIDIA, Vulkan on an Intel/AMD integrated GPU) when available
-   and falling back to CPU otherwise. The model is warmed up at startup so the
-   first dictation isn't slow.
-4. **Glossary** — a list of terms primes Whisper's decoder toward the correct
-   spellings (e.g. .NET, MediatR, EF Core) before transcription.
+3. **Transcribe** — a local model converts the audio to text. The default, NVIDIA
+   Parakeet, runs on the CPU through sherpa-onnx on any machine. Whisper models run on
+   the GPU (CUDA on NVIDIA, Vulkan on an Intel/AMD integrated GPU) when available and
+   fall back to CPU otherwise. The model is warmed up at startup so the first
+   dictation isn't slow.
+4. **Glossary** — for Whisper models, a list of terms primes the decoder toward the
+   correct spellings (e.g. .NET, MediatR, EF Core) before transcription. Parakeet
+   doesn't use the glossary yet.
 5. **Inject** — the transcribed text is placed on the clipboard and a synthesized
    Ctrl+V pastes it into the focused app; the previous clipboard contents are
    restored a moment later.
 
 Clips shorter than the minimum duration are ignored, so a stray tap of the key
-does nothing. Leading and trailing silence is trimmed from each clip before it
-reaches Whisper.
+does nothing. Leading and trailing silence is trimmed from each clip, then it is
+padded with 200 ms of clean silence either side and quiet speech is normalised,
+before it reaches the model.
 
 ## Settings
 
@@ -83,22 +90,28 @@ to `%APPDATA%\Bishop\Flow\settings\settings.json`.
 |---|---|---|
 | `PushToTalkKey` | `0x5C` (Right Windows key) | Virtual-key code of the hold-to-talk key |
 | `MinimumClipDurationMs` | `300` | Clips shorter than this (ms) are ignored |
-| `Model` | `small.en` | Whisper model — see the [Models](#models) table below |
-| `CpuInferenceThreads` | `0` (auto) | Threads Whisper's CPU inference uses. `0` auto-detects the performance-core count on hybrid CPUs (falling back to the logical-processor count); a positive value overrides it. Ignored when transcription runs on the GPU. |
+| `Model` | `parakeet-unified` | Speech model (the model decides the engine) — see the [Models](#models) table below |
+| `CpuInferenceThreads` | `0` (auto) | Threads CPU inference uses (Parakeet always; Whisper when on the CPU). `0` auto-detects the performance-core count on hybrid CPUs (falling back to the logical-processor count); a positive value overrides it. Ignored when transcription runs on the GPU. |
 | `AudioDevice` | _empty_ (system default) | Input device to capture from. Empty follows the Windows default; otherwise the chosen device's name. Persisted by name, so it survives reconnects — if the saved device is absent it falls back to the default mic, and reselects automatically once reconnected. Applies on the next push-to-talk, no restart needed. |
 
 ### Models
 
-Pick the Whisper model in Settings. All models are pinned to English (the
-multilingual `large-v3-turbo` weights are run English-only).
+Pick the model in Settings; the model decides the engine. A model downloads on first use.
+All models are English (the multilingual `large-v3-turbo` weights are run English-only).
 
-| Model | Best for |
-|---|---|
-| `tiny.en` | Fastest, lowest accuracy |
-| `base.en` | Balanced speed and accuracy |
-| `small.en` | Accurate yet CPU-friendly — the **default**, downloaded as the `q5_1` quantized variant |
-| `medium.en` | High accuracy; slowest, best on a GPU |
-| `large-v3-turbo` | **Recommended on GPU** — near-large accuracy with a distilled decoder |
+| Model | Engine | Best for |
+|---|---|---|
+| `parakeet-unified` | Parakeet (CPU) | **The default** — the most accurate on fast and noisy speech, ~0.4 s a clip on 8 CPU threads |
+| `parakeet-v2` | Parakeet (CPU) | Slightly better on clean speech, with more reliable end-of-sentence punctuation |
+| `tiny.en` | Whisper | Fastest Whisper, lowest accuracy |
+| `base.en` | Whisper | Balanced speed and accuracy |
+| `small.en` | Whisper | Accurate Whisper on CPU, downloaded as the `q5_1` quantized variant |
+| `medium.en` | Whisper | High accuracy; slow, best on a GPU |
+| `large-v3-turbo` | Whisper | The fastest option on an NVIDIA GPU (~0.2 s a clip) |
+
+In a Dec 2026 benchmark Parakeet beat every Whisper model on the CPU (Whisper Small: ~2.4 s a clip
+at roughly twice the error rate) and matched or beat `large-v3-turbo` on an RTX 4080 for accuracy —
+see `spikes/AsrBench/FINDINGS.md` on the `spike/asr-models` branch.
 
 ### Glossary
 
@@ -142,7 +155,7 @@ Everything is driven from the tray icon's right-click menu:
 |---|---|
 | Settings | `%APPDATA%\Bishop\Flow\settings\settings.json` |
 | Glossary | `%APPDATA%\Bishop\Flow\glossary\glossary.json` |
-| Whisper models (cache) | `%LOCALAPPDATA%\Bishop\Flow\models\` |
+| Speech models (cache) | `%LOCALAPPDATA%\Bishop\Flow\models\` |
 
 ## Development
 

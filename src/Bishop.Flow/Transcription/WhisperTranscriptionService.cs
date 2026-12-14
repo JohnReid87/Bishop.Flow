@@ -24,7 +24,7 @@ namespace Bishop.Flow.Transcription;
 /// stays responsive while a large model is pulled or loaded. Tray transitions therefore resume on
 /// the UI thread. The native inference in <see cref="TranscribeAsync"/> is likewise offloaded.
 /// </remarks>
-internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisposable
+internal sealed class WhisperTranscriptionService : ILocalTranscriptionService
 {
     private readonly IStatusReporter _status;
     private readonly AppPaths _paths;
@@ -81,6 +81,14 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
     /// and update its display in place whether it opens before or after warm-up resolves.
     /// </summary>
     public Task<RuntimeLibrary?> BackendResolved => _backendResolved.Task;
+
+    /// <inheritdoc />
+    public Task<string> BackendDescription =>
+        BackendResolved.ContinueWith(
+            t => WhisperBackendDiagnostics.DescribeBackend(t.GetAwaiter().GetResult()),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
 
     /// <summary>Raised once the model is loaded and warm.</summary>
     public event EventHandler? ModelReady;
@@ -183,44 +191,8 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
             builder.Append(segment);
         }
 
-        return StripLeadingSentencePunctuation(builder.ToString().Trim());
+        return TranscriptText.Clean(builder.ToString());
     }
-
-    /// <summary>
-    /// Drops a leading run of whitespace, full stops, commas, ellipses and dialogue dashes from a
-    /// transcript while leaving an intentional leading letter, digit, currency symbol, quote or bracket
-    /// untouched. A transcript that is nothing but such punctuation collapses to an empty string.
-    /// </summary>
-    /// <remarks>
-    /// The dash case comes from Whisper's subtitle training data, where a line opening with "- " marks
-    /// a speaker turn: an unprompted clip often comes back as "- Hello…". A dash is only stripped when
-    /// whitespace (or the end of the text) follows it, so a dictated negative number ("-5 degrees")
-    /// survives.
-    /// </remarks>
-    private static string StripLeadingSentencePunctuation(string transcript)
-    {
-        int start = 0;
-        while (start < transcript.Length && IsLeadingStrippable(transcript, start))
-        {
-            start++;
-        }
-
-        // Stryker disable once all : transcript[0..] is value-identical to transcript (equivalent mutant)
-        return start == 0 ? transcript : transcript[start..];
-    }
-
-    private static bool IsLeadingStrippable(string transcript, int index)
-    {
-        char c = transcript[index];
-        if (char.IsWhiteSpace(c) || c is '.' or ',' or '…')
-        {
-            return true;
-        }
-
-        return IsDash(c) && (index + 1 == transcript.Length || char.IsWhiteSpace(transcript[index + 1]));
-    }
-
-    private static bool IsDash(char c) => c is '-' or '–' or '—';
 
     /// <summary>
     /// Ensures the model is on disk (downloading it on a cache miss) and loads it warm. Safe to

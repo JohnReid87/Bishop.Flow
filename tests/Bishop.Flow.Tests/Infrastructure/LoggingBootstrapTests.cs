@@ -87,8 +87,10 @@ public class LoggingBootstrapTests : IDisposable
         // empty or altered template is caught rather than merely a non-empty file.
         string logFile = Assert.Single(Directory.GetFiles(_paths.LogsDirectory, "flow-*.log"));
         string content = File.ReadAllText(logFile);
+        // (?m): the global logger is shared, so a parallel test's entry can land first — match the
+        // probe on any line rather than only the file's first.
         content.Should().MatchRegex(
-            @"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} .*\[INF\] probe entry");
+            @"(?m)^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} .*\[INF\] probe entry");
     }
 
     public void Dispose()

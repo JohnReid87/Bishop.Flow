@@ -60,7 +60,8 @@
         <ComboBox Grid.Row="2" Grid.Column="1"
                   x:Name="ModelCombo"
                   DisplayMemberPath="DisplayName"
-                  Margin="0,0,0,12" />
+                  Margin="0,0,0,12"
+                  ToolTip="Parakeet runs on the CPU and is the most accurate choice on any machine. Whisper models use the GPU when one is available. A new model downloads on first use. Takes effect after restart." />
 
         <TextBlock Grid.Row="3" Grid.Column="0"
                    Text="Input device"
@@ -106,7 +107,7 @@
                  VerticalScrollBarVisibility="Auto"
                  HorizontalScrollBarVisibility="Auto"
                  TextChanged="GlossaryBox_TextChanged"
-                 ToolTip="One term per line — spellings to bias dictation toward (e.g. MediatR, CQRS)." />
+                 ToolTip="One term per line — spellings to bias dictation toward (e.g. MediatR, CQRS). Whisper models only for now." />
 
         <TextBlock Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2"
                    x:Name="GlossaryHint"
@@ -122,9 +123,9 @@
 
         <CheckBox Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2"
                   x:Name="BeamSearchCheck"
-                  Content="Beam search (more accurate, slightly slower)"
+                  Content="Beam search (Whisper only; slower)"
                   Margin="0,0,0,12"
-                  ToolTip="Decode with beam search instead of greedy. Better on fast or mumbled speech; adds some latency, most noticeable on CPU. Takes effect after restart." />
+                  ToolTip="Whisper models only. Decode with beam search instead of greedy. Adds latency and, in benchmarking, made no measurable difference on Large v3 Turbo. Takes effect after restart." />
 
         <TextBlock Grid.Row="10" Grid.Column="0"
                    Text="Inference backend"
@@ -135,7 +136,7 @@
                    Text="Detecting…"
                    VerticalAlignment="Center"
                    Margin="0,0,0,12"
-                   ToolTip="Which backend Whisper.net loaded. A silent CPU fallback on a GPU machine usually means the CUDA redist DLLs are missing." />
+                   ToolTip="Which backend the speech engine loaded. Parakeet always runs on the CPU. For Whisper, a silent CPU fallback on a GPU machine usually means the CUDA redist DLLs are missing." />
 
         <TextBlock Grid.Row="11" Grid.Column="0"
                    Text="Force backend"
@@ -145,7 +146,7 @@
                   x:Name="BackendCombo"
                   DisplayMemberPath="DisplayName"
                   Margin="0,0,0,12"
-                  ToolTip="Pin the inference backend instead of auto-probing. Use this to sidestep a broken GPU backend; a forced GPU backend still falls back to CPU if it can't load. Takes effect after restart." />
+                  ToolTip="Whisper models only. Pin the inference backend instead of auto-probing. Use this to sidestep a broken GPU backend; a forced GPU backend still falls back to CPU if it can't load. Takes effect after restart." />
 
         <TextBlock Grid.Row="12" Grid.Column="0" Grid.ColumnSpan="2"
                    Text="Changes take effect after restarting. Save applies them on next launch; Save &amp; Restart applies them now."

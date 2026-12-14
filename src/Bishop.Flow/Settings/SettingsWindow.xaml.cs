@@ -4,7 +4,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Bishop.Flow.Audio;
 using Bishop.Flow.Transcription;
-using Whisper.net.LibraryLoader;
 
 namespace Bishop.Flow.Settings;
 
@@ -41,7 +40,7 @@ internal partial class SettingsWindow : Window
         SettingsStore store,
         Glossary glossary,
         GlossaryStore glossaryStore,
-        Task<RuntimeLibrary?> backendResolved)
+        Task<string> backendResolved)
     {
         _vm = new SettingsViewModel(settings, store, glossaryStore);
         _vm.SettingsSaved += (_, e) => SettingsSaved?.Invoke(this, e);
@@ -59,8 +58,8 @@ internal partial class SettingsWindow : Window
         TriggerCombo.ItemsSource = triggerOptions;
         TriggerCombo.SelectedItem = selectedTrigger;
 
-        ModelCombo.ItemsSource = WhisperModel.All;
-        ModelCombo.SelectedItem = WhisperModel.FromId(settings.Model);
+        ModelCombo.ItemsSource = SpeechModels.All;
+        ModelCombo.SelectedItem = SpeechModels.FromId(settings.Model);
 
         BackendCombo.ItemsSource = WhisperBackend.All;
         BackendCombo.SelectedItem = WhisperBackend.FromId(settings.InferenceBackend);
@@ -86,12 +85,11 @@ internal partial class SettingsWindow : Window
     /// warm-up faulted (the model never loaded). Called on the UI thread, so the continuation resumes
     /// there and updates the label in place. Awaiting an already-resolved task simply updates at once.
     /// </summary>
-    private async Task ShowBackendAsync(Task<RuntimeLibrary?> backendResolved)
+    private async Task ShowBackendAsync(Task<string> backendResolved)
     {
         try
         {
-            RuntimeLibrary? backend = await backendResolved;
-            BackendLabel.Text = WhisperBackendDiagnostics.DescribeBackend(backend);
+            BackendLabel.Text = await backendResolved;
         }
         catch
         {
@@ -165,7 +163,7 @@ internal partial class SettingsWindow : Window
     /// </summary>
     private bool TrySave()
     {
-        _vm.Model = ModelCombo.SelectedItem as WhisperModel;
+        _vm.Model = ModelCombo.SelectedItem as ISpeechModel;
         _vm.Backend = BackendCombo.SelectedItem as WhisperBackend;
         _vm.MouseButton = (TriggerCombo.SelectedItem as PttTriggerOption)?.MouseButton;
         _vm.MinClipText = MinClipBox.Text;

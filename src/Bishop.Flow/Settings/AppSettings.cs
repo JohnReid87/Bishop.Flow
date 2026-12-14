@@ -23,8 +23,11 @@ internal sealed record AppSettings
     /// <summary>Default minimum clip duration in milliseconds; shorter clips are treated as taps.</summary>
     public const int DefaultMinimumClipDurationMs = 300;
 
-    /// <summary>Default Whisper model id — the accuracy end of the latency/accuracy lever.</summary>
-    public const string DefaultModel = "small.en";
+    /// <summary>
+    /// Default speech model id — Parakeet Unified, which beat every Whisper model on CPU and matched or
+    /// beat large-v3-turbo on a GPU in the Dec 2026 benchmark.
+    /// </summary>
+    public const string DefaultModel = "parakeet-unified";
 
     /// <summary>The recording indicator overlay is shown by default.</summary>
     public const bool DefaultShowRecordingIndicator = true;
@@ -44,8 +47,11 @@ internal sealed record AppSettings
     /// <summary>Default inference backend id — <c>auto</c> keeps the full <c>CUDA → Vulkan → CPU</c> probe order.</summary>
     public const string DefaultInferenceBackend = "auto";
 
-    /// <summary>Beam-search decoding is on by default — accuracy on fast or mumbled speech over a little latency.</summary>
-    public const bool DefaultBeamSearchEnabled = true;
+    /// <summary>
+    /// Beam search is off by default: on large-v3-turbo it gave no measurable accuracy gain in the
+    /// Dec 2026 benchmark (3.89% → 3.84% WER) for ~65 ms more per clip.
+    /// </summary>
+    public const bool DefaultBeamSearchEnabled = false;
 
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
     public int PushToTalkKey { get; init; } = DefaultPushToTalkKey;
@@ -73,8 +79,9 @@ internal sealed record AppSettings
     public int MinimumClipDurationMs { get; init; } = DefaultMinimumClipDurationMs;
 
     /// <summary>
-    /// Whisper model id — one of <c>tiny.en</c> / <c>base.en</c> / <c>small.en</c>. The
-    /// latency-vs-accuracy lever; unknown values fall back to the default at load time.
+    /// Speech model id — a Parakeet model (<c>parakeet-unified</c> / <c>parakeet-v2</c>) or a Whisper
+    /// one (<c>tiny.en</c> … <c>large-v3-turbo</c>); the model decides the engine. Unknown values fall
+    /// back to the default at load time.
     /// </summary>
     public string Model { get; init; } = DefaultModel;
 
@@ -114,9 +121,9 @@ internal sealed record AppSettings
     public string InferenceBackend { get; init; } = DefaultInferenceBackend;
 
     /// <summary>
-    /// Whether Whisper decodes with beam search rather than greedy sampling. Beam search is slower but
-    /// noticeably better on fast or mumbled speech; turn it off on a CPU-only machine where latency
-    /// matters more. Bound when the model is built, so a change takes effect on the next launch.
+    /// Whether Whisper decodes with beam search rather than greedy sampling (Whisper models only;
+    /// Parakeet ignores it). Slower, and in benchmarking no better on large-v3-turbo, so off by
+    /// default. Bound when the model is built, so a change takes effect on the next launch.
     /// </summary>
     public bool BeamSearchEnabled { get; init; } = DefaultBeamSearchEnabled;
 }

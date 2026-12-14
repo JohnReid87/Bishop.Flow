@@ -110,7 +110,7 @@ public class SettingsWindowTests
     {
         AppSettings settings = BuildWithDefaults(model: null);
 
-        settings.Model.Should().Be(WhisperModel.Default.Id);
+        settings.Model.Should().Be("parakeet-unified");
     }
 
     [Fact]
@@ -122,12 +122,12 @@ public class SettingsWindowTests
     }
 
     [Fact]
-    public void BuildSettings_NullBeamSearch_FallsBackToDefaultOn()
+    public void BuildSettings_NullBeamSearch_FallsBackToDefaultOff()
     {
         AppSettings settings = BuildWithDefaults(beamSearch: null);
 
-        settings.BeamSearchEnabled.Should().BeTrue();
-        AppSettings.DefaultBeamSearchEnabled.Should().BeTrue();
+        settings.BeamSearchEnabled.Should().BeFalse();
+        AppSettings.DefaultBeamSearchEnabled.Should().BeFalse();
     }
 
     [Theory]

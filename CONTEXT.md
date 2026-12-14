@@ -16,7 +16,21 @@ side effects — resolving `InstallDir` the same way — by stopping the app, re
 folder and both shortcuts, and (with confirmation) deleting the `%APPDATA%\Bishop\Flow` and
 `%LOCALAPPDATA%\Bishop\Flow` app data.
 
-## GPU acceleration (CUDA & Vulkan)
+## Speech engines
+
+The model chosen in Settings decides the engine (`SpeechModels.FromId`, switched on in
+`AppBootstrapper.CreateTranscription`):
+
+- **Parakeet** (`ParakeetModel`, the default) — NVIDIA NeMo TDT models run on the **CPU** through
+  sherpa-onnx (`ParakeetTranscriptionService`). Model files download per-file from a Hugging Face
+  repo pinned to an exact commit, each `.onnx` SHA-256-verified before it is moved into place. No
+  CUDA, cuDNN or Vulkan runtime is involved; the NuGet package is CPU-only by design (the CUDA build
+  gave the int8 models no speed-up in benchmarking). The glossary is not applied (no prompt
+  equivalent yet — sherpa-onnx hotwords are the candidate).
+- **Whisper** (`WhisperModel`) — Whisper.net with the GPU runtimes below. The GPU, beam-search and
+  backend settings apply to Whisper only.
+
+## GPU acceleration (CUDA & Vulkan) — Whisper only
 
 The app ships three Whisper runtimes — CUDA, Vulkan, and CPU. Whisper.net probes them in
 `CUDA → Vulkan → CPU` order (`RuntimeOptions.RuntimeLibraryOrder`, set in

@@ -17,7 +17,7 @@ internal sealed class AppServices
 {
     public AppServices(
         AudioCaptureService capture,
-        WhisperTranscriptionService transcription,
+        ILocalTranscriptionService transcription,
         DictationPipeline pipeline)
     {
         Capture = capture;
@@ -27,7 +27,7 @@ internal sealed class AppServices
 
     public AudioCaptureService Capture { get; }
 
-    public WhisperTranscriptionService Transcription { get; }
+    public ILocalTranscriptionService Transcription { get; }
 
     public DictationPipeline Pipeline { get; }
 }
