@@ -26,6 +26,26 @@ internal static class CaptureClip
     /// </summary>
     private static readonly TimeSpan GuardBand = TimeSpan.FromMilliseconds(100);
 
+    /// <summary>
+    /// Digital silence added before and after a speech clip once it has been trimmed. Whisper decodes a
+    /// clip that starts mid-syllable badly — it drops or garbles the first word and is more prone to
+    /// stray leading punctuation (a subtitle-style "- ") — so a short lead-in of true silence gives the
+    /// first word a clean onset. Trailing padding does the same for the last word.
+    /// </summary>
+    internal static readonly TimeSpan SilencePadding = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>
+    /// The peak amplitude quiet speech is normalised up to: ~-3 dBFS, loud enough that mumbled or
+    /// far-from-the-mic speech reaches Whisper at a healthy level, with headroom so nothing clips.
+    /// </summary>
+    internal const int NormalizationTargetPeak = 23_000;
+
+    /// <summary>
+    /// The most a clip is ever amplified. Caps the boost for very quiet clips so room noise isn't
+    /// dragged up to speech level along with the voice.
+    /// </summary>
+    internal const double MaxNormalizationGain = 8.0;
+
     /// <summary>The real-time duration of <paramref name="byteCount"/> bytes at the capture format.</summary>
     internal static TimeSpan DurationOf(long byteCount) =>
         TimeSpan.FromSeconds(byteCount / (double)AudioCaptureService.CaptureFormat.AverageBytesPerSecond);
@@ -77,6 +97,47 @@ internal static class CaptureClip
 
         return pcm[start..end];
     }
+
+    /// <summary>
+    /// Prepares trimmed speech for Whisper: peak-normalises quiet speech up to
+    /// <see cref="NormalizationTargetPeak"/> (never by more than <see cref="MaxNormalizationGain"/>,
+    /// never attenuating), then wraps it in <see cref="SilencePadding"/> of digital silence either side.
+    /// A clip with no sample over the silence threshold is returned unchanged — there is no speech to
+    /// condition, and amplifying it would only raise the noise floor.
+    /// </summary>
+    internal static byte[] Condition(byte[] pcm)
+    {
+        const int bytesPerSample = 2;
+
+        int peak = 0;
+        for (int offset = 0; offset + bytesPerSample <= pcm.Length; offset += bytesPerSample)
+        {
+            peak = Math.Max(peak, Math.Abs((int)ReadSample(pcm, offset)));
+        }
+
+        if (peak < SilenceThreshold)
+        {
+            return pcm;
+        }
+
+        double gain = Math.Min(MaxNormalizationGain, NormalizationTargetPeak / (double)peak);
+        int padBytes = ByteCountFor(SilencePadding);
+        byte[] conditioned = new byte[padBytes + pcm.Length + padBytes];
+
+        for (int offset = 0; offset + bytesPerSample <= pcm.Length; offset += bytesPerSample)
+        {
+            short sample = ReadSample(pcm, offset);
+            short scaled = gain > 1.0
+                ? (short)Math.Clamp((int)Math.Round(sample * gain), short.MinValue, short.MaxValue)
+                : sample;
+            conditioned[padBytes + offset] = (byte)(scaled & 0xFF);
+            conditioned[padBytes + offset + 1] = (byte)((scaled >> 8) & 0xFF);
+        }
+
+        return conditioned;
+    }
+
+    private static short ReadSample(byte[] pcm, int offset) => (short)(pcm[offset] | (pcm[offset + 1] << 8));
 
     /// <summary>The sample-aligned byte count spanning <paramref name="duration"/> at the capture format.</summary>
     private static int ByteCountFor(TimeSpan duration)
@@ -132,10 +193,11 @@ internal static class CaptureClip
                 DurationOf(trimmed.LongLength).TotalMilliseconds);
         }
 
-        byte[] wav = BuildWav(trimmed);
+        byte[] conditioned = Condition(trimmed);
+        byte[] wav = BuildWav(conditioned);
         Log.Information(
             "Captured {Milliseconds:F0} ms ({Bytes} bytes WAV)",
-            DurationOf(trimmed.LongLength).TotalMilliseconds,
+            DurationOf(conditioned.LongLength).TotalMilliseconds,
             wav.Length);
         return wav;
     }

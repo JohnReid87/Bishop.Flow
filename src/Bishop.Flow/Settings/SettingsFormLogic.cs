@@ -76,11 +76,12 @@ internal static class SettingsFormLogic
     /// or CPU-thread entry falls back to its default (the auto sentinel for threads) rather than
     /// rejecting the save. A null <paramref name="mouseButton"/> means the trigger is the keyboard key;
     /// <paramref name="pttKey"/> is persisted either way so switching back to the keyboard keeps it.
+    /// A null <paramref name="beamSearch"/> falls back to the default (on).
     /// </summary>
     internal static AppSettings BuildSettings(
         int pttKey, WhisperModel? model, string minClipText, bool? showIndicator,
         AudioDeviceOption? audioDevice, bool discordModeEnabled, string cpuThreadsText,
-        WhisperBackend? backend, PttMouseButton? mouseButton = null)
+        WhisperBackend? backend, PttMouseButton? mouseButton = null, bool? beamSearch = null)
     {
         int minClipMs = int.TryParse(minClipText, out int parsed) && parsed >= 0
             ? parsed
@@ -102,6 +103,7 @@ internal static class SettingsFormLogic
             DiscordModeEnabled = discordModeEnabled,
             CpuInferenceThreads = cpuThreads,
             InferenceBackend = (backend ?? WhisperBackend.Default).Id,
+            BeamSearchEnabled = beamSearch ?? AppSettings.DefaultBeamSearchEnabled,
         };
     }
 }

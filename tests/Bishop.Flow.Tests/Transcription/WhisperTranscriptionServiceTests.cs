@@ -127,6 +127,10 @@ public class WhisperTranscriptionServiceTests
     [InlineData("… and then", "and then")] // leading ellipsis as a single glyph
     [InlineData(", well", "well")] // leading comma
     [InlineData(".,  . hello", "hello")] // mixed run of punctuation and whitespace
+    [InlineData("- Hello there", "Hello there")] // subtitle-style speaker-turn dash
+    [InlineData(" – Hello there", "Hello there")] // en dash
+    [InlineData("— Hello there", "Hello there")] // em dash
+    [InlineData(" . - so anyway", "so anyway")] // dash mixed into a leading punctuation run
     public void CombineSegments_StripsLeadingSentencePunctuation(string segment, string expected)
     {
         WhisperTranscriptionService.CombineSegments([segment]).Should().Be(expected);
@@ -137,6 +141,8 @@ public class WhisperTranscriptionServiceTests
     [InlineData("...")]
     [InlineData("…")]
     [InlineData("  .,  ")]
+    [InlineData(" -")]
+    [InlineData("- ")]
     public void CombineSegments_OnlyPunctuation_CollapsesToEmpty(string segment)
     {
         WhisperTranscriptionService.CombineSegments([segment]).Should().Be(string.Empty);
@@ -147,6 +153,8 @@ public class WhisperTranscriptionServiceTests
     [InlineData(" #hashtag", "#hashtag")] // hash is intentional
     [InlineData(" \"quoted\"", "\"quoted\"")] // opening quote is intentional
     [InlineData(" 42 down", "42 down")] // leading digit is intentional
+    [InlineData(" -5 degrees", "-5 degrees")] // a dash attached to a number is a minus sign
+    [InlineData("-ish, roughly", "-ish, roughly")] // a dash attached to a word is kept
     public void CombineSegments_LeadingSymbolOrAlphanumeric_IsUnchanged(string segment, string expected)
     {
         WhisperTranscriptionService.CombineSegments([segment]).Should().Be(expected);

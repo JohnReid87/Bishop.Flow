@@ -40,8 +40,10 @@ internal static class AppBootstrapper
             TimeSpan.FromMilliseconds(Math.Max(0, settings.MinimumClipDurationMs)),
             audioDeviceProvider);
 
-        // The glossary primes Whisper's decoder toward .NET spellings.
-        string? glossaryPrompt = GlossaryPrompt.Build(glossary.Terms);
+        // The glossary primes Whisper's decoder toward .NET spellings. With no glossary, a short
+        // conversational style prompt still primes it toward plain punctuated prose (rather than the
+        // subtitle conventions an unprompted decode drifts into).
+        string glossaryPrompt = GlossaryPrompt.Build(glossary.Terms) ?? GlossaryPrompt.StylePrompt;
 
         // Resolve the CPU inference thread count once at startup: the configured override, or the
         // performance-core count on hybrid CPUs (falling back to the logical count when detection fails).
@@ -49,7 +51,7 @@ internal static class AppBootstrapper
             settings.CpuInferenceThreads, ProcessorTopology.PerformanceCoreCount());
         var transcription = new WhisperTranscriptionService(
             status, paths, WhisperModel.FromId(settings.Model), glossaryPrompt, inferenceThreads,
-            WhisperBackend.FromId(settings.InferenceBackend));
+            WhisperBackend.FromId(settings.InferenceBackend), settings.BeamSearchEnabled);
 
         DictationPipeline pipeline = AssemblePipeline(
             capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground);

@@ -122,6 +122,23 @@ public class SettingsWindowTests
     }
 
     [Fact]
+    public void BuildSettings_NullBeamSearch_FallsBackToDefaultOn()
+    {
+        AppSettings settings = BuildWithDefaults(beamSearch: null);
+
+        settings.BeamSearchEnabled.Should().BeTrue();
+        AppSettings.DefaultBeamSearchEnabled.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildSettings_BeamSearch_IsPersistedAsChosen(bool beamSearch)
+    {
+        BuildWithDefaults(beamSearch: beamSearch).BeamSearchEnabled.Should().Be(beamSearch);
+    }
+
+    [Fact]
     public void BuildSettings_NullShowIndicator_FallsBackToDefault()
     {
         AppSettings settings = BuildWithDefaults(showIndicator: null);
@@ -229,10 +246,11 @@ public class SettingsWindowTests
         bool discordModeEnabled = false,
         string cpuThreadsText = "0",
         WhisperBackend? backend = null,
-        PttMouseButton? mouseButton = null) =>
+        PttMouseButton? mouseButton = null,
+        bool? beamSearch = null) =>
         SettingsFormLogic.BuildSettings(
             pttKey, model, minClipText, showIndicator, audioDevice, discordModeEnabled, cpuThreadsText, backend,
-            mouseButton);
+            mouseButton, beamSearch);
 
     private static IReadOnlyList<AudioDeviceOption> Connected() =>
     [

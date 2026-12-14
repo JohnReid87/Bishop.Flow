@@ -134,6 +134,7 @@ public class SettingsViewModelTests : IDisposable
             MinClipText = "500",
             CpuThreadsText = "6",
             ShowIndicator = false,
+            BeamSearch = false,
             AudioDevice = new AudioDeviceOption("Headset", "Headset Microphone"),
             GlossaryText = "MediatR\nCQRS",
         };
@@ -150,6 +151,7 @@ public class SettingsViewModelTests : IDisposable
         raised.Settings.MinimumClipDurationMs.Should().Be(500);
         raised.Settings.CpuInferenceThreads.Should().Be(6);
         raised.Settings.ShowRecordingIndicator.Should().BeFalse();
+        raised.Settings.BeamSearchEnabled.Should().BeFalse();
         raised.Settings.AudioDevice.Should().Be("Headset Microphone");
         raised.Glossary.Terms.Should().Equal(new[] { "MediatR", "CQRS" });
 

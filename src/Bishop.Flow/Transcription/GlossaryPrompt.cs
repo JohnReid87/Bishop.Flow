@@ -20,6 +20,14 @@ internal static class GlossaryPrompt
     /// </summary>
     internal const int MaxPromptTokens = 200;
 
+    /// <summary>
+    /// The prompt used when the glossary is empty. Whisper treats its prompt as the text preceding the
+    /// clip, so a short, ordinary, well-punctuated sentence nudges it toward the same style: sentence
+    /// case and normal punctuation, not subtitle dashes or ALL-CAPS captions. Deliberately bland, so on
+    /// the rare occasion Whisper echoes its prompt into a near-silent clip the damage is small.
+    /// </summary>
+    internal const string StylePrompt = "Okay, so here's what I was thinking.";
+
     private const string Prefix = "Glossary: ";
     private const string Separator = ", ";
     private const string Suffix = ".";

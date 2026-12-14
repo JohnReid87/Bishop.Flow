@@ -44,6 +44,9 @@ internal sealed record AppSettings
     /// <summary>Default inference backend id — <c>auto</c> keeps the full <c>CUDA → Vulkan → CPU</c> probe order.</summary>
     public const string DefaultInferenceBackend = "auto";
 
+    /// <summary>Beam-search decoding is on by default — accuracy on fast or mumbled speech over a little latency.</summary>
+    public const bool DefaultBeamSearchEnabled = true;
+
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
     public int PushToTalkKey { get; init; } = DefaultPushToTalkKey;
 
@@ -109,4 +112,11 @@ internal sealed record AppSettings
     /// load time. Only bound during the native model load, so a change takes effect on the next launch.
     /// </summary>
     public string InferenceBackend { get; init; } = DefaultInferenceBackend;
+
+    /// <summary>
+    /// Whether Whisper decodes with beam search rather than greedy sampling. Beam search is slower but
+    /// noticeably better on fast or mumbled speech; turn it off on a CPU-only machine where latency
+    /// matters more. Bound when the model is built, so a change takes effect on the next launch.
+    /// </summary>
+    public bool BeamSearchEnabled { get; init; } = DefaultBeamSearchEnabled;
 }

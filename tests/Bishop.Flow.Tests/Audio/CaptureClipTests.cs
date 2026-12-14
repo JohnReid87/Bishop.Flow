@@ -151,14 +151,82 @@ public class CaptureClipTests
         reader.Length.Should().BeGreaterThan(0);
     }
 
+    [Fact]
+    public void Condition_SilentThroughout_ReturnsTheBufferUnchanged()
+    {
+        byte[] pcm = new byte[32000];
+
+        CaptureClip.Condition(pcm).Should().BeSameAs(pcm);
+    }
+
+    [Fact]
+    public void Condition_PadsSpeechWithSilenceEitherSide()
+    {
+        byte[] pcm = PcmWithSpeech(3200, speechStartByte: 0, speechEndByte: 3200, loud: 23000);
+
+        byte[] conditioned = CaptureClip.Condition(pcm);
+
+        // 200 ms of padding at 32000 bytes/s = 6400 bytes each side.
+        conditioned.Length.Should().Be(6400 + 3200 + 6400);
+        conditioned[..6400].Should().OnlyContain(b => b == 0);
+        conditioned[^6400..].Should().OnlyContain(b => b == 0);
+        PeakOf(conditioned).Should().Be(23000); // already at target: left alone
+    }
+
+    [Fact]
+    public void Condition_QuietSpeech_IsNormalisedUpToTheTargetPeak()
+    {
+        byte[] pcm = PcmWithSpeech(3200, speechStartByte: 0, speechEndByte: 3200, loud: 5750);
+
+        PeakOf(CaptureClip.Condition(pcm)).Should().Be(CaptureClip.NormalizationTargetPeak); // x4
+    }
+
+    [Fact]
+    public void Condition_VeryQuietSpeech_GainIsCapped()
+    {
+        byte[] pcm = PcmWithSpeech(3200, speechStartByte: 0, speechEndByte: 3200, loud: 1000);
+
+        PeakOf(CaptureClip.Condition(pcm)).Should().Be((int)(1000 * CaptureClip.MaxNormalizationGain));
+    }
+
+    [Fact]
+    public void Condition_LoudSpeech_IsNeverAttenuated()
+    {
+        byte[] pcm = PcmWithSpeech(3200, speechStartByte: 0, speechEndByte: 3200, loud: 30000);
+
+        PeakOf(CaptureClip.Condition(pcm)).Should().Be(30000);
+    }
+
+    [Fact]
+    public void Condition_NegativeSamples_ScaleSymmetrically()
+    {
+        byte[] pcm = PcmWithSpeech(3200, speechStartByte: 0, speechEndByte: 3200, loud: -5750);
+
+        byte[] conditioned = CaptureClip.Condition(pcm);
+
+        short first = (short)(conditioned[6400] | (conditioned[6401] << 8));
+        first.Should().Be((short)-CaptureClip.NormalizationTargetPeak);
+    }
+
+    private static int PeakOf(byte[] pcm)
+    {
+        int peak = 0;
+        for (int offset = 0; offset + 2 <= pcm.Length; offset += 2)
+        {
+            peak = Math.Max(peak, Math.Abs((int)(short)(pcm[offset] | (pcm[offset + 1] << 8))));
+        }
+
+        return peak;
+    }
+
     /// <summary>
     /// Builds a <paramref name="totalBytes"/>-long 16-bit mono PCM buffer that is silent except for a
     /// loud (above-threshold) span over <paramref name="speechStartByte"/>..<paramref name="speechEndByte"/>.
     /// </summary>
-    private static byte[] PcmWithSpeech(int totalBytes, int speechStartByte, int speechEndByte)
+    private static byte[] PcmWithSpeech(
+        int totalBytes, int speechStartByte, int speechEndByte, short loud = 5000) // default: well above the 500 silence threshold
     {
         byte[] pcm = new byte[totalBytes];
-        const short loud = 5000; // well above the 500 silence threshold
         for (int offset = speechStartByte; offset + 2 <= speechEndByte; offset += 2)
         {
             pcm[offset] = (byte)(loud & 0xFF);

@@ -5,7 +5,7 @@
         Icon="pack://application:,,,/Assets/icon-dictation.ico"
         Style="{StaticResource {x:Type Window}}"
         Width="420"
-        Height="560"
+        Height="590"
         MinWidth="380"
         MinHeight="480"
         ResizeMode="CanResize"
@@ -20,6 +20,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -119,34 +120,40 @@
                   Margin="0,0,0,12"
                   ToolTip="Show a pulsing dot near the mouse pointer while dictation is live." />
 
-        <TextBlock Grid.Row="9" Grid.Column="0"
+        <CheckBox Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2"
+                  x:Name="BeamSearchCheck"
+                  Content="Beam search (more accurate, slightly slower)"
+                  Margin="0,0,0,12"
+                  ToolTip="Decode with beam search instead of greedy. Better on fast or mumbled speech; adds some latency, most noticeable on CPU. Takes effect after restart." />
+
+        <TextBlock Grid.Row="10" Grid.Column="0"
                    Text="Inference backend"
                    VerticalAlignment="Center"
                    Margin="0,0,12,12" />
-        <TextBlock Grid.Row="9" Grid.Column="1"
+        <TextBlock Grid.Row="10" Grid.Column="1"
                    x:Name="BackendLabel"
                    Text="Detecting…"
                    VerticalAlignment="Center"
                    Margin="0,0,0,12"
                    ToolTip="Which backend Whisper.net loaded. A silent CPU fallback on a GPU machine usually means the CUDA redist DLLs are missing." />
 
-        <TextBlock Grid.Row="10" Grid.Column="0"
+        <TextBlock Grid.Row="11" Grid.Column="0"
                    Text="Force backend"
                    VerticalAlignment="Center"
                    Margin="0,0,12,12" />
-        <ComboBox Grid.Row="10" Grid.Column="1"
+        <ComboBox Grid.Row="11" Grid.Column="1"
                   x:Name="BackendCombo"
                   DisplayMemberPath="DisplayName"
                   Margin="0,0,0,12"
                   ToolTip="Pin the inference backend instead of auto-probing. Use this to sidestep a broken GPU backend; a forced GPU backend still falls back to CPU if it can't load. Takes effect after restart." />
 
-        <TextBlock Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2"
+        <TextBlock Grid.Row="12" Grid.Column="0" Grid.ColumnSpan="2"
                    Text="Changes take effect after restarting. Save applies them on next launch; Save &amp; Restart applies them now."
                    TextWrapping="Wrap"
                    Opacity="0.7"
                    Margin="0,0,0,16" />
 
-        <StackPanel Grid.Row="12" Grid.Column="0" Grid.ColumnSpan="2"
+        <StackPanel Grid.Row="13" Grid.Column="0" Grid.ColumnSpan="2"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right">
             <Button Content="Save"

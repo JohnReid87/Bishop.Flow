@@ -44,6 +44,16 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
     /// </summary>
     private readonly int _inferenceThreads;
 
+    /// <summary>
+    /// Whether decoding uses beam search (<see cref="BeamSize"/> candidates) rather than greedy. Beam
+    /// search costs some latency but recovers ambiguous audio — fast or mumbled speech — markedly better,
+    /// because it can back out of an early wrong word instead of committing to it.
+    /// </summary>
+    private readonly bool _beamSearch;
+
+    /// <summary>Beam width when beam search is on — whisper.cpp's and OpenAI's reference default.</summary>
+    internal const int BeamSize = 5;
+
     // The warm processor is reused across presses; ProcessAsync is not safe to call concurrently,
     // so serialize it in case a second capture finishes while a prior one is still transcribing.
     private readonly SemaphoreSlim _transcribeLock = new(1, 1);
@@ -103,10 +113,16 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
     /// The configured inference backend; <c>null</c> (the default) uses <see cref="WhisperBackend.Auto"/>,
     /// keeping today's full <c>CUDA → Vulkan → CPU</c> probe order.
     /// </param>
+    /// <param name="beamSearch">
+    /// Decode with beam search instead of greedy sampling. Off by default here so tests stay on the
+    /// cheap path; the app passes the persisted setting, which defaults on.
+    /// </param>
     public WhisperTranscriptionService(
         IStatusReporter status, AppPaths paths, WhisperModel model,
-        string? initialPrompt = null, int? inferenceThreads = null, WhisperBackend? backend = null)
+        string? initialPrompt = null, int? inferenceThreads = null, WhisperBackend? backend = null,
+        bool beamSearch = false)
     {
+        _beamSearch = beamSearch;
         _status = status;
         _paths = paths;
         _model = model;
@@ -154,9 +170,10 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
     /// <summary>
     /// Joins Whisper's per-segment text into a single raw transcript. Segments arrive with
     /// leading spaces, so a plain concatenation followed by a trim yields natural spacing.
-    /// A leading run of whitespace, full stops, commas and ellipses is then stripped: Whisper
-    /// occasionally prefixes a stray '.' or ',' (or an ellipsis) when the start of speech is
-    /// clipped by a slightly-late capture, and nothing else removes it.
+    /// A leading run of whitespace, full stops, commas, ellipses and dialogue dashes is then
+    /// stripped: Whisper occasionally prefixes a stray '.' or ',' (or an ellipsis) when the start of
+    /// speech is clipped by a slightly-late capture, or a subtitle-style "- " speaker-turn dash, and
+    /// nothing else removes it.
     /// </summary>
     internal static string CombineSegments(IEnumerable<string> segments)
     {
@@ -170,14 +187,20 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
     }
 
     /// <summary>
-    /// Drops a leading run of whitespace, full stops, commas and ellipses from a transcript while
-    /// leaving an intentional leading letter, digit, currency symbol, quote or bracket untouched.
-    /// A transcript that is nothing but such punctuation collapses to an empty string.
+    /// Drops a leading run of whitespace, full stops, commas, ellipses and dialogue dashes from a
+    /// transcript while leaving an intentional leading letter, digit, currency symbol, quote or bracket
+    /// untouched. A transcript that is nothing but such punctuation collapses to an empty string.
     /// </summary>
+    /// <remarks>
+    /// The dash case comes from Whisper's subtitle training data, where a line opening with "- " marks
+    /// a speaker turn: an unprompted clip often comes back as "- Hello…". A dash is only stripped when
+    /// whitespace (or the end of the text) follows it, so a dictated negative number ("-5 degrees")
+    /// survives.
+    /// </remarks>
     private static string StripLeadingSentencePunctuation(string transcript)
     {
         int start = 0;
-        while (start < transcript.Length && IsLeadingStrippable(transcript[start]))
+        while (start < transcript.Length && IsLeadingStrippable(transcript, start))
         {
             start++;
         }
@@ -186,8 +209,18 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
         return start == 0 ? transcript : transcript[start..];
     }
 
-    private static bool IsLeadingStrippable(char c) =>
-        char.IsWhiteSpace(c) || c is '.' or ',' or '…';
+    private static bool IsLeadingStrippable(string transcript, int index)
+    {
+        char c = transcript[index];
+        if (char.IsWhiteSpace(c) || c is '.' or ',' or '…')
+        {
+            return true;
+        }
+
+        return IsDash(c) && (index + 1 == transcript.Length || char.IsWhiteSpace(transcript[index + 1]));
+    }
+
+    private static bool IsDash(char c) => c is '-' or '–' or '—';
 
     /// <summary>
     /// Ensures the model is on disk (downloading it on a cache miss) and loads it warm. Safe to
@@ -245,9 +278,10 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
             RuntimeLibrary? loadedLibrary = RuntimeOptions.LoadedLibrary;
 
             Log.Information(
-                "Whisper inference backend: {Backend} ({Threads} CPU threads)",
+                "Whisper inference backend: {Backend} ({Threads} CPU threads, {Decoding} decoding)",
                 WhisperBackendDiagnostics.DescribeBackend(loadedLibrary),
-                _inferenceThreads);
+                _inferenceThreads,
+                _beamSearch ? $"beam search ({BeamSize})" : "greedy");
 
             // When the user pinned a GPU backend that failed to load and CPU took over, name the
             // requested backend so the log explains the fallback (the settings readout shows what
@@ -279,8 +313,13 @@ internal sealed class WhisperTranscriptionService : ITranscriptionService, IDisp
             // builder cost on each transcription.
             WhisperProcessorBuilder builder = _factory.CreateBuilder()
                 .WithLanguage("en")
-                .WithGreedySamplingStrategy() // Greedy beats beam search on latency at no cost for short clips.
                 .WithThreads(_inferenceThreads);
+
+            // Greedy is fastest; beam search trades some latency for noticeably better recovery on
+            // fast or mumbled speech. Configurable so the two can be compared on real dictation.
+            builder = _beamSearch
+                ? builder.WithBeamSearchSamplingStrategy(beam => beam.WithBeamSize(BeamSize))
+                : builder.WithGreedySamplingStrategy();
 
             // The glossary prompt biases decoding toward known spellings (e.g. "CQRS", "MediatR"). Only
             // applied when present, so an empty glossary leaves Whisper's default unprimed behaviour.
