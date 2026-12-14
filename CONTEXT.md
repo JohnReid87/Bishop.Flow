@@ -53,9 +53,14 @@ Around it: `Tray/` (icon state machine, menu, balloons — each service reports 
 recording isn't hidden by a transcription going idle), `Overlay/` (the pulsing recording dot at
 the cursor), `Settings/` (JSON-persisted settings + glossary, the settings window and its
 view-model), `Infrastructure/` (paths, Serilog, single-instance mutex, fatal-exception handler,
-P-core detection), and `Input/GlobalHotkey` (the Win+Alt+V "paste last transcript" chord).
+P-core detection), `Input/GlobalHotkey` (the Win+Alt+V "paste last transcript" chord), and
+`Clips/` (opt-in saving of dictation clips for benchmarking: `DictationPipeline` hands each finished
+dictation to `ClipRecorder` after the paste, which writes a `.wav` + `.json` pair through
+`ClipLibrary` into `%LOCALAPPDATA%\Bishop\Flow\clips`, capped at 500 MB; clips with a
+`reference` — the corrected text — are never pruned).
 
-Settings are read once at startup, with three live exceptions: the microphone (read on each press),
+Settings are read once at startup, with four live exceptions: clip saving (read on each dictation),
+the microphone (read on each press),
 the start/stop sounds (`Audio/RecordingCues`, which follows the tray's Recording state and plays
 `%WINDIR%\Media\Speech On/Off.wav` through `WindowsCuePlayer`), and the glossary, which `ILocalTranscriptionService.SetGlossaryAsync` swaps into the running model
 (Parakeet builds a new recognizer in a few seconds and swaps it in while the old one keeps
@@ -168,8 +173,9 @@ pwsh install.ps1                         # publish + install + launch, to try a 
   `arena_extend_strategy=kSameAsRequested` (in `CudaOptions`) reduced it but didn't remove it; no
   spike was seen at 60 s. Splitting long clips into ≤60 s chunks would bound it, and would speed up
   the CPU model too.
-- An opt-in "save my clips" setting, to build a test set of real dictation and score engines and
-  decoding settings on it rather than on synthetic speech.
+- Saved clips (the `SaveClips` setting) are the start of a test set of real dictation. Still to
+  come: a benchmark tool in this repo that reviews clips (fills in `reference`) and scores models and
+  decoding settings on them, as `spikes/AsrBench` did on LibriSpeech.
 
 ## Install & autostart
 

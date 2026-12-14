@@ -54,6 +54,12 @@ internal sealed class AppPaths
     public string LogsDirectory => Path.Combine(LocalRoot, "logs");
 
     /// <summary>
+    /// Holds dictation clips saved for benchmarking (see <see cref="Clips.ClipLibrary"/>). Created on
+    /// the first save, not at startup, so it only exists once the user has switched saving on.
+    /// </summary>
+    public string ClipsDirectory => Path.Combine(LocalRoot, "clips");
+
+    /// <summary>
     /// Creates every directory this instance resolves. Call once at startup before any code
     /// writes into the resolved paths; the directory-returning properties themselves are pure.
     /// </summary>

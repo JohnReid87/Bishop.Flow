@@ -1,4 +1,5 @@
 using Bishop.Flow.Audio;
+using Bishop.Flow.Clips;
 using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Injection;
 using Bishop.Flow.Pipeline;
@@ -34,7 +35,9 @@ internal static class AppBootstrapper
         ITextInjector injector,
         Func<string> audioDeviceProvider,
         Func<bool> isDiscordModeEnabled,
-        Func<bool> isDiscordForeground)
+        Func<bool> isDiscordForeground,
+        Func<bool> isSaveClipsEnabled,
+        Func<bool> isGlossaryEnabled)
     {
         // Reads the saved device fresh on each Start so a device change applies on the next recording.
         var capture = new AudioCaptureService(
@@ -51,10 +54,15 @@ internal static class AppBootstrapper
         ILocalTranscriptionService transcription = CreateTranscription(
             trayState.CreateSource(), paths, settings, settings.GlossaryEnabled ? glossary.Terms : [], inferenceThreads);
 
-        DictationPipeline pipeline = AssemblePipeline(
-            capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground);
+        var clips = new ClipLibrary(paths.ClipsDirectory);
+        var clipRecorder = new ClipRecorder(
+            clips, isSaveClipsEnabled, SpeechModels.FromId(settings.Model).Id,
+            transcription.BackendDescription, isGlossaryEnabled);
 
-        return new AppServices(capture, transcription, pipeline);
+        DictationPipeline pipeline = AssemblePipeline(
+            capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground, clipRecorder);
+
+        return new AppServices(capture, transcription, pipeline, clips);
     }
 
     /// <summary>
@@ -87,6 +95,7 @@ internal static class AppBootstrapper
         ITranscriptionService transcription,
         ITextInjector injector,
         Func<bool> isDiscordModeEnabled,
-        Func<bool> isDiscordForeground) =>
-        new(capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground);
+        Func<bool> isDiscordForeground,
+        IClipRecorder? clipRecorder = null) =>
+        new(capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground, clipRecorder);
 }

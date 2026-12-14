@@ -215,7 +215,9 @@ internal partial class App : Application
             injector,
             () => _settings.AudioDevice,
             () => _discordMode,
-            () => ForegroundWindow.IsDiscord(ForegroundWindow.ProcessName()));
+            () => ForegroundWindow.IsDiscord(ForegroundWindow.ProcessName()),
+            () => _settings.SaveClips,
+            () => _settings.GlossaryEnabled);
 
         _audioCapture = _services.Capture;
         _audioCapture.MicrophoneUnavailable += OnMicrophoneUnavailable;
@@ -455,7 +457,8 @@ internal partial class App : Application
         // already-detecting task on the off chance the dictation graph isn't up yet.
         Task<string> backendResolved =
             _transcription?.BackendDescription ?? new TaskCompletionSource<string>().Task;
-        _settingsWindow = new SettingsWindow(_settings, _settingsStore, _glossary, _glossaryStore, backendResolved);
+        _settingsWindow = new SettingsWindow(
+            _settings, _settingsStore, _glossary, _glossaryStore, backendResolved, _services?.Clips);
         // Release the paste chord while Settings is open so its capture box can receive that chord,
         // and take it back when the window closes.
         _pasteHotkey?.Unregister();

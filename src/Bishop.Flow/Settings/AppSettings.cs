@@ -53,6 +53,9 @@ internal sealed record AppSettings
     /// <summary>The glossary is on by default.</summary>
     public const bool DefaultGlossaryEnabled = true;
 
+    /// <summary>Saving dictation clips is off by default: it keeps a copy of everything dictated.</summary>
+    public const bool DefaultSaveClips = false;
+
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
     public int PushToTalkKey { get; init; } = DefaultPushToTalkKey;
 
@@ -134,4 +137,10 @@ internal sealed record AppSettings
     /// GPU. The terms are kept either way.
     /// </summary>
     public bool GlossaryEnabled { get; init; } = DefaultGlossaryEnabled;
+
+    /// <summary>
+    /// Whether to save each dictation's audio and transcript to the clips folder, to benchmark speech
+    /// models on real dictation. Off by default; applies live. The clips never leave this PC.
+    /// </summary>
+    public bool SaveClips { get; init; } = DefaultSaveClips;
 }

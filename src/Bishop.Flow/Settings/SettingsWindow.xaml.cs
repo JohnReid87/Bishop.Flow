@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Bishop.Flow.Audio;
+using Bishop.Flow.Clips;
 using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Transcription;
 
@@ -27,6 +28,9 @@ internal partial class SettingsWindow : Window
     private static readonly Brush FailedBrush = new SolidColorBrush(Color.FromRgb(0xE5, 0x73, 0x73));
 
     private readonly SettingsViewModel _vm;
+
+    // The saved-clips folder, or null when the dictation graph isn't up (the delete row is hidden).
+    private readonly ClipLibrary? _clips;
 
     // The model the running app loaded (the open-time setting), so the status line can say when the
     // dropdown has moved to a different model that only loads after a restart.
@@ -56,9 +60,11 @@ internal partial class SettingsWindow : Window
         SettingsStore store,
         Glossary glossary,
         GlossaryStore glossaryStore,
-        Task<string> backendResolved)
+        Task<string> backendResolved,
+        ClipLibrary? clips)
     {
         _vm = new SettingsViewModel(settings, store, glossaryStore);
+        _clips = clips;
         _runningModel = SpeechModels.FromId(settings.Model);
         _vm.SettingsSaved += (_, e) => SettingsSaved?.Invoke(this, e);
 
@@ -92,6 +98,8 @@ internal partial class SettingsWindow : Window
 
         ShowIndicatorCheck.IsChecked = settings.ShowRecordingIndicator;
         PlaySoundsCheck.IsChecked = settings.PlaySounds;
+        SaveClipsCheck.IsChecked = settings.SaveClips;
+        UpdateClipsSummary();
 
         // The glossary edits as plain text, one term per line — no extra collection plumbing.
         GlossaryBox.Text = string.Join(Environment.NewLine, glossary.Terms);
@@ -201,8 +209,41 @@ internal partial class SettingsWindow : Window
         _vm.CpuThreadsText = (CpuThreadsCombo.SelectedItem as CpuThreadsOption)?.Value.ToString() ?? "0";
         _vm.ShowIndicator = ShowIndicatorCheck.IsChecked;
         _vm.PlaySounds = PlaySoundsCheck.IsChecked;
+        _vm.SaveClips = SaveClipsCheck.IsChecked;
         _vm.AudioDevice = AudioDeviceCombo.SelectedItem as AudioDeviceOption;
         _vm.GlossaryText = GlossaryBox.Text;
+    }
+
+    private void UpdateClipsSummary()
+    {
+        if (_clips is null)
+        {
+            ClipsRow.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        (int count, long bytes) = _clips.Measure();
+        ClipsSummary.Text = count == 0
+            ? "No clips saved"
+            : $"{count} {(count == 1 ? "clip" : "clips")} saved ({bytes / (1024.0 * 1024.0):F1} MB)";
+        DeleteClipsButton.IsEnabled = count > 0;
+    }
+
+    private void DeleteClipsButton_Click(object sender, RoutedEventArgs e)
+    {
+        (int count, _) = _clips!.Measure();
+        MessageBoxResult answer = MessageBox.Show(
+            this,
+            $"Delete all {count} saved {(count == 1 ? "clip" : "clips")}, including any you've reviewed? This can't be undone.",
+            "Bishop Flow",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Warning);
+        if (answer == MessageBoxResult.OK)
+        {
+            _clips.DeleteAll();
+        }
+
+        UpdateClipsSummary();
     }
 
     private void HotkeyButton_Click(object sender, RoutedEventArgs e)

@@ -91,7 +91,7 @@ before it reaches the model.
 
 Open **Settings** from the tray icon's menu to configure the app. The window is
 grouped into Dictation, Speech model, Glossary and a collapsed Advanced section.
-The microphone, the glossary and the sounds apply live; for anything else the Save button
+The microphone, the glossary, the sounds and clip saving apply live; for anything else the Save button
 reads **Save & restart** and relaunches the app. The Status line shows what the
 running model loaded on. Settings are persisted to
 `%APPDATA%\Bishop\Flow\settings\settings.json`.
@@ -108,6 +108,7 @@ running model loaded on. Settings are persisted to
 | `PlaySounds` | `true` | Plays Windows' own *Speech On* / *Speech Off* sounds (from `%WINDIR%\Media`) when recording starts and stops. The start sound plays alongside recording rather than delaying it; on speakers the mic may catch it. Applies live |
 | `DiscordModeEnabled` | `false` | The tray's Discord Mode toggle (see [Discord Mode](#discord-mode)) |
 | `GlossaryEnabled` | `true` | The tray's **Use Glossary** toggle (see [Glossary](#glossary)) |
+| `SaveClips` | `false` | Under Advanced: **Save my dictation clips for benchmarking**. Keeps each dictation's audio and transcript in the clips folder (see below), to test speech models against real dictation. It keeps everything you dictate, on this PC only; the oldest unreviewed clips are removed past 500 MB. **Delete saved clips** beside it removes them all. Applies live |
 | `AudioDevice` | _empty_ (system default) | Input device to capture from. Empty follows the Windows default; otherwise the chosen device's name. Persisted by name, so it survives reconnects — if the saved device is absent it falls back to the default mic, and reselects automatically once reconnected. Applies on the next push-to-talk, no restart needed. |
 
 ### Models
@@ -199,6 +200,7 @@ dark on a light taskbar and light on a dark one. Recording, transcribing and dow
 | Glossary | `%APPDATA%\Bishop\Flow\glossary\glossary.json` |
 | Speech models (cache) | `%LOCALAPPDATA%\Bishop\Flow\models\` |
 | Logs (daily, 14 days kept) | `%LOCALAPPDATA%\Bishop\Flow\logs\` |
+| Saved dictation clips (only with `SaveClips` on) | `%LOCALAPPDATA%\Bishop\Flow\clips\` — `<timestamp>.wav` plus `<timestamp>.json` (model, backend, timings, transcript, and a `reference` for the corrected text once reviewed) |
 
 ## Development
 

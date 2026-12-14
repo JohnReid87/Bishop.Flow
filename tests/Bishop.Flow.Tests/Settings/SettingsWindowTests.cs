@@ -56,6 +56,19 @@ public class SettingsWindowTests
         settings.PushToTalkTrigger.Kind.Should().Be(PttTriggerKind.Keyboard);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(null, false)] // unset falls back to the default: off
+    public void BuildSettings_SaveClips_PersistsTheChoice_DefaultingToOff(bool? saveClips, bool expected)
+    {
+        AppSettings settings = SettingsFormLogic.BuildSettings(
+            pttKey: 0x5C, model: null, minClipText: "300", showIndicator: true, audioDevice: null,
+            discordModeEnabled: false, cpuThreadsText: "0", saveClips: saveClips);
+
+        settings.SaveClips.Should().Be(expected);
+    }
+
     [Fact]
     public void BuildSettings_MouseButton_PersistsItsIdAndKeepsTheKeyboardKey()
     {

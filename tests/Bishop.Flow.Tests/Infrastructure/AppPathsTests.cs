@@ -26,6 +26,16 @@ public class AppPathsTests : IDisposable
     {
         _paths.ModelsDirectory.Should().Be(Path.Combine(_paths.LocalRoot, "models"));
         _paths.LogsDirectory.Should().Be(Path.Combine(_paths.LocalRoot, "logs"));
+        _paths.ClipsDirectory.Should().Be(Path.Combine(_paths.LocalRoot, "clips"));
+    }
+
+    [Fact]
+    public void EnsureDirectoriesExist_LeavesTheClipsFolderUntilAClipIsSaved()
+    {
+        _paths.EnsureDirectoriesExist();
+
+        // It only appears once the user switches clip saving on and dictates.
+        Directory.Exists(_paths.ClipsDirectory).Should().BeFalse();
     }
 
     [Fact]

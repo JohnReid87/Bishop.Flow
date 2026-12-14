@@ -73,6 +73,9 @@ internal sealed class SettingsViewModel
     /// <summary>Whether to play the start/stop sounds, or null to fall back to the default on save.</summary>
     public bool? PlaySounds { get; set; }
 
+    /// <summary>Whether to save dictation clips, or null to fall back to the default on save.</summary>
+    public bool? SaveClips { get; set; }
+
     /// <summary>The chosen audio device, or null to fall back to the system default on save.</summary>
     public AudioDeviceOption? AudioDevice { get; set; }
 
@@ -213,7 +216,8 @@ internal sealed class SettingsViewModel
     private AppSettings BuildSettings() =>
         SettingsFormLogic.BuildSettings(
             PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText,
-            MouseButton, PasteHotkey, pasteHotkeyCleared: PasteHotkey is null, GlossaryEnabled, PlaySounds);
+            MouseButton, PasteHotkey, pasteHotkeyCleared: PasteHotkey is null, GlossaryEnabled, PlaySounds,
+            SaveClips);
 
     /// <summary>
     /// The log-friendly label for a chosen audio device: the empty string (system default) reads as

@@ -1,4 +1,5 @@
 using Bishop.Flow.Audio;
+using Bishop.Flow.Clips;
 using Bishop.Flow.Injection;
 using Bishop.Flow.Input;
 using Bishop.Flow.Pipeline;
@@ -115,6 +116,24 @@ public class DictationPipelineTests
         await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: false);
 
         Assert.Single(injector.Injected).Should().Be("Hello, World.");
+    }
+
+    [Fact]
+    public async Task ProcessCapture_RecordsTheClipWithTheModelsOwnText_AfterInjecting()
+    {
+        var transcription = new FakeTranscription { IsReady = true, Result = "Hello, World." };
+        var injector = new FakeInjector();
+        var recorder = new FakeClipRecorder(injector);
+        // Discord mode reformats the injected text; the saved clip keeps what the model produced.
+        using var pipeline = new DictationPipeline(
+            new FakeCapture(), transcription, injector, () => true, DiscordForeground, recorder);
+
+        await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: true);
+
+        recorder.Wav.Should().Equal(1, 2, 3);
+        recorder.Transcript.Should().Be("Hello, World.");
+        recorder.InjectedBeforeRecording.Should().BeTrue();
+        recorder.TranscribeTime.Should().BeGreaterThanOrEqualTo(TimeSpan.Zero);
     }
 
     [Fact]
@@ -536,5 +555,25 @@ public class DictationPipelineTests
         public List<string?> Injected { get; } = [];
 
         public void Inject(string? text) => Injected.Add(text);
+    }
+
+    private sealed class FakeClipRecorder(FakeInjector injector) : IClipRecorder
+    {
+        public byte[]? Wav { get; private set; }
+
+        public string? Transcript { get; private set; }
+
+        public TimeSpan TranscribeTime { get; private set; }
+
+        public bool InjectedBeforeRecording { get; private set; }
+
+        public Task RecordAsync(byte[] wav, string? transcript, TimeSpan transcribeTime)
+        {
+            Wav = wav;
+            Transcript = transcript;
+            TranscribeTime = transcribeTime;
+            InjectedBeforeRecording = injector.Injected.Count == 1;
+            return Task.CompletedTask;
+        }
     }
 }

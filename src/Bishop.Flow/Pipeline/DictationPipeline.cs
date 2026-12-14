@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Threading.Channels;
 using Bishop.Flow.Audio;
+using Bishop.Flow.Clips;
 using Bishop.Flow.Injection;
 using Bishop.Flow.Input;
 using Bishop.Flow.Transcription;
@@ -39,6 +41,7 @@ internal sealed class DictationPipeline : IDisposable
     private readonly ITextInjector _injector;
     private readonly Func<bool> _isDiscordModeEnabled;
     private readonly Func<bool> _isDiscordForeground;
+    private readonly IClipRecorder? _clipRecorder;
 
     private readonly Channel<PttSignal> _signals =
         // Stryker disable once all : SingleReader is a fast-path hint; one reader either way (equivalent mutant)
@@ -86,9 +89,11 @@ internal sealed class DictationPipeline : IDisposable
         ITranscriptionService transcription,
         ITextInjector injector,
         Func<bool> isDiscordModeEnabled,
-        Func<bool> isDiscordForeground)
+        Func<bool> isDiscordForeground,
+        IClipRecorder? clipRecorder = null)
     {
         _capture = capture;
+        _clipRecorder = clipRecorder;
         _transcription = transcription;
         _injector = injector;
         // Getters rather than captured bools so both the tray's live toggle and the current foreground
@@ -201,7 +206,11 @@ internal sealed class DictationPipeline : IDisposable
     /// </param>
     internal async Task ProcessCaptureAsync(byte[] wav, bool discordForeground)
     {
-        string? transcript = await _transcription.TranscribeAsync(wav);
+        long started = Stopwatch.GetTimestamp();
+        string? raw = await _transcription.TranscribeAsync(wav);
+        TimeSpan transcribeTime = Stopwatch.GetElapsedTime(started);
+
+        string? transcript = raw;
         if (transcript is not null && _isDiscordModeEnabled() && discordForeground)
         {
             transcript = DiscordModeFormatter.Apply(transcript);
@@ -223,6 +232,13 @@ internal sealed class DictationPipeline : IDisposable
         }
 
         _injector.Inject(transcript);
+
+        // Saved after the paste so it never adds to dictation latency, and with the model's own text
+        // (before Discord-mode formatting), since the clip is for measuring the model.
+        if (_clipRecorder is not null)
+        {
+            await _clipRecorder.RecordAsync(wav, raw, transcribeTime);
+        }
     }
 
     /// <summary>

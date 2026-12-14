@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Bishop.Flow.Audio;
+using Bishop.Flow.Clips;
 using Bishop.Flow.Pipeline;
 using Bishop.Flow.Transcription;
 
@@ -18,11 +19,13 @@ internal sealed class AppServices
     public AppServices(
         AudioCaptureService capture,
         ILocalTranscriptionService transcription,
-        DictationPipeline pipeline)
+        DictationPipeline pipeline,
+        ClipLibrary clips)
     {
         Capture = capture;
         Transcription = transcription;
         Pipeline = pipeline;
+        Clips = clips;
     }
 
     public AudioCaptureService Capture { get; }
@@ -30,4 +33,7 @@ internal sealed class AppServices
     public ILocalTranscriptionService Transcription { get; }
 
     public DictationPipeline Pipeline { get; }
+
+    /// <summary>The saved-clips folder, for the settings window's count and delete button.</summary>
+    public ClipLibrary Clips { get; }
 }
