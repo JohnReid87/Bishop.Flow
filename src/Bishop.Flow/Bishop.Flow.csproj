@@ -12,13 +12,24 @@
          than self-extracting them to a temp dir. These are the CPU-only build; the GPU runtime is
          loaded from local app data instead (see Transcription/GpuRuntime.cs). -->
     <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <!-- A custom Main (App.xaml.cs) so Velopack's install/update/uninstall hooks run before WPF starts. -->
+    <StartupObject>Bishop.Flow.App</StartupObject>
+    <!-- The released version; pack.ps1 and the release workflow override it from the tag. -->
+    <Version>0.1.0</Version>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- App.xaml as a page rather than the application definition, so WPF doesn't generate a Main. -->
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="Serilog" Version="4.3.1" />
     <PackageReference Include="SharpZipLib" Version="1.4.2" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="Serilog.Sinks.Debug" Version="3.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
     <!-- Parakeet: NVIDIA's NeMo TDT models via sherpa-onnx. The package's natives are CPU-only;

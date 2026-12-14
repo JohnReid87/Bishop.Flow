@@ -71,6 +71,13 @@ public class SettingsFormLogicRestartTests
     }
 
     [Fact]
+    public void RequiresRestart_StartWithWindowsAndUpdateChecksAreLive_IsFalse()
+    {
+        SettingsFormLogic.RequiresRestart(Saved, Saved with { StartWithWindows = false, CheckForUpdates = false })
+            .Should().BeFalse();
+    }
+
+    [Fact]
     public void RequiresRestart_ClipSavingIsLive_IsFalse()
     {
         SettingsFormLogic.RequiresRestart(Saved, Saved with { SaveClips = true }).Should().BeFalse();

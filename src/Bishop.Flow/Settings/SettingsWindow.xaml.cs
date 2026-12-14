@@ -68,7 +68,8 @@ internal partial class SettingsWindow : Window
         GlossaryStore glossaryStore,
         Task<string> backendResolved,
         ClipLibrary? clips,
-        GpuSupport? gpu)
+        GpuSupport? gpu,
+        bool updatesSupported)
     {
         _vm = new SettingsViewModel(settings, store, glossaryStore);
         _clips = clips;
@@ -106,6 +107,9 @@ internal partial class SettingsWindow : Window
 
         ShowIndicatorCheck.IsChecked = settings.ShowRecordingIndicator;
         PlaySoundsCheck.IsChecked = settings.PlaySounds;
+        StartWithWindowsCheck.IsChecked = settings.StartWithWindows;
+        CheckForUpdatesCheck.IsChecked = settings.CheckForUpdates;
+        CheckForUpdatesCheck.Visibility = updatesSupported ? Visibility.Visible : Visibility.Collapsed;
         SaveClipsCheck.IsChecked = settings.SaveClips;
         UpdateClipsSummary();
 
@@ -224,6 +228,8 @@ internal partial class SettingsWindow : Window
         _vm.CpuThreadsText = (CpuThreadsCombo.SelectedItem as CpuThreadsOption)?.Value.ToString() ?? "0";
         _vm.ShowIndicator = ShowIndicatorCheck.IsChecked;
         _vm.PlaySounds = PlaySoundsCheck.IsChecked;
+        _vm.StartWithWindows = StartWithWindowsCheck.IsChecked;
+        _vm.CheckForUpdates = CheckForUpdatesCheck.IsChecked;
         _vm.SaveClips = SaveClipsCheck.IsChecked;
         _vm.AudioDevice = AudioDeviceCombo.SelectedItem as AudioDeviceOption;
         _vm.GlossaryText = GlossaryBox.Text;

@@ -157,6 +157,14 @@ internal sealed class WpfTrayIconSurface : ITrayIconSurface
         }
     }
 
+    public void SetItemHeader(TrayCommand command, string header)
+    {
+        if (_commandItems.TryGetValue(command, out MenuItem? item))
+        {
+            item.Header = header;
+        }
+    }
+
     private MenuItem BuildMenuItem(TrayMenuItem item)
     {
         // IsCheckable flips the tick itself on click, so the menu item is the source of truth for the

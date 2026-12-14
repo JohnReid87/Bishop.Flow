@@ -13,6 +13,7 @@ using Bishop.Flow.Tray;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
+using Velopack;
 
 namespace Bishop.Flow;
 
@@ -23,6 +24,24 @@ namespace Bishop.Flow;
 internal partial class App : Application
 {
     private const string InstanceName = "Bishop.Flow";
+
+    /// <summary>
+    /// The entry point. Velopack's hooks run first: on install, update and uninstall the installer
+    /// starts the exe with special arguments, handled and exited here before any WPF start-up. Then
+    /// the app starts as usual.
+    /// </summary>
+    [STAThread]
+    private static void Main()
+    {
+        VelopackApp.Build()
+            // Uninstalling must not leave the app registered to start at sign-in.
+            .OnBeforeUninstallFastCallback(_ => AutoStart.ForCurrentUser().Apply(enabled: false))
+            .Run();
+
+        var app = new App();
+        app.InitializeComponent();
+        app.Run();
+    }
 
     // The relaunch/single-instance handshake, factored out so its wait/restart decisions are testable
     // over a process seam (see RelaunchCoordinator). Created here so RequestRestart can run before
@@ -64,6 +83,9 @@ internal partial class App : Application
 
     // Offers and downloads the NVIDIA GPU runtime; app-lifetime so a download outlives Settings.
     private GpuSupport? _gpuSupport;
+
+    // Self-updates for a copy installed by the installer; inert in an install.ps1 copy.
+    private AppUpdates? _updates;
 
     /// <summary>
     /// Whether Discord mode (lowercase, punctuation-light output while Discord is foreground) is on.
@@ -140,6 +162,9 @@ internal partial class App : Application
         _instanceGuard!.SecondInstanceAttempted += OnSecondInstanceAttempted;
 
         JsonFileLoadStatus settingsStatus = LoadSettingsAndGlossary(paths);
+        // Re-applied every start, so the entry follows the exe if the install moves.
+        AutoStart.ForCurrentUser().Apply(_settings.StartWithWindows);
+        _updates = new AppUpdates(new VelopackUpdateSource(), () => _settings.CheckForUpdates);
         BuildTray();
         // A missing or corrupt settings file fell back to defaults; surface that now that the tray
         // exists to carry the balloon.
@@ -155,6 +180,70 @@ internal partial class App : Application
         InstallPushToTalk();
         InstallPasteLastTranscriptHotkey();
         StartGpuSupport(paths);
+        StartUpdates();
+    }
+
+    /// <summary>
+    /// Starts the automatic update checks and reports their results: the tray item turns into "Restart
+    /// to update" once a version is downloaded, with one balloon to say so. A check the user asked for
+    /// always reports back; an automatic one that finds nothing, or fails, stays quiet.
+    /// </summary>
+    private void StartUpdates()
+    {
+        if (_updates is not { IsSupported: true })
+        {
+            return;
+        }
+
+        Log.Information("Installed version {Version}", _updates.CurrentVersion);
+        string? announced = null;
+        _updates.Checked += (_, result) =>
+        {
+            string? message = null;
+            if (result.Outcome == UpdateCheckOutcome.Ready)
+            {
+                _tray?.SetUpdateReady(result.Version!);
+                if (result.Requested || announced != result.Version)
+                {
+                    announced = result.Version;
+                    message = $"Version {result.Version} is ready. Choose \"Restart to update\" in the tray menu, " +
+                        "or it installs the next time Bishop Flow starts.";
+                }
+            }
+            else if (result.Requested)
+            {
+                message = result.Outcome == UpdateCheckOutcome.UpToDate
+                    ? $"Bishop Flow is up to date (version {result.Version})."
+                    : "Couldn't check for updates. See the log for details.";
+            }
+
+            if (message is not null)
+            {
+                Dispatcher.BeginInvoke(() => _tray?.ShowBalloon("Bishop Flow", message));
+            }
+        };
+        _updates.Start();
+    }
+
+    private void OnUpdatesRequested(object? sender, EventArgs e)
+    {
+        if (_updates is null)
+        {
+            return;
+        }
+
+        if (_updates.ReadyVersion is not null)
+        {
+            if (_updates.ApplyAndRestart())
+            {
+                Shutdown();
+            }
+
+            return;
+        }
+
+        _tray?.ShowBalloon("Bishop Flow", "Checking for updates…");
+        _ = _updates.CheckNowAsync(requested: true);
     }
 
     /// <summary>
@@ -236,7 +325,9 @@ internal partial class App : Application
     /// <summary>Constructs the tray icon and wires its menu commands to their handlers.</summary>
     private void BuildTray()
     {
-        _tray = new TrayIconController(TrayState, _discordMode, _settings.GlossaryEnabled);
+        _tray = new TrayIconController(
+            TrayState, _discordMode, _settings.GlossaryEnabled, _updates?.IsSupported ?? false);
+        _tray.UpdatesRequested += OnUpdatesRequested;
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
         _tray.DiscordModeToggled += OnDiscordModeToggled;
@@ -521,7 +612,8 @@ internal partial class App : Application
         Task<string> backendResolved =
             _transcription?.BackendDescription ?? new TaskCompletionSource<string>().Task;
         _settingsWindow = new SettingsWindow(
-            _settings, _settingsStore, _glossary, _glossaryStore, backendResolved, _services?.Clips, _gpuSupport);
+            _settings, _settingsStore, _glossary, _glossaryStore, backendResolved, _services?.Clips, _gpuSupport,
+            _updates?.IsSupported ?? false);
         // Release the paste chord while Settings is open so its capture box can receive that chord,
         // and take it back when the window closes.
         _pasteHotkey?.Unregister();
@@ -541,6 +633,7 @@ internal partial class App : Application
         {
             bool termsChanged = !args.Glossary.Terms.SequenceEqual(_glossary.Terms);
             _settings = args.Settings;
+            AutoStart.ForCurrentUser().Apply(_settings.StartWithWindows);
             _glossary = args.Glossary;
 
             // Glossary edits apply live (unless this save is about to restart the app anyway).
@@ -666,6 +759,7 @@ internal partial class App : Application
         _recordingIndicator?.Close();
         _recordingCues?.Dispose();
         _tray?.Dispose();
+        _updates?.Dispose();
         _instanceGuard?.Dispose();
         _logger?.Dispose();
         base.OnExit(e);

@@ -175,6 +175,32 @@ public class TrayIconControllerTests
     }
 
     [Fact]
+    public void BuildMenuModel_WhenTheAppCanUpdateItself_OffersCheckForUpdatesAfterSettings()
+    {
+        IReadOnlyList<TrayMenuItem> items = TrayIconController.BuildMenuModel(false, updatesSupported: true);
+
+        int settings = items.ToList().FindIndex(i => i.Command == TrayCommand.Settings);
+        AssertCommand(items[settings + 1], "Check for updates", TrayCommand.Updates);
+        TrayIconController.BuildMenuModel(false).Should().NotContain(i => i.Command == TrayCommand.Updates);
+    }
+
+    [Fact]
+    public void SetUpdateReady_TurnsTheItemIntoRestartToUpdate_AndClicksRaiseUpdatesRequested()
+    {
+        var surface = new FakeTrayIconSurface();
+        using var controller = new TrayIconController(
+            new TrayIconStateMachine(), discordModeEnabled: false, surface, updatesSupported: true);
+        int requests = 0;
+        controller.UpdatesRequested += (_, _) => requests++;
+
+        controller.SetUpdateReady("1.2.0");
+        surface.Click(TrayCommand.Updates);
+
+        surface.ItemHeader[TrayCommand.Updates].Should().Be("Restart to update to 1.2.0");
+        requests.Should().Be(1);
+    }
+
+    [Fact]
     public void Click_OpenLogsFolder_RaisesOpenLogsFolderRequested()
     {
         var surface = new FakeTrayIconSurface();
@@ -497,6 +523,8 @@ public class TrayIconControllerTests
         public ImageSource? Icon { get; private set; }
         public IReadOnlyList<TrayMenuItem>? Menu { get; private set; }
         public Dictionary<TrayCommand, bool> ItemEnabled { get; } = new();
+
+        public Dictionary<TrayCommand, string> ItemHeader { get; } = new();
         public bool AnimationRunning { get; private set; }
         public bool Disposed { get; private set; }
         public (string Title, string Message)? LastBalloon { get; private set; }
@@ -528,6 +556,8 @@ public class TrayIconControllerTests
         public void BuildMenu(IReadOnlyList<TrayMenuItem> items) => Menu = items;
 
         public void SetItemEnabled(TrayCommand command, bool enabled) => ItemEnabled[command] = enabled;
+
+        public void SetItemHeader(TrayCommand command, string header) => ItemHeader[command] = header;
 
         public void StartAnimation() => AnimationRunning = true;
 

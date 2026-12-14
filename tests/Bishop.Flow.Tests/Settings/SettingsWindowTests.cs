@@ -69,6 +69,22 @@ public class SettingsWindowTests
         settings.SaveClips.Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, true, true)]
+    [InlineData(null, null, true, true)] // unset falls back to the defaults: both on
+    public void BuildSettings_StartWithWindowsAndUpdateChecks_PersistTheChoice(
+        bool? startWithWindows, bool? checkForUpdates, bool expectedStart, bool expectedCheck)
+    {
+        AppSettings settings = SettingsFormLogic.BuildSettings(
+            pttKey: 0x5C, model: null, minClipText: "300", showIndicator: true, audioDevice: null,
+            discordModeEnabled: false, cpuThreadsText: "0",
+            startWithWindows: startWithWindows, checkForUpdates: checkForUpdates);
+
+        settings.StartWithWindows.Should().Be(expectedStart);
+        settings.CheckForUpdates.Should().Be(expectedCheck);
+    }
+
     [Fact]
     public void BuildSettings_MouseButton_PersistsItsIdAndKeepsTheKeyboardKey()
     {

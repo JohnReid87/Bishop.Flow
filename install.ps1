@@ -11,7 +11,8 @@
       3. Moves a GPU runtime left beside the exe by an older install into local app data, where
          the app now keeps it. (On an NVIDIA machine without one, the app offers the download in
          Settings.)
-      4. Creates a Startup-folder shortcut so the app launches on login.
+      4. Creates a Start Menu shortcut. (The app registers itself to start at sign-in, per its
+         Start with Windows setting.)
       5. Launches the app to the system tray.
 
     Re-running republishes cleanly over an existing install with no manual cleanup.
@@ -120,7 +121,7 @@ else {
 }
 
 # --- Stop running instance -----------------------------------------------------------------------
-# A running copy (the autostart shortcut launches one on login) holds an exclusive lock on the exe,
+# A running copy (it starts itself at sign-in) holds an exclusive lock on the exe,
 # so single-file publish fails with "Access to the path ... is denied". Stop it first so re-runs
 # republish cleanly, as advertised.
 $processName = [IO.Path]::GetFileNameWithoutExtension($ExeName)
@@ -192,28 +193,24 @@ else {
     Write-Step 'No GPU runtime: on an NVIDIA machine, download GPU support from Settings'
 }
 
-# --- Autostart shortcut --------------------------------------------------------------------------
-Write-Step 'Creating Startup-folder shortcut for autostart-on-login'
-$startupDir   = [Environment]::GetFolderPath('Startup')
-$shortcutPath = Join-Path $startupDir 'Bishop.Flow.lnk'
-
-$wshShell = New-Object -ComObject WScript.Shell
-$shortcut = $wshShell.CreateShortcut($shortcutPath)
-$shortcut.TargetPath       = $ExePath
-$shortcut.WorkingDirectory = $InstallDir
-$shortcut.Description      = 'Bishop.Flow push-to-talk dictation'
-$shortcut.Save()
-Write-Ok "Shortcut created at $shortcutPath"
+# --- Autostart -----------------------------------------------------------------------------------
+# The app registers itself to start at sign-in (the Start with Windows setting, through the per-user
+# Run key), so the Startup-folder shortcut older installs made would start it twice: remove it.
+$oldStartupShortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Bishop.Flow.lnk'
+if (Test-Path $oldStartupShortcut) {
+    Remove-Item -Path $oldStartupShortcut -Force
+    Write-Ok 'Removed the old Startup-folder shortcut; the app now starts itself at sign-in (Settings)'
+}
 
 # --- Start Menu shortcut -------------------------------------------------------------------------
-# Per-user Programs (not all-users CommonPrograms) because install.ps1 runs unelevated, matching
-# the Startup shortcut above. A flat Programs\Bishop.Flow.lnk keeps the app fully searchable from
+# Per-user Programs (not all-users CommonPrograms) because install.ps1 runs unelevated. A flat Programs\Bishop.Flow.lnk keeps the app fully searchable from
 # the Start menu. No IconLocation — the shortcut inherits the embedded exe icon, so there's a
 # single source of truth. Re-running overwrites in place, leaving no stale/duplicate entry.
 Write-Step 'Creating Start Menu shortcut'
 $programsDir       = [Environment]::GetFolderPath('Programs')
 $startMenuShortcut = Join-Path $programsDir 'Bishop.Flow.lnk'
 
+$wshShell = New-Object -ComObject WScript.Shell
 $menuShortcut = $wshShell.CreateShortcut($startMenuShortcut)
 $menuShortcut.TargetPath       = $ExePath
 $menuShortcut.WorkingDirectory = $InstallDir

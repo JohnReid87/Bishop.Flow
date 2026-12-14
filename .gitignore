@@ -7,6 +7,9 @@
 [Dd]ebug/
 [Rr]elease/
 
+# Installer and update packages from pack.ps1
+releases/
+
 # Test / coverage results
 [Tt]est[Rr]esults/
 *.coverage

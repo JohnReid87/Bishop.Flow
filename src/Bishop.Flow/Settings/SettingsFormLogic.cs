@@ -135,8 +135,8 @@ internal static class SettingsFormLogic
 
     /// <summary>
     /// Whether saving <paramref name="edited"/> over <paramref name="saved"/> needs an app restart to take
-    /// effect. The microphone, the sounds and clip saving are read live and the glossary is swapped in
-    /// live, so none of them needs one; every other setting binds at startup. The saved model compares by the model it loaded, so an
+    /// effect. The microphone, the sounds, clip saving, update checks and starting with Windows apply
+    /// live and the glossary is swapped in live, so none of them needs one; every other setting binds at startup. The saved model compares by the model it loaded, so an
     /// unset or retired saved id doesn't call for a restart when the form shows that model unchanged.
     /// </summary>
     internal static bool RequiresRestart(AppSettings saved, AppSettings edited) =>
@@ -145,6 +145,8 @@ internal static class SettingsFormLogic
             AudioDevice = edited.AudioDevice,
             PlaySounds = edited.PlaySounds,
             SaveClips = edited.SaveClips,
+            StartWithWindows = edited.StartWithWindows,
+            CheckForUpdates = edited.CheckForUpdates,
             Model = SpeechModels.FromId(saved.Model).Id,
         } != edited;
 
@@ -172,7 +174,7 @@ internal static class SettingsFormLogic
         AudioDeviceOption? audioDevice, bool discordModeEnabled, string cpuThreadsText,
         PttMouseButton? mouseButton = null, HotkeyChord? pasteHotkey = null, bool pasteHotkeyCleared = false,
         bool glossaryEnabled = AppSettings.DefaultGlossaryEnabled, bool? playSounds = null,
-        bool? saveClips = null)
+        bool? saveClips = null, bool? startWithWindows = null, bool? checkForUpdates = null)
     {
         int minClipMs = int.TryParse(minClipText, out int parsed) && parsed >= 0
             ? parsed
@@ -192,6 +194,8 @@ internal static class SettingsFormLogic
             ShowRecordingIndicator = showIndicator ?? AppSettings.DefaultShowRecordingIndicator,
             PlaySounds = playSounds ?? AppSettings.DefaultPlaySounds,
             SaveClips = saveClips ?? AppSettings.DefaultSaveClips,
+            StartWithWindows = startWithWindows ?? AppSettings.DefaultStartWithWindows,
+            CheckForUpdates = checkForUpdates ?? AppSettings.DefaultCheckForUpdates,
             AudioDevice = audioDevice?.DeviceName ?? AppSettings.DefaultAudioDevice,
             DiscordModeEnabled = discordModeEnabled,
             CpuInferenceThreads = cpuThreads,

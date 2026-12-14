@@ -180,6 +180,21 @@
                       Checked="OnFormChanged"
                       Unchecked="OnFormChanged" />
 
+            <CheckBox x:Name="StartWithWindowsCheck"
+                      Content="Start Bishop Flow when I sign in to Windows"
+                      Margin="0,4,0,0"
+                      Checked="OnFormChanged"
+                      Unchecked="OnFormChanged" />
+
+            <!-- Only in an installed copy, which can update itself. -->
+            <CheckBox x:Name="CheckForUpdatesCheck"
+                      Content="Check for updates automatically"
+                      Margin="0,4,0,0"
+                      Visibility="Collapsed"
+                      ToolTip="Checks GitHub for a new version shortly after starting and once a day, and downloads it ready to install on the next restart. This is the only network call the app makes besides downloading models."
+                      Checked="OnFormChanged"
+                      Unchecked="OnFormChanged" />
+
             <!-- SPEECH MODEL -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="SPEECH MODEL" />
 

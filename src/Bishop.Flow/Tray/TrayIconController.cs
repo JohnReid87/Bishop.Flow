@@ -50,22 +50,31 @@ internal sealed class TrayIconController : IDisposable
     /// <summary>Raised when the user clicks <c>Open logs folder</c>, so the host can open it in Explorer.</summary>
     public event EventHandler? OpenLogsFolderRequested;
 
+    /// <summary>Raised when the user clicks the updates item: <c>Check for updates</c>, or
+    /// <c>Restart to update…</c> once <see cref="SetUpdateReady"/> has been called.</summary>
+    public event EventHandler? UpdatesRequested;
+
     // Pure WPF bootstrap: wires the live tray surface and delegates to the testable constructor.
     // Excluded from coverage like the app's other WPF shell entry points (App.xaml.cs).
     [ExcludeFromCodeCoverage]
-    public TrayIconController(TrayIconStateMachine stateMachine, bool discordModeEnabled, bool glossaryEnabled)
-        : this(stateMachine, discordModeEnabled, new WpfTrayIconSurface(), glossaryEnabled)
+    public TrayIconController(
+        TrayIconStateMachine stateMachine, bool discordModeEnabled, bool glossaryEnabled, bool updatesSupported)
+        : this(stateMachine, discordModeEnabled, new WpfTrayIconSurface(), glossaryEnabled, updatesSupported)
     {
     }
 
     internal TrayIconController(
-        TrayIconStateMachine stateMachine, bool discordModeEnabled, ITrayIconSurface surface, bool glossaryEnabled = true)
+        TrayIconStateMachine stateMachine,
+        bool discordModeEnabled,
+        ITrayIconSurface surface,
+        bool glossaryEnabled = true,
+        bool updatesSupported = false)
     {
         _stateMachine = stateMachine;
         _surface = surface;
 
         _surface.ToolTipText = DefaultToolTip;
-        _surface.BuildMenu(BuildMenuModel(discordModeEnabled, glossaryEnabled));
+        _surface.BuildMenu(BuildMenuModel(discordModeEnabled, glossaryEnabled, updatesSupported));
         _surface.CommandInvoked += OnCommandInvoked;
         _surface.AnimationTick += OnAnimationTick;
         _surface.TaskbarThemeChanged += OnTaskbarThemeChanged;
@@ -77,13 +86,15 @@ internal sealed class TrayIconController : IDisposable
 
     /// <summary>
     /// The fixed tray context-menu structure, in groups: the status line, the dictation action, the
-    /// dictation toggles, the app items (with the diagnostics tucked into a Troubleshooting submenu),
-    /// and Quit. The <c>Use Glossary</c> and <c>Discord Mode</c> ticks reflect
+    /// dictation toggles, the app items (with the diagnostics tucked into a Troubleshooting submenu, and
+    /// <c>Check for updates</c> in a copy that can update itself), and Quit. The <c>Use Glossary</c> and
+    /// <c>Discord Mode</c> ticks reflect
     /// <paramref name="glossaryEnabled"/> and <paramref name="discordModeEnabled"/>. The
     /// <c>Verbose logging</c> tick is always seeded off — it is an ephemeral diagnostic that resets
     /// every launch and is never persisted.
     /// </summary>
-    internal static IReadOnlyList<TrayMenuItem> BuildMenuModel(bool discordModeEnabled, bool glossaryEnabled = true) =>
+    internal static IReadOnlyList<TrayMenuItem> BuildMenuModel(
+        bool discordModeEnabled, bool glossaryEnabled = true, bool updatesSupported = false) =>
     [
         TrayMenuItem.Status(LoadingStatus),
         TrayMenuItem.Separator,
@@ -95,6 +106,7 @@ internal sealed class TrayIconController : IDisposable
         TrayMenuItem.Checkable("Discord Mode", TrayCommand.DiscordMode, discordModeEnabled),
         TrayMenuItem.Separator,
         TrayMenuItem.Action("Settings…", TrayCommand.Settings),
+        .. (updatesSupported ? [TrayMenuItem.Action(CheckForUpdatesHeader, TrayCommand.Updates)] : Array.Empty<TrayMenuItem>()),
         TrayMenuItem.Submenu(
             "Troubleshooting",
             TrayMenuItem.Checkable("Verbose logging", TrayCommand.VerboseLogging, false),
@@ -102,6 +114,13 @@ internal sealed class TrayIconController : IDisposable
         TrayMenuItem.Separator,
         TrayMenuItem.Action("Quit", TrayCommand.Quit),
     ];
+
+    /// <summary>The updates item before an update is downloaded.</summary>
+    internal const string CheckForUpdatesHeader = "Check for updates";
+
+    /// <summary>Turns the updates item into <c>Restart to update to {version}</c>.</summary>
+    public void SetUpdateReady(string version) =>
+        _surface.Post(() => _surface.SetItemHeader(TrayCommand.Updates, $"Restart to update to {version}"));
 
     /// <summary>The status line until the model reports in.</summary>
     internal const string LoadingStatus = "Loading the speech model…";
@@ -198,6 +217,9 @@ internal sealed class TrayIconController : IDisposable
                 break;
             case TrayCommand.OpenLogsFolder:
                 OpenLogsFolderRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case TrayCommand.Updates:
+                UpdatesRequested?.Invoke(this, EventArgs.Empty);
                 break;
             case TrayCommand.Quit:
                 QuitRequested?.Invoke(this, EventArgs.Empty);

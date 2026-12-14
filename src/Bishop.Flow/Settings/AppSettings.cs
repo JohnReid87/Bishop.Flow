@@ -38,6 +38,12 @@ internal sealed record AppSettings
     /// <summary>The start/stop sounds play by default.</summary>
     public const bool DefaultPlaySounds = true;
 
+    /// <summary>The app starts when the user signs in to Windows by default.</summary>
+    public const bool DefaultStartWithWindows = true;
+
+    /// <summary>An installed copy checks for updates by default.</summary>
+    public const bool DefaultCheckForUpdates = true;
+
     /// <summary>An empty audio-device name means "follow the system default" — the fresh-install default.</summary>
     public const string DefaultAudioDevice = "";
 
@@ -106,6 +112,19 @@ internal sealed record AppSettings
     /// with no restart.
     /// </summary>
     public bool PlaySounds { get; init; } = DefaultPlaySounds;
+
+    /// <summary>
+    /// Whether the app starts when the user signs in to Windows, through the per-user Run key (see
+    /// <see cref="Infrastructure.AutoStart"/>). Applies on save, with no restart.
+    /// </summary>
+    public bool StartWithWindows { get; init; } = DefaultStartWithWindows;
+
+    /// <summary>
+    /// Whether an installed copy checks GitHub for updates shortly after starting and once a day, and
+    /// downloads one it finds (see <see cref="Startup.AppUpdates"/>). The tray's Check for updates works
+    /// either way. Read live.
+    /// </summary>
+    public bool CheckForUpdates { get; init; } = DefaultCheckForUpdates;
 
     /// <summary>
     /// Name of the input device to capture from (e.g. a headset's product name). Empty follows the

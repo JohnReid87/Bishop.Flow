@@ -41,6 +41,10 @@ internal interface ITrayIconSurface : IDisposable
     /// no such item exists. Set only from the UI thread (callers marshal via <see cref="Post"/>).</summary>
     void SetItemEnabled(TrayCommand command, bool enabled);
 
+    /// <summary>Changes the built menu item's text for <paramref name="command"/>. A no-op when no such
+    /// item exists. Set only from the UI thread (callers marshal via <see cref="Post"/>).</summary>
+    void SetItemHeader(TrayCommand command, string header);
+
     /// <summary>Raised when the user clicks a menu item, carrying its command and (for a checkable item)
     /// the new checked state.</summary>
     event EventHandler<TrayMenuCommand>? CommandInvoked;

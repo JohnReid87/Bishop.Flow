@@ -11,6 +11,7 @@ internal enum TrayCommand
     Glossary,
     VerboseLogging,
     OpenLogsFolder,
+    Updates,
     Quit,
 }
 

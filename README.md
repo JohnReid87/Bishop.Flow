@@ -38,8 +38,9 @@ pwsh install.ps1
 ```
 
 `install.ps1` publishes a self-contained, single-file `win-x64` executable to
-`%LOCALAPPDATA%\Programs\Bishop.Flow\` (override with `-InstallDir`), creates a
-Startup-folder shortcut so the app launches on login, and starts it in the tray.
+`%LOCALAPPDATA%\Programs\Bishop.Flow\` (override with `-InstallDir`), creates a Start menu
+shortcut, and starts it in the tray. The app registers itself to start at sign-in (the
+**Start with Windows** setting).
 Re-running republishes cleanly over an existing install. The installer stops with an
 error if the publish is missing any speech-engine DLLs. `uninstall.ps1` reverses
 it — stops the app, removes the install folder and both shortcuts, and (with
@@ -115,6 +116,8 @@ running model loaded on. Settings are persisted to
 | `PlaySounds` | `true` | Plays Windows' own *Speech On* / *Speech Off* sounds (from `%WINDIR%\Media`) when recording starts and stops. The start sound plays alongside recording rather than delaying it; on speakers the mic may catch it. Applies live |
 | `DiscordModeEnabled` | `false` | The tray's Discord Mode toggle (see [Discord Mode](#discord-mode)) |
 | `GlossaryEnabled` | `true` | The tray's **Use Glossary** toggle (see [Glossary](#glossary)) |
+| `StartWithWindows` | `true` | **Start Bishop Flow when I sign in to Windows**, through an entry in the current user's Run key. Applies on save |
+| `CheckForUpdates` | `true` | **Check for updates automatically**, shown only in a copy installed by the installer: checks GitHub shortly after starting and once a day, and downloads a new version ready for the next restart. The only network call besides model downloads. Applies live |
 | `SaveClips` | `false` | Under Advanced: **Save my dictation clips for benchmarking**. Keeps each dictation's audio and transcript in the clips folder (see below), to test speech models against real dictation. It keeps everything you dictate, on this PC only; the oldest unreviewed clips are removed past 500 MB. **Delete saved clips** beside it removes them all. Applies live |
 | `AudioDevice` | _empty_ (system default) | Input device to capture from. Empty follows the Windows default; otherwise the chosen device's name. Persisted by name, so it survives reconnects — if the saved device is absent it falls back to the default mic, and reselects automatically once reconnected. Applies on the next push-to-talk, no restart needed. |
 
@@ -193,6 +196,9 @@ Everything is driven from the tray icon's right-click menu, top to bottom:
 - **Use Glossary** — switch the glossary on or off, live (see [Glossary](#glossary)).
 - **Discord Mode** — toggle the casual-style rewrite (see above).
 - **Settings…** — open the settings window.
+- **Check for updates** — only in a copy installed by the installer (see
+  [Releases and updates](#releases-and-updates)). Once an update has downloaded it reads
+  **Restart to update to …**.
 - **Troubleshooting** ▸ **Verbose logging** — toggle debug-level logging at runtime, without a
   restart. Debug logs include transcript text; normal logs never do.
 - **Troubleshooting** ▸ **Open logs folder** — open the logs folder in Explorer.
@@ -251,6 +257,34 @@ over all clips, and the word error rate over the reviewed ones; the text you typ
 the right answer. Case, punctuation, filler words and digits versus number words don't count as
 errors. Runs are saved to `%LOCALAPPDATA%\Bishop\Flow\bench\`. Once the app has downloaded GPU
 support, the bench uses it too, so `--model parakeet-unified-gpu` works.
+
+### Releases and updates
+
+The other way to install is the Windows installer built with [Velopack](https://velopack.io):
+
+```powershell
+pwsh pack.ps1 -Version 0.1.0     # builds releases\Bishop.Flow-win-Setup.exe and the update packages
+```
+
+`Bishop.Flow-win-Setup.exe` installs for the current user without admin rights, into
+`%LOCALAPPDATA%\Bishop.Flow\`, adds a Start menu entry and an Apps & Features entry (which
+uninstalls it), and starts the app. It isn't code-signed, so Windows SmartScreen warns on first
+run: **More info → Run anyway**. Settings, the glossary, models and the GPU runtime live in
+`%APPDATA%` / `%LOCALAPPDATA%\Bishop\Flow\` as before, so they're shared with an `install.ps1`
+copy; run only one of the two on a machine.
+
+An installed copy updates itself from the repository's GitHub releases (see **Check for updates**
+above). Pushing a version tag publishes a release: `.github/workflows/release.yml` runs the tests,
+then `pack.ps1`, and uploads the installer, the full package and a delta against the previous
+release.
+
+```powershell
+git tag v0.1.0
+git push Bishop.Flow v0.1.0
+```
+
+To try an update without publishing, build two versions into one folder and point the app at it
+with the `BISHOP_FLOW_UPDATE_FOLDER` environment variable before starting it.
 
 ## License
 

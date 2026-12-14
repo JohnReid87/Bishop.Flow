@@ -5,9 +5,10 @@
 
 .DESCRIPTION
     Removes everything install.ps1 creates for the resolved InstallDir:
-      1. Stops the running instance (the autostart shortcut launches one on login).
+      1. Stops the running instance.
       2. Removes the install folder (the published exe + native DLLs).
-      3. Removes the Startup-folder shortcut so the app no longer resurrects on login.
+      3. Removes the app's Start with Windows entry (the per-user Run key) and any Startup-folder
+         shortcut an older install made, so the app no longer starts on login.
       4. Removes the Start Menu shortcut.
       5. Prompts before deleting user/app data — settings, glossary, logs, and the
          downloaded speech models — under %APPDATA%\Bishop\Flow and
@@ -89,9 +90,11 @@ else {
     Write-Step "Install folder $InstallDir not present — nothing to remove"
 }
 
-# --- Remove shortcuts ----------------------------------------------------------------------------
-# Same paths install.ps1 writes: Startup for autostart-on-login, per-user Programs for the Start
-# menu. Removing the Startup shortcut is the one that stops the app resurrecting on next login.
+# --- Remove autostart and shortcuts --------------------------------------------------------------
+# The Run key value is AutoStart.ValueName; the Startup shortcut is from installs before the app
+# managed its own autostart. Either would start the app again on next login.
+Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Bishop.Flow' -ErrorAction SilentlyContinue
+
 $shortcuts = @(
     (Join-Path ([Environment]::GetFolderPath('Startup'))  'Bishop.Flow.lnk'),
     (Join-Path ([Environment]::GetFolderPath('Programs')) 'Bishop.Flow.lnk')

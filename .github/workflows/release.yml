@@ -1,0 +1,47 @@
+# Builds the installer and update packages when a version tag (e.g. v1.2.0) is pushed, and publishes
+# them as a GitHub release. Installed copies update from these releases.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version from the tag
+        id: version
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: '"version=$($env:TAG.TrimStart("v"))" >> $env:GITHUB_OUTPUT'
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - name: Test
+        run: dotnet test --configuration Release
+
+      # The previous release, so vpk can build a delta update against it. Allowed to fail: the first
+      # release has none, and without it the release simply has no delta.
+      - name: Download the previous release
+        continue-on-error: true
+        run: dotnet tool run vpk -- download github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --outputDir releases
+
+      - name: Package
+        shell: pwsh
+        run: ./pack.ps1 -Version ${{ steps.version.outputs.version }} -OutputDir releases
+
+      - name: Publish the release
+        run: dotnet tool run vpk -- upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --outputDir releases --publish --releaseName "Bishop Flow ${{ steps.version.outputs.version }}" --tag ${{ github.ref_name }}

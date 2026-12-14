@@ -80,7 +80,7 @@ changing behaviour.
 ```powershell
 dotnet tool restore                      # slopwatch + Stryker (once per clone)
 dotnet build
-dotnet test                              # ~710 tests, a few seconds (+~11 s for the real-model test; the GPU one skips: the test process doesn't activate the GPU runtime)
+dotnet test                              # ~730 tests, a few seconds (+~11 s for the real-model test; the GPU one skips: the test process doesn't activate the GPU runtime)
 dotnet tool run slopwatch -- analyze     # must report 0 issues
 pwsh install.ps1                         # publish + install + launch, to try a change for real
 ```
@@ -169,6 +169,11 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 
 ## Open threads
 
+- **Before the first public release:** settle the app's name (the rename plan touches `pack.ps1`'s
+  `PackId`/`PackTitle`, `VelopackUpdateSource.RepositoryUrl` and the workflow's release name) and
+  the licence (`LICENSE` is "All Rights Reserved", which grants nobody the right to use a download).
+  Then tag `v0.1.0`. Not yet tried end to end: installing from `Setup.exe` and updating to a newer
+  version.
 - The glossary costs far more on the GPU (beam search's many small decoder calls). Dec 2026 bench on
   8 synthetic clips (2.5–18 s) using the real glossary, median / slowest: GPU greedy 141 / 245 ms,
   11.2% WER; GPU glossary at beam 4 (today) 3640 / 7854 ms, 5.9%; GPU beam 2 1582 / 3721 ms, 5.9%;
@@ -193,11 +198,36 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 `install.ps1` at the repo root is the one-command path from a fresh clone to a running,
 auto-starting install. It publishes a self-contained, single-file exe to
 `%LOCALAPPDATA%\Programs\Bishop.Flow\` (a per-user, non-world-writable location; override with
-`-InstallDir`), creates a Startup-folder shortcut for autostart-on-login, and launches the app.
+`-InstallDir`), creates a Start menu shortcut, and launches the app. Autostart is the app's own:
+`Infrastructure/AutoStart` keeps a per-user Run key entry (`Bishop.Flow`) in step with the
+`StartWithWindows` setting at startup and on every save; `install.ps1` removes the Startup-folder
+shortcut older installs made.
 Re-running republishes cleanly over an existing install. `uninstall.ps1` reverses install.ps1's
 side effects — resolving `InstallDir` the same way — by stopping the app, removing the install
-folder and both shortcuts, and (with confirmation) deleting the `%APPDATA%\Bishop\Flow` and
-`%LOCALAPPDATA%\Bishop\Flow` app data.
+folder, the Run key entry and the shortcuts, and (with confirmation) deleting the
+`%APPDATA%\Bishop\Flow` and `%LOCALAPPDATA%\Bishop\Flow` app data.
+
+### Installer and updates (Velopack)
+
+The release path is a Velopack installer (README → Releases and updates). `pack.ps1` publishes the
+same single-file build stamped with a version and runs `vpk pack` (the CLI is a local tool pinned
+in `.config/dotnet-tools.json` to the `Velopack` package's version; keep them in step).
+`.github/workflows/release.yml` runs it on a `v*.*.*` tag and uploads to GitHub Releases.
+
+- **Entry point.** `App.xaml` is a `Page`, not the `ApplicationDefinition`, and `App.Main` (the
+  `StartupObject`) calls `VelopackApp.Build()…Run()` before WPF starts: the installer and updater
+  run the exe with hook arguments, handled there and exited. Its uninstall hook removes the Run key
+  entry. `vpk pack` checks that `Run()` is in `Main`.
+- **Updates.** `Startup/AppUpdates` checks (1 min after start, then daily, while `CheckForUpdates`
+  is on, or from the tray) and downloads through `IAppUpdateSource`; `VelopackUpdateSource` is the
+  thin Velopack adapter (GitHub releases, or a local folder via `BISHOP_FLOW_UPDATE_FOLDER`).
+  "Restart to update" hands over with `WaitExitThenApplyUpdates` and shuts down; otherwise Velopack
+  applies a downloaded update on the next start. An `install.ps1` copy isn't "installed" to
+  Velopack, so it shows no update UI.
+- **Identity.** `pack.ps1`'s `PackId` (`Bishop.Flow`) names the install folder
+  (`%LOCALAPPDATA%\Bishop.Flow\`) and the update feed. Changing it after a release ships strands
+  installed copies, so settle the app's name before the first release. App data stays in
+  `%APPDATA%` / `%LOCALAPPDATA%\Bishop\Flow\`, outside the install folder Velopack replaces.
 
 ## Speech engines
 
