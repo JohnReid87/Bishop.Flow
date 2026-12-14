@@ -10,7 +10,8 @@ namespace Bishop.Flow.Tray;
 /// discs, arcs and chevrons — so no binary asset files are needed and the glyphs stay crisp
 /// at any DPI. Animated states (Recording / Processing / Downloading) are pre-rendered as a
 /// short list of frozen frames that a caller swaps on a timer at <see cref="FrameInterval"/>,
-/// mirroring the cursor overlay's breathing ring and orbiting arc; Idle is a single static frame.
+/// mirroring the cursor overlay's breathing ring and orbiting arc; Idle is a single static frame:
+/// the app icon's mark, a "b" with a green sound arc, inked to contrast with the taskbar.
 /// </summary>
 internal static class TrayIconImageFactory
 {
@@ -24,6 +25,12 @@ internal static class TrayIconImageFactory
     private static readonly Color SignalGreen = Color.FromRgb(0x00, 0xFF, 0x41); // recording / processing
     private static readonly Color SignalBlue = Color.FromRgb(0x3E, 0x9B, 0xFF);  // downloading
 
+    // The idle mark's ink: light on a dark taskbar, dark on a light one. The arc stays brand green,
+    // a deeper shade on a light taskbar so it holds its contrast.
+    private static readonly Color InkOnDarkTaskbar = Color.FromRgb(0xE6, 0xE6, 0xE6);
+    private static readonly Color InkOnLightTaskbar = Color.FromRgb(0x1F, 0x1F, 0x1F);
+    private static readonly Color ArcOnLightTaskbar = Color.FromRgb(0x00, 0xA8, 0x2B);
+
     // Faint track rings, carried as pre-multiplied ARGB straight from the design handoff.
     private static readonly Color ProcessingTrack = Color.FromArgb(0x29, 0x00, 0xFF, 0x41);
     private static readonly Color DownloadingTrack = Color.FromArgb(0x2E, 0x3E, 0x9B, 0xFF);
@@ -34,9 +41,13 @@ internal static class TrayIconImageFactory
     // keeps the per-state switch out of ColorFor / FrameCountFor / BuildFrame.
     private sealed record StateProfile(Color Color, int FrameCount, Func<double, ImageSource> Frame);
 
-    // Idle: a single static hollow grey ring. Also the fallback for any unmapped state.
+    // Idle: the brand mark, static. Also the fallback for any unmapped state. Its signal colour stays
+    // grey, which is what the cursor overlay reads for idle.
     private static readonly StateProfile IdleProfile =
-        new(Idle, 1, _ => CreateIcon(Ring(Centre, 6.2, Idle, 1.4)));
+        new(Idle, 1, _ => BrandMark(InkOnDarkTaskbar, SignalGreen));
+
+    private static readonly IReadOnlyList<ImageSource> IdleOnLightTaskbar =
+        [BrandMark(InkOnLightTaskbar, ArcOnLightTaskbar)];
 
     private static readonly IReadOnlyDictionary<TrayIconState, StateProfile> Profiles =
         new Dictionary<TrayIconState, StateProfile>
@@ -73,11 +84,15 @@ internal static class TrayIconImageFactory
         (Frames.TryGetValue(state, out var frames) ? frames : Frames[TrayIconState.Idle])[0];
 
     /// <summary>
-    /// The ordered animation frames for <paramref name="state"/>. Idle returns a single static frame;
-    /// the active states return a cycle the caller advances on a timer at <see cref="FrameInterval"/>.
+    /// The ordered animation frames for <paramref name="state"/>. Idle returns a single static frame,
+    /// inked for a light or dark taskbar; the active states return a cycle the caller advances on a
+    /// timer at <see cref="FrameInterval"/>.
     /// </summary>
-    public static IReadOnlyList<ImageSource> CreateFrames(TrayIconState state) =>
-        Frames.TryGetValue(state, out var frames) ? frames : Frames[TrayIconState.Idle];
+    public static IReadOnlyList<ImageSource> CreateFrames(TrayIconState state, bool lightTaskbar = false)
+    {
+        IReadOnlyList<ImageSource> frames = Frames.TryGetValue(state, out var found) ? found : Frames[TrayIconState.Idle];
+        return lightTaskbar && ReferenceEquals(frames, Frames[TrayIconState.Idle]) ? IdleOnLightTaskbar : frames;
+    }
 
     /// <summary>True when <paramref name="state"/> has more than one frame and so should be cycled.</summary>
     public static bool IsAnimated(TrayIconState state) => FrameCountFor(state) > 1;
@@ -116,6 +131,23 @@ internal static class TrayIconImageFactory
     }
 
     private static double Lerp(double from, double to, double t) => from + (to - from) * t;
+
+    /// <summary>
+    /// The app icon's mark at tray size: a lowercase "b" (a stem and a round bowl) in
+    /// <paramref name="ink"/>, with a sound arc to its right in <paramref name="arc"/>.
+    /// </summary>
+    private static ImageSource BrandMark(Color ink, Color arc)
+    {
+        var inkPen = new Pen(new SolidColorBrush(ink), 1.7) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var stem = new GeometryDrawing(brush: null, inkPen, new LineGeometry(new Point(3.6, 1.8), new Point(3.6, 13.6)));
+        var bowl = new GeometryDrawing(brush: null, inkPen, new EllipseGeometry(new Point(7.2, 10), 3.6, 3.6));
+        var sound = new GeometryDrawing(
+            brush: null,
+            new Pen(new SolidColorBrush(arc), 1.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
+            Arc(new Point(7.2, 10), 6.6, startDeg: -31, sweepDeg: 62));
+
+        return CreateIcon(stem, bowl, sound);
+    }
 
     private static ImageSource CreateIcon(params Drawing[] drawings)
     {

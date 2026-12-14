@@ -124,20 +124,31 @@ public class TrayIconImageFactoryTests
         ((RectangleGeometry)backdrop.Geometry).Rect.Should().Be(new Rect(0, 0, 16, 16));
     }
 
-    [Fact]
-    public void Idle_IsTheBackdropPlusOneHollowGreyRing()
+    [Theory]
+    [InlineData(false, 0xE6, 0x00, 0xFF, 0x41)] // dark taskbar: light ink, signal green
+    [InlineData(true, 0x1F, 0x00, 0xA8, 0x2B)]  // light taskbar: dark ink, deeper green
+    public void Idle_IsTheBrandMark_InkedForTheTaskbar(bool lightTaskbar, byte ink, byte arcR, byte arcG, byte arcB)
     {
-        IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.Create(TrayIconState.Idle));
+        IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(TrayIconState.Idle, lightTaskbar);
+        IReadOnlyList<GeometryDrawing> glyphs = Glyphs(frames.Should().ContainSingle().Subject);
 
-        glyphs.Count.Should().Be(2);
+        // Backdrop, the "b" (stem and bowl), and the sound arc.
+        glyphs.Count.Should().Be(4);
+        GeometryDrawing stem = glyphs[1], bowl = glyphs[2], arc = glyphs[3];
+        stem.Geometry.Should().BeOfType<LineGeometry>();
+        Ellipse(bowl).Center.Should().Be(new Point(7.2, 10));
+        new[] { stem, bowl }.Should().OnlyContain(g => g.Brush == null && PenColor(g) == Color.FromRgb(ink, ink, ink));
+        arc.Brush.Should().BeNull();
+        PenColor(arc).Should().Be(Color.FromRgb(arcR, arcG, arcB));
+    }
 
-        GeometryDrawing ring = glyphs[1];
-        ring.Brush.Should().BeNull();
-        PenColor(ring).Should().Be(Color.FromRgb(0x9E, 0x9E, 0x9E));
-        ring.Pen.Thickness.Should().Be(1.4);
-        Ellipse(ring).Center.Should().Be(new Point(8, 8));
-        Ellipse(ring).RadiusX.Should().BeApproximately(6.2, 1e-3);
-        Ellipse(ring).RadiusY.Should().BeApproximately(6.2, 1e-3);
+    [Fact]
+    public void CreateFrames_ALightTaskbarOnlyChangesTheIdleGlyph()
+    {
+        TrayIconImageFactory.CreateFrames(TrayIconState.Recording, lightTaskbar: true)
+            .Should().BeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Recording));
+        TrayIconImageFactory.CreateFrames(TrayIconState.Idle, lightTaskbar: true)
+            .Should().NotBeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Idle));
     }
 
     [Theory]

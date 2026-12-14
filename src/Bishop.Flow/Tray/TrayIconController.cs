@@ -68,28 +68,51 @@ internal sealed class TrayIconController : IDisposable
         _surface.BuildMenu(BuildMenuModel(discordModeEnabled, glossaryEnabled));
         _surface.CommandInvoked += OnCommandInvoked;
         _surface.AnimationTick += OnAnimationTick;
+        _surface.TaskbarThemeChanged += OnTaskbarThemeChanged;
 
         ApplyState(stateMachine.Current);
 
         _stateMachine.StateChanged += OnStateChanged;
     }
 
-    /// <summary>The fixed tray context-menu structure, with the <c>Discord Mode</c> and <c>Use Glossary</c> ticks
-    /// reflecting <paramref name="discordModeEnabled"/> and <paramref name="glossaryEnabled"/>. The <c>Verbose logging</c> tick is always seeded off — it
-    /// is an ephemeral diagnostic that resets every launch and is never persisted.</summary>
+    /// <summary>
+    /// The fixed tray context-menu structure, in groups: the status line, the dictation action, the
+    /// dictation toggles, the app items (with the diagnostics tucked into a Troubleshooting submenu),
+    /// and Quit. The <c>Use Glossary</c> and <c>Discord Mode</c> ticks reflect
+    /// <paramref name="glossaryEnabled"/> and <paramref name="discordModeEnabled"/>. The
+    /// <c>Verbose logging</c> tick is always seeded off — it is an ephemeral diagnostic that resets
+    /// every launch and is never persisted.
+    /// </summary>
     internal static IReadOnlyList<TrayMenuItem> BuildMenuModel(bool discordModeEnabled, bool glossaryEnabled = true) =>
     [
-        TrayMenuItem.Action("Settings…", TrayCommand.Settings),
+        TrayMenuItem.Status(LoadingStatus),
+        TrayMenuItem.Separator,
         // Starts greyed out — nothing has been dictated yet. EnableCopyLastTranscription flips it on
         // after the first non-empty transcript of the session.
         TrayMenuItem.Action("Copy last transcription", TrayCommand.CopyLastTranscription, isEnabled: false),
-        TrayMenuItem.Checkable("Discord Mode", TrayCommand.DiscordMode, discordModeEnabled),
+        TrayMenuItem.Separator,
         TrayMenuItem.Checkable("Use Glossary", TrayCommand.Glossary, glossaryEnabled),
-        TrayMenuItem.Checkable("Verbose Logs", TrayCommand.VerboseLogging, false),
-        TrayMenuItem.Action("Open logs folder", TrayCommand.OpenLogsFolder),
+        TrayMenuItem.Checkable("Discord Mode", TrayCommand.DiscordMode, discordModeEnabled),
+        TrayMenuItem.Separator,
+        TrayMenuItem.Action("Settings…", TrayCommand.Settings),
+        TrayMenuItem.Submenu(
+            "Troubleshooting",
+            TrayMenuItem.Checkable("Verbose logging", TrayCommand.VerboseLogging, false),
+            TrayMenuItem.Action("Open logs folder", TrayCommand.OpenLogsFolder)),
         TrayMenuItem.Separator,
         TrayMenuItem.Action("Quit", TrayCommand.Quit),
     ];
+
+    /// <summary>The status line until the model reports in.</summary>
+    internal const string LoadingStatus = "Loading the speech model…";
+
+    /// <summary>Shows the model as ready on <paramref name="backend"/>, e.g. "NVIDIA GPU (CUDA)".</summary>
+    public void SetReady(string backend) => SetStatus($"Ready · {backend}");
+
+    /// <summary>Shows that the model failed, in <paramref name="text"/>, e.g. "Model failed to load".</summary>
+    public void SetFailed(string text) => SetStatus(text);
+
+    private void SetStatus(string text) => _surface.Post(() => _surface.StatusText = text);
 
     /// <summary>
     /// Enables the (initially greyed-out) <c>Copy last transcription</c> item once a transcript exists to
@@ -107,8 +130,11 @@ internal sealed class TrayIconController : IDisposable
     /// <c>Bishop Flow - downloading small.en 142/466 MB (30%)</c>. Marshals to the UI thread since
     /// download progress is reported off it.
     /// </summary>
-    public void SetDownloadProgress(string modelId, long bytesReceived, long totalBytes) =>
+    public void SetDownloadProgress(string modelId, long bytesReceived, long totalBytes)
+    {
         SetToolTip(FormatDownloadToolTip(modelId, bytesReceived, totalBytes));
+        SetStatus(FormatDownloadStatus(bytesReceived, totalBytes));
+    }
 
     /// <summary>
     /// Sets the tray tooltip to <c>Bishop Flow - downloading small.en — connecting...</c> for the gap
@@ -116,7 +142,11 @@ internal sealed class TrayIconController : IDisposable
     /// there are genuinely no bytes to count yet, so a static <c>0%</c> would read as "stuck". The
     /// first <see cref="SetDownloadProgress"/> tick replaces it.
     /// </summary>
-    public void SetConnecting(string modelId) => SetToolTip(FormatConnectingToolTip(modelId));
+    public void SetConnecting(string modelId)
+    {
+        SetToolTip(FormatConnectingToolTip(modelId));
+        SetStatus("Downloading the speech model…");
+    }
 
     /// <summary>Reverts the tray tooltip to the idle <c>Bishop Flow</c> text once a download ends.</summary>
     public void ClearDownloadProgress() => SetToolTip(DefaultToolTip);
@@ -134,9 +164,16 @@ internal sealed class TrayIconController : IDisposable
     {
         long receivedMb = bytesReceived / 1_000_000;
         long totalMb = totalBytes / 1_000_000;
-        int percent = totalBytes > 0 ? (int)Math.Clamp(bytesReceived * 100 / totalBytes, 0, 99) : 0;
-        return $"{DefaultToolTip} - downloading {modelId} {receivedMb}/{totalMb} MB ({percent}%)";
+        return $"{DefaultToolTip} - downloading {modelId} {receivedMb}/{totalMb} MB ({DownloadPercent(bytesReceived, totalBytes)}%)";
     }
+
+    /// <summary>The status line during a download, e.g. "Downloading the speech model · 42%".</summary>
+    internal static string FormatDownloadStatus(long bytesReceived, long totalBytes) =>
+        $"Downloading the speech model · {DownloadPercent(bytesReceived, totalBytes)}%";
+
+    // Clamped to 0–99% until the bytes finish, since the total is only approximate.
+    private static int DownloadPercent(long bytesReceived, long totalBytes) =>
+        totalBytes > 0 ? (int)Math.Clamp(bytesReceived * 100 / totalBytes, 0, 99) : 0;
 
     private void SetToolTip(string text) => _surface.Post(() => _surface.ToolTipText = text);
 
@@ -181,7 +218,7 @@ internal sealed class TrayIconController : IDisposable
     /// </summary>
     private void ApplyState(TrayIconState state)
     {
-        _frames = TrayIconImageFactory.CreateFrames(state);
+        _frames = TrayIconImageFactory.CreateFrames(state, _surface.IsTaskbarLight);
         _frameIndex = 0;
         _surface.Icon = _frames[0];
 
@@ -194,6 +231,10 @@ internal sealed class TrayIconController : IDisposable
             _surface.StopAnimation();
         }
     }
+
+    // The idle glyph is drawn dark on a light taskbar and light on a dark one, so redraw on a switch.
+    private void OnTaskbarThemeChanged(object? sender, EventArgs e) =>
+        _surface.Post(() => ApplyState(_stateMachine.Current));
 
     private void OnAnimationTick(object? sender, EventArgs e)
     {
@@ -214,6 +255,7 @@ internal sealed class TrayIconController : IDisposable
         _stateMachine.StateChanged -= OnStateChanged;
         _surface.CommandInvoked -= OnCommandInvoked;
         _surface.AnimationTick -= OnAnimationTick;
+        _surface.TaskbarThemeChanged -= OnTaskbarThemeChanged;
         _surface.StopAnimation();
         _surface.Dispose();
     }

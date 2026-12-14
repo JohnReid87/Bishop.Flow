@@ -21,6 +21,15 @@ internal interface ITrayIconSurface : IDisposable
     /// <summary>The shown glyph. Set only from the UI thread.</summary>
     ImageSource Icon { set; }
 
+    /// <summary>The menu's status line, under the app name. Set only from the UI thread.</summary>
+    string StatusText { set; }
+
+    /// <summary>Whether the taskbar uses the light theme, so glyphs can be drawn to contrast with it.</summary>
+    bool IsTaskbarLight { get; }
+
+    /// <summary>Raised when the taskbar switches between light and dark.</summary>
+    event EventHandler? TaskbarThemeChanged;
+
     /// <summary>Shows an informational tray balloon.</summary>
     void ShowBalloon(string title, string message);
 

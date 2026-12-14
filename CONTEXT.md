@@ -88,7 +88,7 @@ pwsh install.ps1                         # publish + install + launch, to try a 
   once (with an "already running" balloon) while the installed app is running. `install.ps1` stops
   the running app, wipes `bin`/`obj`, republishes and relaunches it.
 - **Logs** are in `%LOCALAPPDATA%\Bishop\Flow\logs\flow-<date>.log` (14 days kept). Tray →
-  Verbose Logs turns on debug logging, which includes transcript text; Information level never logs
+  Troubleshooting → Verbose logging turns on debug logging, which includes transcript text; Information level never logs
   transcripts.
 - **Coverage and mutation testing:** `pwsh coverage.ps1` (needs the global
   `dotnet-reportgenerator-globaltool`) writes `TestResults/coverage-summary.json` and an HTML

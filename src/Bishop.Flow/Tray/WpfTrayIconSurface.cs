@@ -1,8 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Hardcodet.Wpf.TaskbarNotification;
+using Microsoft.Win32;
 
 namespace Bishop.Flow.Tray;
 
@@ -23,14 +25,60 @@ internal sealed class WpfTrayIconSurface : ITrayIconSurface
     // is built (the tray's "Copy last transcription" starts disabled and flips on once a transcript exists).
     private readonly Dictionary<TrayCommand, MenuItem> _commandItems = [];
 
+    // The status line's text, under the app name in the menu's first item.
+    private TextBlock? _statusText;
+
+    private bool _isTaskbarLight = ReadIsTaskbarLight();
+
     public event EventHandler<TrayMenuCommand>? CommandInvoked;
     public event EventHandler? AnimationTick;
+    public event EventHandler? TaskbarThemeChanged;
 
     public WpfTrayIconSurface()
     {
         _icon = new TaskbarIcon();
         _animationTimer = new DispatcherTimer { Interval = TrayIconImageFactory.FrameInterval };
         _animationTimer.Tick += (_, _) => AnimationTick?.Invoke(this, EventArgs.Empty);
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+    }
+
+    public bool IsTaskbarLight => _isTaskbarLight;
+
+    public string StatusText
+    {
+        set
+        {
+            if (_statusText is not null)
+            {
+                _statusText.Text = value;
+            }
+        }
+    }
+
+    // The taskbar follows "Choose your default Windows mode" (SystemUsesLightTheme), not the app mode.
+    private static bool ReadIsTaskbarLight() =>
+        Registry.GetValue(
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            "SystemUsesLightTheme",
+            0) is int light && light != 0;
+
+    // A theme switch raises General; raised on a system thread, so marshal before notifying.
+    private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category != UserPreferenceCategory.General)
+        {
+            return;
+        }
+
+        Post(() =>
+        {
+            bool light = ReadIsTaskbarLight();
+            if (light != _isTaskbarLight)
+            {
+                _isTaskbarLight = light;
+                TaskbarThemeChanged?.Invoke(this, EventArgs.Empty);
+            }
+        });
     }
 
     public void Post(Action action)
@@ -60,10 +108,45 @@ internal sealed class WpfTrayIconSurface : ITrayIconSurface
         var menu = new ContextMenu();
         foreach (TrayMenuItem item in items)
         {
-            menu.Items.Add(item.Kind == TrayMenuItemKind.Separator ? new Separator() : BuildMenuItem(item));
+            menu.Items.Add(Realize(item));
         }
 
         _icon.ContextMenu = menu;
+    }
+
+    private Control Realize(TrayMenuItem item) => item.Kind switch
+    {
+        TrayMenuItemKind.Separator => new Separator(),
+        TrayMenuItemKind.Status => BuildStatusItem(item.Header ?? string.Empty),
+        TrayMenuItemKind.Submenu => BuildSubmenu(item),
+        _ => BuildMenuItem(item),
+    };
+
+    // The app name over a muted status line. Not focusable or clickable: it's a label.
+    private MenuItem BuildStatusItem(string status)
+    {
+        _statusText = new TextBlock { Text = status, Foreground = (Brush)Application.Current.FindResource("MutedBrush") };
+        var header = new StackPanel();
+        header.Children.Add(new TextBlock { Text = "Bishop Flow", FontWeight = FontWeights.SemiBold });
+        header.Children.Add(_statusText);
+        return new MenuItem
+        {
+            Header = header,
+            Focusable = false,
+            IsHitTestVisible = false,
+            Style = (Style)Application.Current.FindResource("TrayStatusItem"),
+        };
+    }
+
+    private MenuItem BuildSubmenu(TrayMenuItem item)
+    {
+        var submenu = new MenuItem { Header = item.Header };
+        foreach (TrayMenuItem child in item.Children ?? [])
+        {
+            submenu.Items.Add(Realize(child));
+        }
+
+        return submenu;
     }
 
     public void SetItemEnabled(TrayCommand command, bool enabled)
@@ -96,6 +179,7 @@ internal sealed class WpfTrayIconSurface : ITrayIconSurface
 
     public void Dispose()
     {
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _animationTimer.Stop();
         _icon.Dispose();
     }

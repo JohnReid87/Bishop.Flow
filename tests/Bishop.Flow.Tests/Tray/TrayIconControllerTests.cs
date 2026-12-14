@@ -54,19 +54,60 @@ public class TrayIconControllerTests
     // ---- Menu model ----------------------------------------------------------------------------
 
     [Fact]
-    public void BuildMenuModel_HasSettingsCopyDiscordGlossaryVerboseLogsFolderSeparatorQuitInOrder()
+    public void BuildMenuModel_GroupsStatusActionTogglesAppItemsAndQuit()
     {
         IReadOnlyList<TrayMenuItem> items = TrayIconController.BuildMenuModel(discordModeEnabled: false);
 
         Assert.Collection(items,
-            i => AssertCommand(i, "Settings…", TrayCommand.Settings),
+            i => { i.Kind.Should().Be(TrayMenuItemKind.Status); i.Header.Should().Be(TrayIconController.LoadingStatus); },
+            AssertSeparator,
             i => AssertCommand(i, "Copy last transcription", TrayCommand.CopyLastTranscription),
-            i => AssertCommand(i, "Discord Mode", TrayCommand.DiscordMode, isCheckable: true),
+            AssertSeparator,
             i => AssertCommand(i, "Use Glossary", TrayCommand.Glossary, isCheckable: true),
-            i => AssertCommand(i, "Verbose Logs", TrayCommand.VerboseLogging, isCheckable: true),
-            i => AssertCommand(i, "Open logs folder", TrayCommand.OpenLogsFolder),
-            i => Assert.Equal(TrayMenuItemKind.Separator, i.Kind),
+            i => AssertCommand(i, "Discord Mode", TrayCommand.DiscordMode, isCheckable: true),
+            AssertSeparator,
+            i => AssertCommand(i, "Settings…", TrayCommand.Settings),
+            i =>
+            {
+                i.Kind.Should().Be(TrayMenuItemKind.Submenu);
+                i.Header.Should().Be("Troubleshooting");
+                Assert.Collection(i.Children!,
+                    c => AssertCommand(c, "Verbose logging", TrayCommand.VerboseLogging, isCheckable: true),
+                    c => AssertCommand(c, "Open logs folder", TrayCommand.OpenLogsFolder));
+            },
+            AssertSeparator,
             i => AssertCommand(i, "Quit", TrayCommand.Quit));
+    }
+
+    [Fact]
+    public void Status_FollowsTheDownloadAndTheModelOutcome()
+    {
+        var surface = new FakeTrayIconSurface();
+        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+
+        controller.SetConnecting("parakeet-unified-gpu");
+        surface.Status.Should().Be("Downloading the speech model…");
+
+        controller.SetDownloadProgress("parakeet-unified-gpu", 1_050_000_000, 2_500_000_000);
+        surface.Status.Should().Be("Downloading the speech model · 42%");
+
+        controller.SetReady("NVIDIA GPU (CUDA)");
+        surface.Status.Should().Be("Ready · NVIDIA GPU (CUDA)");
+
+        controller.SetFailed("Model failed to load");
+        surface.Status.Should().Be("Model failed to load");
+    }
+
+    [Fact]
+    public void TaskbarThemeChange_RedrawsTheIdleGlyphForTheNewTheme()
+    {
+        var surface = new FakeTrayIconSurface();
+        using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Idle)[0]);
+
+        surface.SwitchTaskbarTheme(light: true);
+
+        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Idle, lightTaskbar: true)[0]);
     }
 
     [Fact]
@@ -88,7 +129,8 @@ public class TrayIconControllerTests
         // independent of any persisted state, so it can never be silently left on across restarts.
         IReadOnlyList<TrayMenuItem> items = TrayIconController.BuildMenuModel(discordModeEnabled);
 
-        TrayMenuItem verbose = Assert.Single(items, i => i.Command == TrayCommand.VerboseLogging && i.Kind == TrayMenuItemKind.Command);
+        TrayMenuItem verbose = Assert.Single(
+            items.SelectMany(i => i.Children ?? [i]), i => i.Command == TrayCommand.VerboseLogging);
         verbose.IsCheckable.Should().BeTrue();
         verbose.IsChecked.Should().BeFalse();
     }
@@ -113,7 +155,7 @@ public class TrayIconControllerTests
         using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: true, surface);
 
         surface.Menu.Should().NotBeNull();
-        surface.Menu!.Count.Should().Be(8);
+        surface.Menu!.Count.Should().Be(11);
         surface.Menu.Single(i => i.Command == TrayCommand.DiscordMode && i.Kind == TrayMenuItemKind.Command).IsChecked.Should().BeTrue();
     }
 
@@ -434,6 +476,8 @@ public class TrayIconControllerTests
         surface.Icon.Should().BeSameAs(afterDispose);
     }
 
+    private static void AssertSeparator(TrayMenuItem item) => item.Kind.Should().Be(TrayMenuItemKind.Separator);
+
     private static void AssertCommand(TrayMenuItem item, string header, TrayCommand command, bool isCheckable = false)
     {
         item.Kind.Should().Be(TrayMenuItemKind.Command);
@@ -457,8 +501,21 @@ public class TrayIconControllerTests
         public bool Disposed { get; private set; }
         public (string Title, string Message)? LastBalloon { get; private set; }
 
+        public string? Status { get; private set; }
+        public bool IsTaskbarLight { get; private set; }
+
         public event EventHandler<TrayMenuCommand>? CommandInvoked;
         public event EventHandler? AnimationTick;
+        public event EventHandler? TaskbarThemeChanged;
+
+        string ITrayIconSurface.StatusText { set => Status = value; }
+
+        /// <summary>Simulates Windows switching the taskbar between light and dark.</summary>
+        public void SwitchTaskbarTheme(bool light)
+        {
+            IsTaskbarLight = light;
+            TaskbarThemeChanged?.Invoke(this, EventArgs.Empty);
+        }
 
         public void Post(Action action) => action();
 

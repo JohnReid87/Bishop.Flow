@@ -384,6 +384,12 @@ internal partial class App : Application
 
     private void OnModelReady(object? sender, EventArgs e)
     {
+        // The backend resolves before ModelReady fires; the tray menu's status line shows it.
+        if (_transcription?.BackendDescription is { IsCompletedSuccessfully: true } backend)
+        {
+            _tray?.SetReady(backend.Result);
+        }
+
         // Only balloon when this warm-up followed an actual download; a cached-model startup leaves
         // _downloadingModelId null. "Ready" fires here (after warm-up), not at byte-completion, so it
         // honestly means dictation works.
@@ -401,6 +407,7 @@ internal partial class App : Application
     {
         _downloadingModelId = null;
         _tray?.ClearDownloadProgress();
+        _tray?.SetFailed("Model download failed");
         _tray?.ShowBalloon("Bishop Flow", "Model download failed — check your connection");
     }
 
@@ -408,6 +415,7 @@ internal partial class App : Application
     {
         _downloadingModelId = null;
         _tray?.ClearDownloadProgress();
+        _tray?.SetFailed("Model failed to load");
         _tray?.ShowBalloon("Bishop Flow", "Model failed to load — see the log for details");
     }
 

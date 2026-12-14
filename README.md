@@ -172,21 +172,24 @@ desktop client's process name).
 
 ### Tray menu
 
-Everything is driven from the tray icon's right-click menu:
+Everything is driven from the tray icon's right-click menu, top to bottom:
 
-- **Settings…** — open the settings window.
+- **Status** — the app name and what the model is doing: loading, downloading (with progress),
+  ready on the CPU or the NVIDIA GPU, or failed.
 - **Copy last transcription** — put the most recent transcript back on the
   clipboard. Greyed out until the first dictation of the session produces text.
   (Win+Alt+V pastes it directly instead.)
-- **Discord Mode** — toggle the casual-style rewrite (see above).
 - **Use Glossary** — switch the glossary on or off, live (see [Glossary](#glossary)).
-- **Verbose Logs** — toggle debug-level logging at runtime, without a restart.
-  Debug logs include transcript text; normal logs never do.
-- **Open logs folder** — open the logs folder in Explorer.
+- **Discord Mode** — toggle the casual-style rewrite (see above).
+- **Settings…** — open the settings window.
+- **Troubleshooting** ▸ **Verbose logging** — toggle debug-level logging at runtime, without a
+  restart. Debug logs include transcript text; normal logs never do.
+- **Troubleshooting** ▸ **Open logs folder** — open the logs folder in Explorer.
 - **Quit** — exit the app.
 
-The icon itself shows the state: idle, recording, transcribing, or downloading a
-model (with progress in its tooltip).
+The icon itself shows the state. Idle is the app's mark — a "b" with a green sound arc, drawn
+dark on a light taskbar and light on a dark one. Recording, transcribing and downloading a model
+(with progress in its tooltip) are animated.
 
 ### On-disk locations
 

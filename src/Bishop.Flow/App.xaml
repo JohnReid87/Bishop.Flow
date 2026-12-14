@@ -240,6 +240,7 @@
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="MinWidth" Value="240" />
             <!-- The default template draws a light left icon/check gutter; a plain border + items
                  host drops it so the whole menu reads dark. -->
             <Setter Property="Template">
@@ -248,7 +249,9 @@
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="2">
+                                CornerRadius="6"
+                                Padding="0,4"
+                                MinWidth="{TemplateBinding MinWidth}">
                             <StackPanel IsItemsHost="True"
                                         KeyboardNavigation.DirectionalNavigation="Cycle" />
                         </Border>
@@ -257,39 +260,74 @@
             </Setter>
         </Style>
 
-        <!-- A flat template for the header-only tray items (no icon / submenu / gesture columns),
-             so the highlight and text follow the palette instead of the system menu colours. -->
+        <!-- Tray menu items. Every item reserves the same tick column, so toggles and actions line
+             up and a tick never shifts its item's text; a submenu header shows an arrow and opens
+             its items in a matching popup to the right. -->
         <Style TargetType="MenuItem">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                Padding="10,5"
-                                SnapsToDevicePixels="True">
-                            <StackPanel Orientation="Horizontal">
-                                <!-- A leading tick for checkable items (e.g. "Discord Mode"). Collapsed
-                                     takes no width, so plain header-only items keep the gutter-free look
-                                     card 25 introduced; the IsChecked trigger reveals it only when on. -->
-                                <TextBlock x:Name="Check"
-                                           Text="✓ "
-                                           Foreground="#00FF41"
-                                           Visibility="Collapsed"
-                                           VerticalAlignment="Center" />
-                                <ContentPresenter ContentSource="Header"
-                                                  RecognizesAccessKey="True"
-                                                  VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
+                        <Grid>
+                            <Border x:Name="Bd"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="4"
+                                    Margin="4,1"
+                                    Padding="0,6,12,6"
+                                    SnapsToDevicePixels="True">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="28" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="Check"
+                                               Text="✓"
+                                               Foreground="#00FF41"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Visibility="Hidden" />
+                                    <ContentPresenter Grid.Column="1"
+                                                      ContentSource="Header"
+                                                      RecognizesAccessKey="True"
+                                                      VerticalAlignment="Center" />
+                                    <Path x:Name="Arrow"
+                                          Grid.Column="2"
+                                          Margin="16,0,0,0"
+                                          VerticalAlignment="Center"
+                                          Data="M 0 0 L 4 4 L 0 8 Z"
+                                          Fill="{StaticResource MutedBrush}"
+                                          Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+                            <Popup x:Name="PART_Popup"
+                                   Placement="Right"
+                                   HorizontalOffset="-2"
+                                   IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                   AllowsTransparency="True"
+                                   Focusable="False"
+                                   PopupAnimation="None">
+                                <Border Background="{StaticResource SurfaceBrush}"
+                                        BorderBrush="{StaticResource BorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="0,4"
+                                        MinWidth="200">
+                                    <StackPanel IsItemsHost="True"
+                                                KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                </Border>
+                            </Popup>
+                        </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="Role" Value="SubmenuHeader">
+                                <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
+                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Check" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsHighlighted" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource BorderBrush}" />
-                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
@@ -300,9 +338,29 @@
             </Setter>
         </Style>
 
-        <Style TargetType="Separator">
-            <Setter Property="Background" Value="{StaticResource BorderBrush}" />
-            <Setter Property="Margin" Value="0,4" />
+        <!-- The menu's first item: the app name over its status. A label, so it never highlights;
+             its text lines up with the items' text past the tick column. -->
+        <Style x:Key="TrayStatusItem" TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <ContentPresenter ContentSource="Header" Margin="32,6,16,6" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Separators inside a menu take MenuItem.SeparatorStyleKey, not the implicit Separator
+             style, so the divider is themed under that key. -->
+        <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Margin="12,4" Background="{StaticResource BorderBrush}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Application.Resources>
 </Application>
