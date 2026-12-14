@@ -31,11 +31,16 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     private readonly AppPaths _paths;
     private readonly ParakeetModel _model;
     private readonly int _inferenceThreads;
-    private readonly IReadOnlyList<string> _glossaryTerms;
+    // The glossary boosted as hotwords. Replaced by SetGlossaryAsync; read only under _reloadLock.
+    private IReadOnlyList<string> _glossaryTerms;
     private readonly HttpClient _http;
 
     // The recognizer is not documented as safe for concurrent decodes; serialize like the Whisper path.
     private readonly SemaphoreSlim _transcribeLock = new(1, 1);
+
+    // Serialises recognizer builds (warm-up and glossary swaps), so two quick toggles can't race to
+    // write the hotword files or swap recognizers out of order.
+    private readonly SemaphoreSlim _reloadLock = new(1, 1);
 
     private readonly TaskCompletionSource<string> _backendResolved =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -136,15 +141,16 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             // Native load plus a warm-up decode, both CPU-bound — keep them off the UI thread. The
             // warm-up decode pays ONNX Runtime's first-inference set-up cost here rather than on the
             // user's first press.
-            _recognizer = await Task.Run(() =>
+            await _reloadLock.WaitAsync();
+            try
             {
-                string? hotwordsFile = ParakeetHotwords.Prepare(directory, _glossaryTerms);
-                var recognizer = new OfflineRecognizer(BuildConfig(directory, _inferenceThreads, hotwordsFile));
-                using OfflineStream stream = recognizer.CreateStream();
-                stream.AcceptWaveform(16000, new float[16000]);
-                recognizer.Decode(stream);
-                return recognizer;
-            });
+                IReadOnlyList<string> terms = _glossaryTerms;
+                _recognizer = await Task.Run(() => LoadRecognizer(directory, terms));
+            }
+            finally
+            {
+                _reloadLock.Release();
+            }
         }
         catch (Exception ex)
         {
@@ -155,10 +161,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             return;
         }
 
-        int hotwords = ParakeetHotwords.FormatTerms(_glossaryTerms).Count;
-        string backend = hotwords > 0
-            ? $"CPU (sherpa-onnx, {_inferenceThreads} threads) · {hotwords} glossary {(hotwords == 1 ? "term" : "terms")}"
-            : $"CPU (sherpa-onnx, {_inferenceThreads} threads)";
+        string backend = $"CPU (sherpa-onnx, {_inferenceThreads} threads)";
         Log.Information("Parakeet inference backend: {Backend}", backend);
         _backendResolved.TrySetResult(backend);
 
@@ -166,6 +169,89 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         _status.Report(TrayIconState.Idle);
         Log.Information("Parakeet model ready ({Model})", _model.Id);
         ModelReady?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Loads a recognizer with <paramref name="terms"/> as hotwords (none: greedy decoding) and runs one
+    /// silent decode, so ONNX Runtime's first-inference set-up is paid here rather than on a press.
+    /// CPU-bound; call off the UI thread.
+    /// </summary>
+    private OfflineRecognizer LoadRecognizer(string directory, IReadOnlyList<string> terms)
+    {
+        string? hotwordsFile = ParakeetHotwords.Prepare(directory, terms);
+        var recognizer = new OfflineRecognizer(BuildConfig(directory, _inferenceThreads, hotwordsFile));
+        using OfflineStream stream = recognizer.CreateStream();
+        stream.AcceptWaveform(16000, new float[16000]);
+        recognizer.Decode(stream);
+        return recognizer;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// sherpa-onnx reads hotwords only when a recognizer is created, so this builds a replacement in the
+    /// background (a few seconds) while the current one keeps serving presses, then swaps it in. If the
+    /// rebuild fails the current recognizer stays, and the failure is logged.
+    /// </remarks>
+    public async Task<bool> SetGlossaryAsync(IReadOnlyList<string> terms)
+    {
+        await _reloadLock.WaitAsync();
+        try
+        {
+            _glossaryTerms = terms;
+            if (!_ready || _disposed)
+            {
+                return true; // not warm yet: warm-up loads with the new terms
+            }
+
+            string directory = ResolveModelDirectory(_paths, _model);
+            OfflineRecognizer? fresh = await Task.Run(() => LoadRecognizer(directory, terms));
+
+            OfflineRecognizer? old = null;
+            try
+            {
+                await _transcribeLock.WaitAsync();
+                try
+                {
+                    if (!_disposed)
+                    {
+                        old = _recognizer;
+                        _recognizer = fresh;
+                        fresh = null;
+                    }
+                }
+                finally
+                {
+                    _transcribeLock.Release();
+                }
+            }
+            finally
+            {
+                fresh?.Dispose(); // only still set if it was never swapped in
+            }
+
+            old?.Dispose();
+            Log.Information(
+                "Parakeet glossary replaced ({Terms} hotwords)", ParakeetHotwords.FormatTerms(terms).Count);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // Shutting down mid-swap disposes the transcribe lock under us; that isn't a failure.
+            if (_disposed)
+            {
+                Log.Debug(ex, "Parakeet glossary swap abandoned at shutdown");
+            }
+            else
+            {
+                Log.Error(ex, "Parakeet glossary swap failed; keeping the previous glossary");
+            }
+
+            return false;
+        }
+        finally
+        {
+            _reloadLock.Release();
+        }
     }
 
     /// <summary>

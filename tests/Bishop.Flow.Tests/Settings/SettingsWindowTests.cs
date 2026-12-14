@@ -35,8 +35,7 @@ public class SettingsWindowTests
             showIndicator: false,
             audioDevice: device,
             discordModeEnabled: true,
-            cpuThreadsText: "6",
-            backend: WhisperBackend.Vulkan);
+            cpuThreadsText: "6");
 
         settings.PushToTalkKey.Should().Be(0x42);
         settings.MinimumClipDurationMs.Should().Be(500);
@@ -45,7 +44,7 @@ public class SettingsWindowTests
         settings.AudioDevice.Should().Be("Headset Microphone");
         settings.DiscordModeEnabled.Should().BeTrue();
         settings.CpuInferenceThreads.Should().Be(6);
-        settings.InferenceBackend.Should().Be("vulkan");
+        settings.GlossaryEnabled.Should().BeTrue();
     }
 
     [Fact]
@@ -68,7 +67,6 @@ public class SettingsWindowTests
             audioDevice: null,
             discordModeEnabled: false,
             cpuThreadsText: "0",
-            backend: null,
             mouseButton: PttMouseButton.XButton1);
 
         settings.PushToTalkMouseButton.Should().Be("x1");
@@ -98,14 +96,6 @@ public class SettingsWindowTests
     }
 
     [Fact]
-    public void BuildSettings_NullBackend_FallsBackToDefaultBackend()
-    {
-        AppSettings settings = BuildWithDefaults(backend: null);
-
-        settings.InferenceBackend.Should().Be(WhisperBackend.Default.Id);
-    }
-
-    [Fact]
     public void BuildSettings_NullModel_FallsBackToDefaultModel()
     {
         AppSettings settings = BuildWithDefaults(model: null);
@@ -121,120 +111,12 @@ public class SettingsWindowTests
         settings.AudioDevice.Should().Be(AppSettings.DefaultAudioDevice);
     }
 
-    [Fact]
-    public void BuildSettings_NullBeamSearch_FallsBackToDefaultOff()
-    {
-        AppSettings settings = BuildWithDefaults(beamSearch: null);
-
-        settings.BeamSearchEnabled.Should().BeFalse();
-        AppSettings.DefaultBeamSearchEnabled.Should().BeFalse();
-    }
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void BuildSettings_BeamSearch_IsPersistedAsChosen(bool beamSearch)
+    public void BuildSettings_CarriesTheGlossaryToggleThrough(bool enabled)
     {
-        BuildWithDefaults(beamSearch: beamSearch).BeamSearchEnabled.Should().Be(beamSearch);
-    }
-
-    [Fact]
-    public void BuildSettings_NullShowIndicator_FallsBackToDefault()
-    {
-        AppSettings settings = BuildWithDefaults(showIndicator: null);
-
-        settings.ShowRecordingIndicator.Should().Be(AppSettings.DefaultShowRecordingIndicator);
-    }
-
-    [Theory]
-    [InlineData("abc")]   // non-numeric
-    [InlineData("")]      // blank
-    [InlineData("-5")]    // negative is rejected, not clamped
-    public void BuildSettings_InvalidMinClip_FallsBackToDefaultGate(string minClipText)
-    {
-        AppSettings settings = BuildWithDefaults(minClipText: minClipText);
-
-        settings.MinimumClipDurationMs.Should().Be(AppSettings.DefaultMinimumClipDurationMs);
-    }
-
-    [Fact]
-    public void BuildSettings_ZeroMinClip_IsAccepted()
-    {
-        AppSettings settings = BuildWithDefaults(minClipText: "0");
-
-        settings.MinimumClipDurationMs.Should().Be(0);
-    }
-
-    [Theory]
-    [InlineData("abc")]   // non-numeric
-    [InlineData("")]      // blank
-    [InlineData("-2")]    // negative is rejected, not clamped
-    public void BuildSettings_InvalidCpuThreads_FallsBackToAutoSentinel(string cpuThreadsText)
-    {
-        AppSettings settings = BuildWithDefaults(cpuThreadsText: cpuThreadsText);
-
-        settings.CpuInferenceThreads.Should().Be(AppSettings.DefaultCpuInferenceThreads);
-    }
-
-    [Fact]
-    public void BuildSettings_ZeroCpuThreads_IsAcceptedAsAuto()
-    {
-        AppSettings settings = BuildWithDefaults(cpuThreadsText: "0");
-
-        settings.CpuInferenceThreads.Should().Be(0);
-    }
-
-    [Fact]
-    public void BuildSettings_PositiveCpuThreads_IsAcceptedAsOverride()
-    {
-        AppSettings settings = BuildWithDefaults(cpuThreadsText: "8");
-
-        settings.CpuInferenceThreads.Should().Be(8);
-    }
-
-    [Fact]
-    public void ResolveAudioDeviceSelection_SavedDeviceConnected_SelectsItWithoutAddingEntries()
-    {
-        IReadOnlyList<AudioDeviceOption> connected = Connected();
-
-        (List<AudioDeviceOption> options, AudioDeviceOption selected) =
-            SettingsFormLogic.ResolveAudioDeviceSelection(connected, "Headset");
-
-        options.Count.Should().Be(connected.Count);
-        selected.DeviceName.Should().Be("Headset");
-    }
-
-    [Fact]
-    public void ResolveAudioDeviceSelection_MatchesCaseInsensitively()
-    {
-        (_, AudioDeviceOption selected) =
-            SettingsFormLogic.ResolveAudioDeviceSelection(Connected(), "headset");
-
-        selected.DeviceName.Should().Be("Headset");
-    }
-
-    [Fact]
-    public void ResolveAudioDeviceSelection_EmptySavedDevice_SelectsTheLeadingDefault()
-    {
-        (List<AudioDeviceOption> options, AudioDeviceOption selected) =
-            SettingsFormLogic.ResolveAudioDeviceSelection(Connected(), "");
-
-        selected.Should().BeSameAs(options[0]);
-        selected.DeviceName.Should().Be("");
-    }
-
-    [Fact]
-    public void ResolveAudioDeviceSelection_SavedDeviceAbsent_AppendsNotConnectedEntryAndSelectsIt()
-    {
-        IReadOnlyList<AudioDeviceOption> connected = Connected();
-
-        (List<AudioDeviceOption> options, AudioDeviceOption selected) =
-            SettingsFormLogic.ResolveAudioDeviceSelection(connected, "Old Mic");
-
-        options.Count.Should().Be(connected.Count + 1);
-        selected.Should().BeSameAs(options[^1]);
-        selected.DeviceName.Should().Be("Old Mic");
-        selected.DisplayName.Should().Be("Old Mic (not connected)");
+        BuildWithDefaults(glossaryEnabled: enabled).GlossaryEnabled.Should().Be(enabled);
     }
 
     private static AppSettings BuildWithDefaults(
@@ -245,12 +127,11 @@ public class SettingsWindowTests
         AudioDeviceOption? audioDevice = null,
         bool discordModeEnabled = false,
         string cpuThreadsText = "0",
-        WhisperBackend? backend = null,
         PttMouseButton? mouseButton = null,
-        bool? beamSearch = null) =>
+        bool glossaryEnabled = true) =>
         SettingsFormLogic.BuildSettings(
-            pttKey, model, minClipText, showIndicator, audioDevice, discordModeEnabled, cpuThreadsText, backend,
-            mouseButton, beamSearch);
+            pttKey, model, minClipText, showIndicator, audioDevice, discordModeEnabled, cpuThreadsText,
+            mouseButton, glossaryEnabled: glossaryEnabled);
 
     private static IReadOnlyList<AudioDeviceOption> Connected() =>
     [

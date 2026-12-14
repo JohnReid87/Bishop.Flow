@@ -32,4 +32,12 @@ internal interface ILocalTranscriptionService : ITranscriptionService, IDisposab
     /// surfaced through the events above rather than thrown. A no-op once ready.
     /// </summary>
     Task WarmUpAsync();
+
+    /// <summary>
+    /// Replaces the glossary the engine biases toward — an empty list turns biasing off — without
+    /// restarting the app. Before warm-up completes it only records the terms for warm-up to use.
+    /// Dictation keeps working throughout; a press during the swap waits for it. Returns <c>false</c>
+    /// (having logged why) if the swap failed and the previous glossary is still in use.
+    /// </summary>
+    Task<bool> SetGlossaryAsync(IReadOnlyList<string> terms);
 }

@@ -29,13 +29,10 @@ internal sealed class WhisperTranscriptionService : ILocalTranscriptionService
     private readonly IStatusReporter _status;
     private readonly AppPaths _paths;
     private readonly WhisperModel _model;
-    private readonly string? _initialPrompt;
 
-    /// <summary>
-    /// The configured inference backend. <see cref="WhisperBackend.Auto"/> keeps the full probe order;
-    /// a forced value pins the <see cref="RuntimeOptions.RuntimeLibraryOrder"/> before the native load.
-    /// </summary>
-    private readonly WhisperBackend _backend;
+    // The decoder prompt (the glossary, or the style prompt). Replaced by SetGlossaryAsync, which
+    // rebuilds the processor around it; only read when a processor is built.
+    private string? _initialPrompt;
 
     /// <summary>
     /// Threads Whisper's CPU inference runs on. Whisper scales with fast physical cores, so this is
@@ -43,16 +40,6 @@ internal sealed class WhisperTranscriptionService : ILocalTranscriptionService
     /// override) rather than a fixed fraction of the logical count. See <see cref="ResolveInferenceThreads"/>.
     /// </summary>
     private readonly int _inferenceThreads;
-
-    /// <summary>
-    /// Whether decoding uses beam search (<see cref="BeamSize"/> candidates) rather than greedy. Beam
-    /// search costs some latency but recovers ambiguous audio — fast or mumbled speech — markedly better,
-    /// because it can back out of an early wrong word instead of committing to it.
-    /// </summary>
-    private readonly bool _beamSearch;
-
-    /// <summary>Beam width when beam search is on — whisper.cpp's and OpenAI's reference default.</summary>
-    internal const int BeamSize = 5;
 
     // The warm processor is reused across presses; ProcessAsync is not safe to call concurrently,
     // so serialize it in case a second capture finishes while a prior one is still transcribing.
@@ -117,26 +104,15 @@ internal sealed class WhisperTranscriptionService : ILocalTranscriptionService
     /// <c>null</c> — used by tests that don't exercise threading — auto-resolves without P-core
     /// detection, landing on the logical processor count.
     /// </param>
-    /// <param name="backend">
-    /// The configured inference backend; <c>null</c> (the default) uses <see cref="WhisperBackend.Auto"/>,
-    /// keeping today's full <c>CUDA → Vulkan → CPU</c> probe order.
-    /// </param>
-    /// <param name="beamSearch">
-    /// Decode with beam search instead of greedy sampling. Off by default here so tests stay on the
-    /// cheap path; the app passes the persisted setting, which defaults on.
-    /// </param>
     public WhisperTranscriptionService(
         IStatusReporter status, AppPaths paths, WhisperModel model,
-        string? initialPrompt = null, int? inferenceThreads = null, WhisperBackend? backend = null,
-        bool beamSearch = false)
+        string? initialPrompt = null, int? inferenceThreads = null)
     {
-        _beamSearch = beamSearch;
         _status = status;
         _paths = paths;
         _model = model;
         _initialPrompt = initialPrompt;
         _inferenceThreads = inferenceThreads ?? ResolveInferenceThreads(0, null);
-        _backend = backend ?? WhisperBackend.Default;
     }
 
     /// <summary>
@@ -226,12 +202,11 @@ internal sealed class WhisperTranscriptionService : ILocalTranscriptionService
             }
         }
 
-        // Probe backends in the configured backend's order: Auto keeps CUDA → Vulkan → CPU (NVIDIA
-        // boxes keep CUDA, GPU-less machines fall through to the Intel/AMD iGPU via Vulkan, CPU stays
-        // the guaranteed fallback), while a forced backend pins its own choice ahead of CPU so a broken
-        // GPU backend can be sidestepped. RuntimeOptions is process-global and read during the native
-        // load, so set it once before FromPath triggers that load.
-        RuntimeOptions.RuntimeLibraryOrder = _backend.ResolveLibraryOrder();
+        // Probe CUDA → Vulkan → CPU: NVIDIA boxes get CUDA (the one place Whisper is worth using),
+        // GPU-less machines fall through to the Intel/AMD iGPU via Vulkan, and CPU is the guaranteed
+        // fallback. RuntimeOptions is process-global and read during the native load, so set it once
+        // before FromPath triggers that load.
+        RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Cuda, RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu];
 
         // Loading the model into memory is CPU-bound; offload it so the UI thread stays free.
         // FromPath triggers the native load, during which Whisper.net selects a backend by walking
@@ -250,19 +225,9 @@ internal sealed class WhisperTranscriptionService : ILocalTranscriptionService
             RuntimeLibrary? loadedLibrary = RuntimeOptions.LoadedLibrary;
 
             Log.Information(
-                "Whisper inference backend: {Backend} ({Threads} CPU threads, {Decoding} decoding)",
+                "Whisper inference backend: {Backend} ({Threads} CPU threads)",
                 WhisperBackendDiagnostics.DescribeBackend(loadedLibrary),
-                _inferenceThreads,
-                _beamSearch ? $"beam search ({BeamSize})" : "greedy");
-
-            // When the user pinned a GPU backend that failed to load and CPU took over, name the
-            // requested backend so the log explains the fallback (the settings readout shows what
-            // actually loaded). No-op for Auto or a load that landed on the requested backend.
-            string? fallbackWarning = WhisperBackendDiagnostics.DescribeForcedBackendFallback(_backend, loadedLibrary);
-            if (fallbackWarning is not null)
-            {
-                Log.Warning("{ForcedBackendWarning}", fallbackWarning);
-            }
+                _inferenceThreads);
 
             // A CPU load on a machine with an NVIDIA GPU means the CUDA redist DLLs are missing — warn
             // with the exact fix rather than silently running slow. The nvidia-smi probe only runs on
@@ -282,27 +247,17 @@ internal sealed class WhisperTranscriptionService : ILocalTranscriptionService
             }
 
             // Build the processor once here and reuse it for every press, rather than paying the
-            // builder cost on each transcription.
-            WhisperProcessorBuilder builder = _factory.CreateBuilder()
-                .WithLanguage("en")
-                .WithThreads(_inferenceThreads);
-
-            // Greedy is fastest; beam search trades some latency for noticeably better recovery on
-            // fast or mumbled speech. Configurable so the two can be compared on real dictation.
-            builder = _beamSearch
-                ? builder.WithBeamSearchSamplingStrategy(beam => beam.WithBeamSize(BeamSize))
-                : builder.WithGreedySamplingStrategy();
-
-            // The glossary prompt biases decoding toward known spellings (e.g. "CQRS", "MediatR"). Only
-            // applied when present, so an empty glossary leaves Whisper's default unprimed behaviour.
-            if (!string.IsNullOrWhiteSpace(_initialPrompt))
+            // builder cost on each transcription. Under the lock so a SetGlossaryAsync racing warm-up
+            // can't be overtaken by a build around the old prompt.
+            await _transcribeLock.WaitAsync();
+            try
             {
-                builder = builder.WithPrompt(_initialPrompt);
+                _processor = BuildProcessor(_factory, _initialPrompt);
             }
-
-            // Token timestamps stay off (the default) — we only need the text. Wrapped in an adapter
-            // so the sealed native processor sits behind the IWhisperProcessor test seam.
-            _processor = new WhisperProcessorAdapter(builder.Build());
+            finally
+            {
+                _transcribeLock.Release();
+            }
 
             // The model is fully loaded and built — publish the backend so an observer awaiting
             // BackendResolved can display it.
@@ -322,6 +277,63 @@ internal sealed class WhisperTranscriptionService : ILocalTranscriptionService
         _status.Report(TrayIconState.Idle);
         Log.Information("Whisper model ready ({Model})", _model.Id);
         ModelReady?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Builds a decoder over the loaded model: English, greedy sampling (beam search gave no accuracy
+    /// gain on large-v3-turbo in the Dec 2026 benchmark, for ~65 ms more a clip), primed with
+    /// <paramref name="prompt"/> when present. Token timestamps stay off — we only need the text.
+    /// Wrapped in an adapter so the sealed native processor sits behind the IWhisperProcessor seam.
+    /// </summary>
+    private IWhisperProcessor BuildProcessor(WhisperFactory factory, string? prompt)
+    {
+        WhisperProcessorBuilder builder = factory.CreateBuilder()
+            .WithLanguage("en")
+            .WithThreads(_inferenceThreads)
+            .WithGreedySamplingStrategy();
+
+        // The glossary prompt biases decoding toward known spellings (e.g. "CQRS", "MediatR").
+        if (!string.IsNullOrWhiteSpace(prompt))
+        {
+            builder = builder.WithPrompt(prompt);
+        }
+
+        return new WhisperProcessorAdapter(builder.Build());
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Whisper keeps the loaded model and only rebuilds its processor around the new prompt, so this is
+    /// near-instant. An empty glossary falls back to <see cref="GlossaryPrompt.StylePrompt"/>.
+    /// </remarks>
+    public async Task<bool> SetGlossaryAsync(IReadOnlyList<string> terms)
+    {
+        string prompt = GlossaryPrompt.Build(terms) ?? GlossaryPrompt.StylePrompt;
+
+        await _transcribeLock.WaitAsync();
+        try
+        {
+            _initialPrompt = prompt;
+            if (_disposed || _factory is null || _processor is null)
+            {
+                return true; // not warm yet: warm-up builds with the new prompt
+            }
+
+            IWhisperProcessor old = _processor;
+            _processor = BuildProcessor(_factory, prompt);
+            old.Dispose();
+            Log.Information("Whisper glossary prompt replaced ({Terms} terms)", terms.Count);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Whisper glossary swap failed; keeping the previous prompt");
+            return false;
+        }
+        finally
+        {
+            _transcribeLock.Release();
+        }
     }
 
     /// <summary>

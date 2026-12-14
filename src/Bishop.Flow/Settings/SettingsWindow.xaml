@@ -211,31 +211,11 @@
                     <TextBlock x:Name="BackendLabel"
                                Text="Loading…"
                                VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis"
+                               TextWrapping="Wrap"
                                ToolTip="The engine and hardware the running model loaded on. For Whisper, a CPU fallback on an NVIDIA machine usually means the CUDA redist DLLs are missing — re-run install.ps1." />
                 </StackPanel>
             </Grid>
 
-            <!-- Whisper-only options: shown only while a Whisper model is selected. -->
-            <StackPanel x:Name="WhisperOptions">
-                <Grid Style="{StaticResource Row}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource FieldLabel}" Text="GPU backend" />
-                    <ComboBox Grid.Column="1"
-                              x:Name="BackendCombo"
-                              DisplayMemberPath="DisplayName"
-                              SelectionChanged="OnFormChanged"
-                              ToolTip="Auto tries CUDA, then Vulkan, then the CPU. Pin one to sidestep a broken GPU driver; a pinned GPU backend still falls back to the CPU if it can't load." />
-                </Grid>
-                <CheckBox x:Name="BeamSearchCheck"
-                          Content="Beam search (slower; rarely more accurate)"
-                          Margin="0,4,0,0"
-                          Checked="OnFormChanged"
-                          Unchecked="OnFormChanged" />
-            </StackPanel>
 
             <!-- GLOSSARY -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="GLOSSARY" />

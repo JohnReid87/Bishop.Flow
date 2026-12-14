@@ -135,7 +135,6 @@ public class SettingsViewModelTests : IDisposable
             MinClipText = "500",
             CpuThreadsText = "6",
             ShowIndicator = false,
-            BeamSearch = false,
             AudioDevice = new AudioDeviceOption("Headset", "Headset Microphone"),
             GlossaryText = "MediatR\nCQRS",
         };
@@ -152,7 +151,8 @@ public class SettingsViewModelTests : IDisposable
         raised.Settings.MinimumClipDurationMs.Should().Be(500);
         raised.Settings.CpuInferenceThreads.Should().Be(6);
         raised.Settings.ShowRecordingIndicator.Should().BeFalse();
-        raised.Settings.BeamSearchEnabled.Should().BeFalse();
+        raised.Settings.GlossaryEnabled.Should().BeTrue();
+        raised.RequiresRestart.Should().BeTrue(); // the model changed
         raised.Settings.AudioDevice.Should().Be("Headset Microphone");
         raised.Glossary.Terms.Should().Equal(new[] { "MediatR", "CQRS" });
 
@@ -258,6 +258,23 @@ public class SettingsViewModelTests : IDisposable
         vm.RequiresRestart().Should().BeTrue();
         vm.TrySave().Should().BeTrue();
         _store.Load().Value.PasteLastTranscriptHotkey.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void TrySave_KeepsTheTrayGlossaryToggle_AndGlossaryEditsNeedNoRestart()
+    {
+        var vm = new SettingsViewModel(Settings() with { GlossaryEnabled = false }, _store, _glossaryStore)
+        {
+            GlossaryText = "MediatR",
+        };
+        SettingsSavedEventArgs? raised = null;
+        vm.SettingsSaved += (_, e) => raised = e;
+
+        vm.RequiresRestart().Should().BeFalse();
+        vm.TrySave().Should().BeTrue();
+
+        raised!.Settings.GlossaryEnabled.Should().BeFalse();
+        raised.RequiresRestart.Should().BeFalse();
     }
 
     [Fact]

@@ -25,6 +25,7 @@ internal partial class SettingsWindow : Window
 {
     private static readonly Brush ReadyBrush = new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50));
     private static readonly Brush FailedBrush = new SolidColorBrush(Color.FromRgb(0xE5, 0x73, 0x73));
+    private static readonly Brush WarningBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xB7, 0x4D));
 
     private readonly SettingsViewModel _vm;
 
@@ -58,7 +59,7 @@ internal partial class SettingsWindow : Window
         GlossaryStore glossaryStore,
         Task<string> backendResolved)
     {
-        _vm = new SettingsViewModel(settings, store, glossaryStore, glossary.Terms);
+        _vm = new SettingsViewModel(settings, store, glossaryStore);
         _runningModel = SpeechModels.FromId(settings.Model);
         _vm.SettingsSaved += (_, e) => SettingsSaved?.Invoke(this, e);
 
@@ -80,9 +81,6 @@ internal partial class SettingsWindow : Window
         ModelCombo.ItemsSource = SpeechModels.All;
         ModelCombo.SelectedItem = SpeechModels.FromId(settings.Model);
 
-        BackendCombo.ItemsSource = WhisperBackend.All;
-        BackendCombo.SelectedItem = WhisperBackend.FromId(settings.InferenceBackend);
-
         PopulateAudioDevices(settings.AudioDevice);
 
         MinClipBox.Text = settings.MinimumClipDurationMs.ToString();
@@ -94,7 +92,6 @@ internal partial class SettingsWindow : Window
         CpuThreadsCombo.SelectedItem = selectedThreads;
 
         ShowIndicatorCheck.IsChecked = settings.ShowRecordingIndicator;
-        BeamSearchCheck.IsChecked = settings.BeamSearchEnabled;
 
         // The glossary edits as plain text, one term per line — no extra collection plumbing.
         GlossaryBox.Text = string.Join(Environment.NewLine, glossary.Terms);
@@ -114,8 +111,9 @@ internal partial class SettingsWindow : Window
     {
         try
         {
-            _runningStatus = $"Ready · {await backendResolved}";
-            _runningStatusBrush = ReadyBrush;
+            (string text, bool warning) = SettingsFormLogic.DescribeRunningStatus(_runningModel, await backendResolved);
+            _runningStatus = text;
+            _runningStatusBrush = warning ? WarningBrush : ReadyBrush;
         }
         catch
         {
@@ -184,13 +182,10 @@ internal partial class SettingsWindow : Window
 
         KeyRow.Visibility = _vm.MouseButton is null ? Visibility.Visible : Visibility.Collapsed;
 
-        bool whisper = _vm.Model is WhisperModel;
-        WhisperOptions.Visibility = whisper ? Visibility.Visible : Visibility.Collapsed;
         ModelDescription.Text = _vm.Model is { } model ? SettingsFormLogic.DescribeModel(model) : string.Empty;
 
-        GlossaryHint.Text = whisper
-            ? GlossaryFormLogic.DescribeBudget(GlossaryBox.Text)
-            : GlossaryFormLogic.DescribeHotwords(GlossaryBox.Text);
+        GlossaryHint.Text = GlossaryFormLogic.DescribeHint(
+            GlossaryBox.Text, whisper: _vm.Model is WhisperModel, enabled: _vm.GlossaryEnabled);
         ShowStatus();
 
         bool restart = _vm.RequiresRestart();
@@ -202,12 +197,10 @@ internal partial class SettingsWindow : Window
     private void PushFormIntoViewModel()
     {
         _vm.Model = ModelCombo.SelectedItem as ISpeechModel;
-        _vm.Backend = BackendCombo.SelectedItem as WhisperBackend;
         _vm.MouseButton = (TriggerCombo.SelectedItem as PttTriggerOption)?.MouseButton;
         _vm.MinClipText = MinClipBox.Text;
         _vm.CpuThreadsText = (CpuThreadsCombo.SelectedItem as CpuThreadsOption)?.Value.ToString() ?? "0";
         _vm.ShowIndicator = ShowIndicatorCheck.IsChecked;
-        _vm.BeamSearch = BeamSearchCheck.IsChecked;
         _vm.AudioDevice = AudioDeviceCombo.SelectedItem as AudioDeviceOption;
         _vm.GlossaryText = GlossaryBox.Text;
     }

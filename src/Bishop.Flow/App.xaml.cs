@@ -165,10 +165,11 @@ internal partial class App : Application
     /// <summary>Constructs the tray icon and wires its menu commands to their handlers.</summary>
     private void BuildTray()
     {
-        _tray = new TrayIconController(TrayState, _discordMode);
+        _tray = new TrayIconController(TrayState, _discordMode, _settings.GlossaryEnabled);
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
         _tray.DiscordModeToggled += OnDiscordModeToggled;
+        _tray.GlossaryToggled += OnGlossaryToggled;
         _tray.VerboseLoggingToggled += OnVerboseLoggingToggled;
         _tray.CopyLastTranscriptionRequested += OnCopyLastTranscriptionRequested;
     }
@@ -442,8 +443,15 @@ internal partial class App : Application
         // even without a restart. The settings still only take effect live on the next launch.
         _settingsWindow.SettingsSaved += (_, args) =>
         {
+            bool termsChanged = !args.Glossary.Terms.SequenceEqual(_glossary.Terms);
             _settings = args.Settings;
             _glossary = args.Glossary;
+
+            // Glossary edits apply live (unless this save is about to restart the app anyway).
+            if (termsChanged && _settings.GlossaryEnabled && !args.RequiresRestart)
+            {
+                _ = ApplyGlossaryAsync(_glossary.Terms, "Glossary updated");
+            }
         };
         _settingsWindow.Show();
     }
@@ -460,6 +468,39 @@ internal partial class App : Application
         _settings = _settings with { DiscordModeEnabled = enabled };
         _settingsStore?.Save(_settings);
         _tray?.ShowBalloon("Bishop Flow", $"Discord mode {(enabled ? "on" : "off")}");
+    }
+
+    /// <summary>
+    /// Applies a tray "Use Glossary" toggle: persists it, then swaps the glossary into or out of the
+    /// running model without a restart (a few seconds' rebuild for Parakeet; dictation keeps working).
+    /// </summary>
+    private void OnGlossaryToggled(object? sender, bool enabled)
+    {
+        _settings = _settings with { GlossaryEnabled = enabled };
+        _settingsStore?.Save(_settings);
+        _ = ApplyGlossaryAsync(
+            enabled ? _glossary.Terms : [],
+            enabled ? $"Glossary on ({_glossary.Terms.Count} terms)" : "Glossary off");
+    }
+
+    /// <summary>Swaps <paramref name="terms"/> into the running model, then confirms with a balloon.</summary>
+    private async Task ApplyGlossaryAsync(IReadOnlyList<string> terms, string confirmation)
+    {
+        if (_transcription is null)
+        {
+            return;
+        }
+
+        try
+        {
+            bool applied = await _transcription.SetGlossaryAsync(terms);
+            _tray?.ShowBalloon(
+                "Bishop Flow", applied ? confirmation : "Couldn't change the glossary — see the log for details");
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Applying the glossary failed");
+        }
     }
 
     /// <summary>

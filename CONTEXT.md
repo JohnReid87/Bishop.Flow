@@ -49,9 +49,13 @@ the cursor), `Settings/` (JSON-persisted settings + glossary, the settings windo
 view-model), `Infrastructure/` (paths, Serilog, single-instance mutex, fatal-exception handler,
 P-core detection), and `Input/GlobalHotkey` (the Win+Alt+V "paste last transcript" chord).
 
-Settings are read once at startup — only the microphone is read live. Changing anything else saves
-and relaunches the app (`Startup/RelaunchCoordinator`); the settings window's Save button turns
-into "Save & restart" when a change needs it (`SettingsFormLogic.RequiresRestart`).
+Settings are read once at startup, with two live exceptions: the microphone (read on each press)
+and the glossary, which `ILocalTranscriptionService.SetGlossaryAsync` swaps into the running model
+(Whisper rebuilds its processor instantly; Parakeet builds a new recognizer in ~2.5 s and swaps it
+in while the old one keeps serving). The tray's Use Glossary toggle and glossary edits in Settings
+both use it. Changing anything else saves and relaunches the app (`Startup/RelaunchCoordinator`);
+the settings window's Save button turns into "Save & restart" when a change needs it
+(`SettingsFormLogic.RequiresRestart`).
 
 Code style: classes keep logic out of WPF/Win32 glue behind small seams (`ITextInjectionPlatform`,
 `IStatusReporter`, `ITrayIconSurface`, `ICaptureDevice`, …) so it is unit-testable; the remaining
@@ -125,8 +129,7 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 ## Open threads
 
 - If Parakeet keeps holding up in daily use, remove Whisper entirely: `WhisperTranscriptionService`,
-  the GPU backend and beam-search settings, the CUDA/Vulkan runtimes and the install-time redist
-  download.
+  the CUDA/Vulkan runtimes, the install-time redist download and the CPU-fallback diagnostics.
 - An opt-in "save my clips" setting, to build a test set of real dictation and score engines and
   decoding settings on it rather than on synthetic speech.
 
@@ -154,8 +157,9 @@ The model chosen in Settings decides the engine (`SpeechModels.FromId`, switched
   (`ParakeetHotwords`): a non-empty glossary switches decoding to `modified_beam_search` with a
   generated `hotwords.txt` and a `bpe.vocab` derived from `tokens.txt`, written beside the model.
 - **Whisper** (`WhisperModel`, only `large-v3-turbo` is offered) — Whisper.net with the GPU runtimes
-  below. The glossary becomes its decoder prompt. The GPU, beam-search and backend settings apply to
-  Whisper only.
+  below, always probing CUDA → Vulkan → CPU with greedy decoding (the backend picker and beam
+  search were removed: Whisper is only worth using on an NVIDIA GPU, and beam search gave no accuracy
+  gain). The glossary becomes its decoder prompt.
 
 ## GPU acceleration (CUDA & Vulkan) — Whisper only
 

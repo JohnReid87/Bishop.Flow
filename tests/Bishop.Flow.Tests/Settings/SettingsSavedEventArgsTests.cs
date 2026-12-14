@@ -23,4 +23,11 @@ public class SettingsSavedEventArgsTests
 
         args.Should().BeAssignableTo<EventArgs>();
     }
+
+    [Fact]
+    public void RequiresRestart_DefaultsToFalse_AndCarriesTheFlag()
+    {
+        new SettingsSavedEventArgs(new AppSettings(), new Glossary()).RequiresRestart.Should().BeFalse();
+        new SettingsSavedEventArgs(new AppSettings(), new Glossary(), requiresRestart: true).RequiresRestart.Should().BeTrue();
+    }
 }

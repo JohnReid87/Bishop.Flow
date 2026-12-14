@@ -47,14 +47,8 @@ internal sealed record AppSettings
     /// </summary>
     public const int DefaultCpuInferenceThreads = 0;
 
-    /// <summary>Default inference backend id — <c>auto</c> keeps the full <c>CUDA → Vulkan → CPU</c> probe order.</summary>
-    public const string DefaultInferenceBackend = "auto";
-
-    /// <summary>
-    /// Beam search is off by default: on large-v3-turbo it gave no measurable accuracy gain in the
-    /// Dec 2026 benchmark (3.89% → 3.84% WER) for ~65 ms more per clip.
-    /// </summary>
-    public const bool DefaultBeamSearchEnabled = false;
+    /// <summary>The glossary is on by default.</summary>
+    public const bool DefaultGlossaryEnabled = true;
 
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
     public int PushToTalkKey { get; init; } = DefaultPushToTalkKey;
@@ -117,7 +111,7 @@ internal sealed record AppSettings
     public bool DiscordModeEnabled { get; init; } = DefaultDiscordModeEnabled;
 
     /// <summary>
-    /// Number of threads Whisper's CPU inference runs on. <c>0</c> means auto-detect (the
+    /// Number of threads CPU inference runs on (Parakeet, and Whisper when it falls back to the CPU). <c>0</c> means auto-detect (the
     /// performance-core count on hybrid CPUs, falling back to the logical processor count); a
     /// positive value is an explicit override. On hybrid Intel chips half the logical count
     /// under-utilises and all-cores over-subscribes onto the slow E-cores, so the P-core count is
@@ -126,17 +120,9 @@ internal sealed record AppSettings
     public int CpuInferenceThreads { get; init; } = DefaultCpuInferenceThreads;
 
     /// <summary>
-    /// Inference backend id — one of <c>auto</c> / <c>cuda</c> / <c>vulkan</c> / <c>cpu</c>. <c>auto</c>
-    /// keeps the <c>CUDA → Vulkan → CPU</c> probe order; a forced value overrides it, letting a user on a
-    /// machine with a broken GPU backend pin a working one. Unknown values fall back to the default at
-    /// load time. Only bound during the native model load, so a change takes effect on the next launch.
+    /// Whether the glossary biases transcription (Parakeet hotwords / Whisper prompt). Toggled from the
+    /// tray and applied live; off skips the hotword cost (~0.4 s a clip on Parakeet). The terms are
+    /// kept either way.
     /// </summary>
-    public string InferenceBackend { get; init; } = DefaultInferenceBackend;
-
-    /// <summary>
-    /// Whether Whisper decodes with beam search rather than greedy sampling (Whisper models only;
-    /// Parakeet ignores it). Slower, and in benchmarking no better on large-v3-turbo, so off by
-    /// default. Bound when the model is built, so a change takes effect on the next launch.
-    /// </summary>
-    public bool BeamSearchEnabled { get; init; } = DefaultBeamSearchEnabled;
+    public bool GlossaryEnabled { get; init; } = DefaultGlossaryEnabled;
 }

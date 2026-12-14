@@ -6,6 +6,7 @@ internal enum TrayCommand
     Settings,
     CopyLastTranscription,
     DiscordMode,
+    Glossary,
     VerboseLogging,
     Quit,
 }

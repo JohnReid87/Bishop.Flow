@@ -146,6 +146,18 @@ public sealed class ParakeetTranscriptionServiceTests : IDisposable
         ParakeetTranscriptionService.IsDownloaded(directory, model).Should().BeFalse();
     }
 
+    [Fact]
+    public async Task SetGlossaryAsync_BeforeWarmUp_OnlyRecordsTheTerms()
+    {
+        using var service = new ParakeetTranscriptionService(new RecordingStatusReporter(), _paths, ParakeetModel.Unified, 1);
+
+        (await service.SetGlossaryAsync(["MediatR"])).Should().BeTrue();
+
+        // Nothing is built or written until warm-up runs.
+        Directory.Exists(ParakeetTranscriptionService.ResolveModelDirectory(_paths, ParakeetModel.Unified))
+            .Should().BeFalse();
+    }
+
     [Theory]
     [InlineData("parakeet-unified", typeof(ParakeetTranscriptionService))]
     [InlineData("large-v3-turbo", typeof(WhisperTranscriptionService))]

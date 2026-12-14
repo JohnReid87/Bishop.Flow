@@ -10,13 +10,13 @@ public class SettingsFormLogicRestartTests
     [Fact]
     public void RequiresRestart_IdenticalSettings_IsFalse()
     {
-        SettingsFormLogic.RequiresRestart(Saved, Saved with { }, [], []).Should().BeFalse();
+        SettingsFormLogic.RequiresRestart(Saved, Saved with { }).Should().BeFalse();
     }
 
     [Fact]
     public void RequiresRestart_MicrophoneIsLive_IsFalse()
     {
-        SettingsFormLogic.RequiresRestart(Saved, Saved with { AudioDevice = "Headset" }, [], []).Should().BeFalse();
+        SettingsFormLogic.RequiresRestart(Saved, Saved with { AudioDevice = "Headset" }).Should().BeFalse();
     }
 
     [Theory]
@@ -25,8 +25,6 @@ public class SettingsFormLogicRestartTests
     [InlineData("mouse trigger")]
     [InlineData("min clip")]
     [InlineData("threads")]
-    [InlineData("backend")]
-    [InlineData("beam")]
     [InlineData("indicator")]
     [InlineData("paste hotkey")]
     public void RequiresRestart_StartupBoundSetting_IsTrue(string change)
@@ -38,25 +36,29 @@ public class SettingsFormLogicRestartTests
             "mouse trigger" => Saved with { PushToTalkMouseButton = "x1" },
             "min clip" => Saved with { MinimumClipDurationMs = 500 },
             "threads" => Saved with { CpuInferenceThreads = 4 },
-            "backend" => Saved with { InferenceBackend = "cpu" },
-            "beam" => Saved with { BeamSearchEnabled = true },
             "indicator" => Saved with { ShowRecordingIndicator = false },
             "paste hotkey" => Saved with { PasteLastTranscriptHotkey = "Ctrl+Shift+F9" },
             _ => throw new ArgumentException(change),
         };
 
-        SettingsFormLogic.RequiresRestart(Saved, edited, [], []).Should().BeTrue(change);
+        SettingsFormLogic.RequiresRestart(Saved, edited).Should().BeTrue(change);
     }
 
     [Theory]
-    [InlineData("parakeet-unified")] // hotwords
-    [InlineData("large-v3-turbo")]   // decoder prompt
-    public void RequiresRestart_GlossaryEdit_IsTrueForEitherEngine(string model)
+    [InlineData("parakeet-unified", "CPU (sherpa-onnx, 8 threads)", false)]
+    [InlineData("large-v3-turbo", "GPU (CUDA)", false)]
+    [InlineData("large-v3-turbo", "CPU", true)]           // Whisper fell back to the CPU: warn
+    [InlineData("large-v3-turbo", "CPU (no AVX)", true)]
+    public void DescribeRunningStatus_WarnsOnlyWhenWhisperIsOnTheCpu(string model, string backend, bool warning)
     {
-        AppSettings settings = Saved with { Model = model };
+        (string text, bool warns) = SettingsFormLogic.DescribeRunningStatus(SpeechModels.FromId(model), backend);
 
-        SettingsFormLogic.RequiresRestart(settings, settings, ["CQRS"], ["CQRS", "MediatR"]).Should().BeTrue();
-        SettingsFormLogic.RequiresRestart(settings, settings, ["CQRS"], ["CQRS"]).Should().BeFalse();
+        text.Should().StartWith($"Ready · {backend}");
+        warns.Should().Be(warning);
+        if (warning)
+        {
+            text.Should().Contain("Parakeet");
+        }
     }
 
     [Theory]

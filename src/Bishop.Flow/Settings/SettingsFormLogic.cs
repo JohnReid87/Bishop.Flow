@@ -79,6 +79,15 @@ internal static class SettingsFormLogic
         return $"{summary} {FormatDownloadSize(model.SizeBytes)} download.";
     }
 
+    /// <summary>
+    /// The status line for the running model: "Ready · &lt;backend&gt;", flagged as a warning when
+    /// Whisper ended up on the CPU, where it takes seconds a clip and Parakeet is the better choice.
+    /// </summary>
+    internal static (string Text, bool Warning) DescribeRunningStatus(ISpeechModel running, string backend) =>
+        running is WhisperModel && backend.StartsWith("CPU", StringComparison.Ordinal)
+            ? ($"Ready · {backend} — Whisper is very slow without a GPU; Parakeet is the better choice here.", true)
+            : ($"Ready · {backend}", false);
+
     /// <summary>Formats a byte count as e.g. "660 MB" or "1.6 GB" (decimal units, matching the tray).</summary>
     internal static string FormatDownloadSize(long bytes) =>
         bytes >= 1_000_000_000 ? $"{bytes / 1_000_000_000.0:0.0} GB" : $"{bytes / 1_000_000} MB";
@@ -106,20 +115,11 @@ internal static class SettingsFormLogic
 
     /// <summary>
     /// Whether saving <paramref name="edited"/> over <paramref name="saved"/> needs an app restart to take
-    /// effect. Only the microphone is read live; every other setting binds at startup — including the
-    /// glossary, which becomes Whisper's prompt or Parakeet's hotwords when the model loads.
+    /// effect. The microphone is read live and the glossary is swapped in live, so neither needs one;
+    /// every other setting binds at startup.
     /// </summary>
-    internal static bool RequiresRestart(
-        AppSettings saved, AppSettings edited, IReadOnlyList<string> savedTerms, IReadOnlyList<string> editedTerms)
-    {
-        // Record equality over every persisted field, with the one live setting neutralised.
-        if (saved with { AudioDevice = edited.AudioDevice } != edited)
-        {
-            return true;
-        }
-
-        return !savedTerms.SequenceEqual(editedTerms);
-    }
+    internal static bool RequiresRestart(AppSettings saved, AppSettings edited) =>
+        saved with { AudioDevice = edited.AudioDevice } != edited;
 
     /// <summary>Renders a virtual-key code as a readable label for the bind button.</summary>
     internal static string DescribeKey(int vk) => vk switch
@@ -137,15 +137,14 @@ internal static class SettingsFormLogic
     /// or CPU-thread entry falls back to its default (the auto sentinel for threads) rather than
     /// rejecting the save. A null <paramref name="mouseButton"/> means the trigger is the keyboard key;
     /// <paramref name="pttKey"/> is persisted either way so switching back to the keyboard keeps it.
-    /// A null <paramref name="beamSearch"/> falls back to the default (off). A null
-    /// <paramref name="pasteHotkey"/> falls back to the default chord unless
+    /// A null <paramref name="pasteHotkey"/> falls back to the default chord unless
     /// <paramref name="pasteHotkeyCleared"/> says the user removed it.
     /// </summary>
     internal static AppSettings BuildSettings(
         int pttKey, ISpeechModel? model, string minClipText, bool? showIndicator,
         AudioDeviceOption? audioDevice, bool discordModeEnabled, string cpuThreadsText,
-        WhisperBackend? backend, PttMouseButton? mouseButton = null, bool? beamSearch = null,
-        HotkeyChord? pasteHotkey = null, bool pasteHotkeyCleared = false)
+        PttMouseButton? mouseButton = null, HotkeyChord? pasteHotkey = null, bool pasteHotkeyCleared = false,
+        bool glossaryEnabled = AppSettings.DefaultGlossaryEnabled)
     {
         int minClipMs = int.TryParse(minClipText, out int parsed) && parsed >= 0
             ? parsed
@@ -166,8 +165,7 @@ internal static class SettingsFormLogic
             AudioDevice = audioDevice?.DeviceName ?? AppSettings.DefaultAudioDevice,
             DiscordModeEnabled = discordModeEnabled,
             CpuInferenceThreads = cpuThreads,
-            InferenceBackend = (backend ?? WhisperBackend.Default).Id,
-            BeamSearchEnabled = beamSearch ?? AppSettings.DefaultBeamSearchEnabled,
+            GlossaryEnabled = glossaryEnabled,
             PasteLastTranscriptHotkey = pasteHotkeyCleared
                 ? string.Empty
                 : (pasteHotkey ?? HotkeyChord.DefaultPasteLastTranscript).ToString(),

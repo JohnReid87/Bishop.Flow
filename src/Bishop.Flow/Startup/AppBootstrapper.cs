@@ -44,8 +44,10 @@ internal static class AppBootstrapper
         // performance-core count on hybrid CPUs (falling back to the logical count when detection fails).
         int inferenceThreads = WhisperTranscriptionService.ResolveInferenceThreads(
             settings.CpuInferenceThreads, ProcessorTopology.PerformanceCoreCount());
+        // A glossary switched off in the tray loads as no glossary (Parakeet then decodes greedily);
+        // the tray toggle swaps it back in live.
         ILocalTranscriptionService transcription = CreateTranscription(
-            status, paths, settings, glossary.Terms, inferenceThreads);
+            status, paths, settings, settings.GlossaryEnabled ? glossary.Terms : [], inferenceThreads);
 
         DictationPipeline pipeline = AssemblePipeline(
             capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground);
@@ -55,8 +57,8 @@ internal static class AppBootstrapper
 
     /// <summary>
     /// Picks the engine from the configured model: a Parakeet model runs on sherpa-onnx (CPU) with the
-    /// glossary as hotwords; a Whisper model on Whisper.net with the configured backend, beam setting and
-    /// the glossary as its decoder prompt. A saved model that's no longer offered falls back to the
+    /// glossary as hotwords; a Whisper model on Whisper.net (GPU when available) with the glossary as its
+    /// decoder prompt. A saved model that's no longer offered falls back to the
     /// default, logged so the switch isn't silent.
     /// </summary>
     internal static ILocalTranscriptionService CreateTranscription(
@@ -80,9 +82,7 @@ internal static class AppBootstrapper
                 // conversational style prompt still primes it toward plain punctuated prose (rather than
                 // the subtitle conventions an unprompted decode drifts into).
                 string glossaryPrompt = GlossaryPrompt.Build(glossaryTerms) ?? GlossaryPrompt.StylePrompt;
-                return new WhisperTranscriptionService(
-                    status, paths, whisper, glossaryPrompt, inferenceThreads,
-                    WhisperBackend.FromId(settings.InferenceBackend), settings.BeamSearchEnabled);
+                return new WhisperTranscriptionService(status, paths, whisper, glossaryPrompt, inferenceThreads);
 
             case var other:
                 throw new InvalidOperationException($"No engine for model type {other.GetType().Name}");

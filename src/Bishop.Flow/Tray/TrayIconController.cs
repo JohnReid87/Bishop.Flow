@@ -38,6 +38,10 @@ internal sealed class TrayIconController : IDisposable
     /// new checked state so the host can apply it live and persist it.</summary>
     public event EventHandler<bool>? DiscordModeToggled;
 
+    /// <summary>Raised when the user toggles the checkable <c>Use Glossary</c> item, carrying the new
+    /// checked state so the host can persist it and swap the glossary in or out of the model live.</summary>
+    public event EventHandler<bool>? GlossaryToggled;
+
     /// <summary>Raised when the user toggles the checkable <c>Verbose logging</c> menu item, carrying the
     /// new checked state so the host can flip the Serilog level at runtime. Unlike Discord Mode this is
     /// a session-only diagnostic and is never persisted.</summary>
@@ -46,18 +50,19 @@ internal sealed class TrayIconController : IDisposable
     // Pure WPF bootstrap: wires the live tray surface and delegates to the testable constructor.
     // Excluded from coverage like the app's other WPF shell entry points (App.xaml.cs).
     [ExcludeFromCodeCoverage]
-    public TrayIconController(TrayIconStateMachine stateMachine, bool discordModeEnabled)
-        : this(stateMachine, discordModeEnabled, new WpfTrayIconSurface())
+    public TrayIconController(TrayIconStateMachine stateMachine, bool discordModeEnabled, bool glossaryEnabled)
+        : this(stateMachine, discordModeEnabled, new WpfTrayIconSurface(), glossaryEnabled)
     {
     }
 
-    internal TrayIconController(TrayIconStateMachine stateMachine, bool discordModeEnabled, ITrayIconSurface surface)
+    internal TrayIconController(
+        TrayIconStateMachine stateMachine, bool discordModeEnabled, ITrayIconSurface surface, bool glossaryEnabled = true)
     {
         _stateMachine = stateMachine;
         _surface = surface;
 
         _surface.ToolTipText = DefaultToolTip;
-        _surface.BuildMenu(BuildMenuModel(discordModeEnabled));
+        _surface.BuildMenu(BuildMenuModel(discordModeEnabled, glossaryEnabled));
         _surface.CommandInvoked += OnCommandInvoked;
         _surface.AnimationTick += OnAnimationTick;
 
@@ -66,16 +71,17 @@ internal sealed class TrayIconController : IDisposable
         _stateMachine.StateChanged += OnStateChanged;
     }
 
-    /// <summary>The fixed tray context-menu structure, with the <c>Discord Mode</c> tick reflecting
-    /// <paramref name="discordModeEnabled"/>. The <c>Verbose logging</c> tick is always seeded off — it
+    /// <summary>The fixed tray context-menu structure, with the <c>Discord Mode</c> and <c>Use Glossary</c> ticks
+    /// reflecting <paramref name="discordModeEnabled"/> and <paramref name="glossaryEnabled"/>. The <c>Verbose logging</c> tick is always seeded off — it
     /// is an ephemeral diagnostic that resets every launch and is never persisted.</summary>
-    internal static IReadOnlyList<TrayMenuItem> BuildMenuModel(bool discordModeEnabled) =>
+    internal static IReadOnlyList<TrayMenuItem> BuildMenuModel(bool discordModeEnabled, bool glossaryEnabled = true) =>
     [
         TrayMenuItem.Action("Settings…", TrayCommand.Settings),
         // Starts greyed out — nothing has been dictated yet. EnableCopyLastTranscription flips it on
         // after the first non-empty transcript of the session.
         TrayMenuItem.Action("Copy last transcription", TrayCommand.CopyLastTranscription, isEnabled: false),
         TrayMenuItem.Checkable("Discord Mode", TrayCommand.DiscordMode, discordModeEnabled),
+        TrayMenuItem.Checkable("Use Glossary", TrayCommand.Glossary, glossaryEnabled),
         TrayMenuItem.Checkable("Verbose Logs", TrayCommand.VerboseLogging, false),
         TrayMenuItem.Separator,
         TrayMenuItem.Action("Quit", TrayCommand.Quit),
@@ -142,6 +148,9 @@ internal sealed class TrayIconController : IDisposable
                 break;
             case TrayCommand.DiscordMode:
                 DiscordModeToggled?.Invoke(this, command.IsChecked);
+                break;
+            case TrayCommand.Glossary:
+                GlossaryToggled?.Invoke(this, command.IsChecked);
                 break;
             case TrayCommand.VerboseLogging:
                 VerboseLoggingToggled?.Invoke(this, command.IsChecked);

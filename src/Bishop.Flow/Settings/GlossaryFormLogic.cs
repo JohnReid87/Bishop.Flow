@@ -31,17 +31,28 @@ internal static class GlossaryFormLogic
     }
 
     /// <summary>
-    /// The glossary hint for Parakeet, which boosts every term as a hotword (no prompt budget) at the
-    /// cost of slightly slower decoding while the glossary is non-empty.
+    /// The hint under the glossary box: when the glossary is switched off, how to switch it on; for
+    /// Whisper, the term count against the prompt budget (<see cref="DescribeBudget"/>); for Parakeet,
+    /// which boosts every term as a hotword with no budget, the count and the speed cost.
     /// </summary>
-    internal static string DescribeHotwords(string text)
+    internal static string DescribeHint(string text, bool whisper, bool enabled)
     {
+        if (!enabled)
+        {
+            return "The glossary is off. Turn it on with Use Glossary in the tray menu.";
+        }
+
+        if (whisper)
+        {
+            return DescribeBudget(text);
+        }
+
         int count = Parse(text).Count;
         return count switch
         {
             0 => "Add terms, one per line, to bias dictation toward their spellings.",
-            1 => "1 term. Dictation is slightly slower with a glossary.",
-            _ => $"{count} terms. Dictation is slightly slower with a glossary.",
+            1 => "1 term. Dictation is slightly slower with a glossary; Use Glossary in the tray menu turns it off.",
+            _ => $"{count} terms. Dictation is slightly slower with a glossary; Use Glossary in the tray menu turns it off.",
         };
     }
 

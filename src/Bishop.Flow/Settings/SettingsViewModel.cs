@@ -23,24 +23,28 @@ internal sealed class SettingsViewModel
     // so a settings save doesn't reset it to false and lose it on the next launch.
     private readonly bool _discordModeEnabled;
 
-    // The settings and glossary as they were when the window opened — what the running app is using —
-    // so the window can tell whether the user's edits need a restart to apply.
+    // The settings as they were when the window opened — what the running app is using — so the
+    // window can tell whether the user's edits need a restart to apply.
     private readonly AppSettings _saved;
-    private readonly IReadOnlyList<string> _savedTerms;
 
-    public SettingsViewModel(
-        AppSettings settings, SettingsStore store, GlossaryStore glossaryStore, IReadOnlyList<string>? savedTerms = null)
+    public SettingsViewModel(AppSettings settings, SettingsStore store, GlossaryStore glossaryStore)
     {
         _store = store;
         _glossaryStore = glossaryStore;
         _saved = settings;
-        _savedTerms = savedTerms ?? [];
 
         PttKey = settings.PushToTalkKey;
         PasteHotkey = settings.PasteLastTranscriptChord;
         MouseButton = settings.PushToTalkTrigger.MouseButton;
         _discordModeEnabled = settings.DiscordModeEnabled;
+        GlossaryEnabled = settings.GlossaryEnabled;
     }
+
+    /// <summary>
+    /// Whether the glossary is on. Toggled from the tray, not this window; carried through a save
+    /// unchanged and shown in the glossary hint.
+    /// </summary>
+    public bool GlossaryEnabled { get; }
 
     /// <summary>The captured push-to-talk virtual-key code.</summary>
     public int PttKey { get; private set; }
@@ -57,9 +61,6 @@ internal sealed class SettingsViewModel
     /// <summary>The chosen speech model (either engine), or null to fall back to the default on save.</summary>
     public ISpeechModel? Model { get; set; }
 
-    /// <summary>The chosen inference backend, or null to fall back to the default (Auto) on save.</summary>
-    public WhisperBackend? Backend { get; set; }
-
     /// <summary>The raw minimum-clip text; validated (and defaulted) on save.</summary>
     public string MinClipText { get; set; } = string.Empty;
 
@@ -68,9 +69,6 @@ internal sealed class SettingsViewModel
 
     /// <summary>Whether to show the recording indicator, or null to fall back to the default on save.</summary>
     public bool? ShowIndicator { get; set; }
-
-    /// <summary>Whether to decode with beam search, or null to fall back to the default on save.</summary>
-    public bool? BeamSearch { get; set; }
 
     /// <summary>The chosen audio device, or null to fall back to the system default on save.</summary>
     public AudioDeviceOption? AudioDevice { get; set; }
@@ -181,6 +179,7 @@ internal sealed class SettingsViewModel
     {
         AppSettings settings = BuildSettings();
         var glossary = new Glossary { Terms = GlossaryFormLogic.Parse(GlossaryText) };
+        bool restart = SettingsFormLogic.RequiresRestart(_saved, settings);
 
         try
         {
@@ -191,7 +190,7 @@ internal sealed class SettingsViewModel
                 settings.PushToTalkKey, settings.Model,
                 DescribeAudioDevice(settings.AudioDevice),
                 settings.MinimumClipDurationMs, glossary.Terms.Count);
-            SettingsSaved?.Invoke(this, new SettingsSavedEventArgs(settings, glossary));
+            SettingsSaved?.Invoke(this, new SettingsSavedEventArgs(settings, glossary, restart));
             return true;
         }
         catch (Exception ex)
@@ -206,13 +205,12 @@ internal sealed class SettingsViewModel
     /// restart (see <see cref="SettingsFormLogic.RequiresRestart"/>). Drives the Save button's label
     /// and whether Save relaunches the app.
     /// </summary>
-    public bool RequiresRestart() =>
-        SettingsFormLogic.RequiresRestart(_saved, BuildSettings(), _savedTerms, GlossaryFormLogic.Parse(GlossaryText));
+    public bool RequiresRestart() => SettingsFormLogic.RequiresRestart(_saved, BuildSettings());
 
     private AppSettings BuildSettings() =>
         SettingsFormLogic.BuildSettings(
-            PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText, Backend,
-            MouseButton, BeamSearch, PasteHotkey, pasteHotkeyCleared: PasteHotkey is null);
+            PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText,
+            MouseButton, PasteHotkey, pasteHotkeyCleared: PasteHotkey is null, GlossaryEnabled);
 
     /// <summary>
     /// The log-friendly label for a chosen audio device: the empty string (system default) reads as

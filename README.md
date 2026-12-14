@@ -87,10 +87,10 @@ before it reaches the model.
 ## Settings
 
 Open **Settings** from the tray icon's menu to configure the app. The window is
-grouped into Dictation, Speech model, Glossary and a collapsed Advanced section;
-Whisper-only options appear only while the Whisper model is selected. Only the
-microphone applies live — when a change needs a restart, the Save button reads
-**Save & restart** and relaunches the app. Settings are persisted to
+grouped into Dictation, Speech model, Glossary and a collapsed Advanced section.
+The microphone and the glossary apply live; for anything else the Save button
+reads **Save & restart** and relaunches the app. The Status line shows what the
+running model loaded on, and warns if Whisper ended up on the CPU. Settings are persisted to
 `%APPDATA%\Bishop\Flow\settings\settings.json`.
 
 | Setting | Default | What it does |
@@ -103,8 +103,7 @@ microphone applies live — when a change needs a restart, the Save button reads
 | `CpuInferenceThreads` | `0` (auto) | Threads CPU inference uses (Parakeet always; Whisper when on the CPU). `0` auto-detects the performance-core count on hybrid CPUs (falling back to the logical-processor count); a positive value overrides it. Ignored when transcription runs on the GPU. |
 | `ShowRecordingIndicator` | `true` | Shows a pulsing dot beside the pointer while recording and transcribing |
 | `DiscordModeEnabled` | `false` | The tray's Discord Mode toggle (see [Discord Mode](#discord-mode)) |
-| `InferenceBackend` | `auto` | Whisper only: `auto` (CUDA → Vulkan → CPU), or pin `cuda`, `vulkan` or `cpu` to sidestep a broken GPU driver |
-| `BeamSearchEnabled` | `false` | Whisper only: beam search instead of greedy decoding. Slower and, in benchmarks, no more accurate |
+| `GlossaryEnabled` | `true` | The tray's **Use Glossary** toggle (see [Glossary](#glossary)) |
 | `AudioDevice` | _empty_ (system default) | Input device to capture from. Empty follows the Windows default; otherwise the chosen device's name. Persisted by name, so it survives reconnects — if the saved device is absent it falls back to the default mic, and reselects automatically once reconnected. Applies on the next push-to-talk, no restart needed. |
 
 ### Models
@@ -115,11 +114,14 @@ Both are English (the multilingual `large-v3-turbo` weights are run English-only
 | Model | Engine | Best for |
 |---|---|---|
 | `parakeet-unified` | Parakeet (CPU) | **The default** — the most accurate on fast and noisy speech, ~0.4 s a clip on 8 CPU threads |
-| `large-v3-turbo` | Whisper | The fastest option on an NVIDIA GPU (~0.2 s a clip); very slow on a CPU |
+| `large-v3-turbo` | Whisper | Only worth it with an NVIDIA GPU: ~0.2 s a clip there, half Parakeet's time, though slightly less accurate. Very slow on a CPU |
 
 In a Dec 2026 benchmark Parakeet beat every Whisper model on the CPU (Whisper Small: ~2.4 s a clip
 at roughly twice the error rate) and matched or beat `large-v3-turbo` on an RTX 4080 for accuracy —
-see `spikes/AsrBench/FINDINGS.md` on the `spike/asr-models` branch. Parakeet v2 and Whisper
+see `spikes/AsrBench/FINDINGS.md` on the `spike/asr-models` branch. (Those clips were
+sentence-length; long paragraphs haven't been compared.) Whisper always tries CUDA, then Vulkan,
+then the CPU, using greedy decoding. Beam search and a backend picker were removed: beam search gave
+no accuracy gain. Parakeet v2 and Whisper
 Tiny/Base/Small/Medium were dropped as a result; a saved setting naming one of them now loads
 Parakeet Unified (logged at startup). Their downloaded files are left in
 `%LOCALAPPDATA%\Bishop\Flow\models` and can be deleted by hand.
@@ -128,8 +130,12 @@ Parakeet Unified (logged at startup). Their downloaded files are left in
 
 The glossary biases the transcriber toward domain terms it would otherwise
 mis-spell. It ships with a set of common .NET terms and is editable from the
-Settings window; editing it restarts the app. It is stored at
-`%APPDATA%\Bishop\Flow\glossary\glossary.json`.
+Settings window. It is stored at `%APPDATA%\Bishop\Flow\glossary\glossary.json`.
+
+**Use Glossary** in the tray menu switches it on and off without a restart: the
+model reloads in the background (about 2.5 s for Parakeet), and dictation keeps
+working meanwhile. Turn it off when you don't need it — Parakeet is faster
+without it. Glossary edits saved in Settings also apply without a restart.
 
 - **Parakeet** boosts each term as a sherpa-onnx *hotword* during beam-search decoding, at a fixed
   strength (`ParakeetHotwords.Score`). In testing, stronger boosts started forcing glossary terms
@@ -166,6 +172,7 @@ Everything is driven from the tray icon's right-click menu:
   clipboard. Greyed out until the first dictation of the session produces text.
   (Win+Alt+V pastes it directly instead.)
 - **Discord Mode** — toggle the casual-style rewrite (see above).
+- **Use Glossary** — switch the glossary on or off, live (see [Glossary](#glossary)).
 - **Verbose Logs** — toggle debug-level logging at runtime, without a restart.
   Debug logs include transcript text; normal logs never do.
 - **Quit** — exit the app.

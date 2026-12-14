@@ -56,24 +56,6 @@ internal static class WhisperBackendDiagnostics
     }
 
     /// <summary>
-    /// Decides whether a forced GPU backend that fell back to CPU warrants a warning. When the user pins
-    /// a specific GPU backend (CUDA or Vulkan) but it fails to load and CPU takes over, returns a message
-    /// naming the requested backend so the log explains the fallback — the settings readout already shows
-    /// what actually loaded. Returns <c>null</c> for <see cref="WhisperBackend.Auto"/>, a forced CPU, or a
-    /// forced GPU backend that loaded as requested.
-    /// </summary>
-    internal static string? DescribeForcedBackendFallback(WhisperBackend requested, RuntimeLibrary? loaded)
-    {
-        if (requested.ForcedLibrary is not RuntimeLibrary forced || forced == RuntimeLibrary.Cpu || loaded == forced)
-        {
-            return null;
-        }
-
-        return $"Requested inference backend '{requested.DisplayName}' failed to load; fell back to " +
-            $"{DescribeBackend(loaded)}. Pick a different backend in Settings if this is unexpected.";
-    }
-
-    /// <summary>
     /// Probes for a usable NVIDIA driver by running <c>nvidia-smi</c>: a clean exit means a
     /// CUDA-capable driver is installed. A missing executable or non-zero exit means no NVIDIA GPU,
     /// so CPU is the expected backend. Only called on the CPU path, so non-NVIDIA machines never
