@@ -14,9 +14,7 @@ public class SpeechModelsTests
 
     [Theory]
     [InlineData("parakeet-unified", typeof(ParakeetModel))]
-    [InlineData("parakeet-v2", typeof(ParakeetModel))]
-    [InlineData("PARAKEET-V2", typeof(ParakeetModel))]
-    [InlineData("small.en", typeof(WhisperModel))]
+    [InlineData("PARAKEET-UNIFIED", typeof(ParakeetModel))]
     [InlineData("large-v3-turbo", typeof(WhisperModel))]
     public void FromId_ResolvesEitherEngine(string id, Type engineModel)
     {
@@ -27,9 +25,19 @@ public class SpeechModelsTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("no-such-model")]
-    public void FromId_UnknownId_FallsBackToTheDefault(string? id)
+    [InlineData("small.en")]    // dropped Whisper models
+    [InlineData("tiny.en")]
+    [InlineData("parakeet-v2")] // dropped Parakeet model
+    public void FromId_UnknownOrDroppedId_FallsBackToTheDefault(string? id)
     {
+        SpeechModels.Find(id).Should().BeNull();
         SpeechModels.FromId(id).Should().BeSameAs(SpeechModels.Default);
+    }
+
+    [Fact]
+    public void All_OffersParakeetUnifiedThenWhisperTurbo()
+    {
+        SpeechModels.All.Should().Equal(ParakeetModel.Unified, WhisperModel.LargeV3Turbo);
     }
 
     [Fact]
@@ -43,12 +51,10 @@ public class SpeechModelsTests
 
 public class ParakeetModelTests
 {
-    [Theory]
-    [InlineData("parakeet-unified")]
-    [InlineData("parakeet-v2")]
-    public void EveryModel_HasTheFourTransducerFiles_WithHashesOnTheOnnxWeights(string id)
+    [Fact]
+    public void Unified_HasTheFourTransducerFiles_WithHashesOnTheOnnxWeights()
     {
-        var model = (ParakeetModel)SpeechModels.FromId(id);
+        ParakeetModel model = ParakeetModel.Unified;
         model.Files.Select(f => f.Name).Should().BeEquivalentTo(
             ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"]);
         model.Files.Where(f => f.Name.EndsWith(".onnx", StringComparison.Ordinal))
@@ -56,12 +62,10 @@ public class ParakeetModelTests
         model.SizeBytes.Should().Be(model.Files.Sum(f => f.SizeBytes));
     }
 
-    [Theory]
-    [InlineData("parakeet-unified")]
-    [InlineData("parakeet-v2")]
-    public void UrlFor_PinsTheExactRevision(string id)
+    [Fact]
+    public void UrlFor_PinsTheExactRevision()
     {
-        var model = (ParakeetModel)SpeechModels.FromId(id);
+        ParakeetModel model = ParakeetModel.Unified;
         Uri url = model.UrlFor(model.Files[0]);
 
         url.ToString().Should().Be(

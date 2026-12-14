@@ -30,7 +30,7 @@ public class SettingsWindowTests
 
         AppSettings settings = SettingsFormLogic.BuildSettings(
             pttKey: 0x42,
-            model: WhisperModel.TinyEn,
+            model: WhisperModel.LargeV3Turbo,
             minClipText: "500",
             showIndicator: false,
             audioDevice: device,
@@ -40,7 +40,7 @@ public class SettingsWindowTests
 
         settings.PushToTalkKey.Should().Be(0x42);
         settings.MinimumClipDurationMs.Should().Be(500);
-        settings.Model.Should().Be("tiny.en");
+        settings.Model.Should().Be("large-v3-turbo");
         settings.ShowRecordingIndicator.Should().BeFalse();
         settings.AudioDevice.Should().Be("Headset Microphone");
         settings.DiscordModeEnabled.Should().BeTrue();

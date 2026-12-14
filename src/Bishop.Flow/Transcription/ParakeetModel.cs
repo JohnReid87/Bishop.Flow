@@ -44,24 +44,10 @@ internal sealed record ParakeetModel(
         ]);
 
     /// <summary>
-    /// Parakeet TDT 0.6B v2 — slightly better than Unified on clean speech, with more reliable
-    /// end-of-sentence punctuation. CC-BY-4.0.
+    /// All offered Parakeet models. Parakeet TDT v2 was dropped: only marginally better on clear speech
+    /// and worse on fast or noisy speech, so not a meaningful choice.
     /// </summary>
-    public static readonly ParakeetModel V2 = new(
-        "parakeet-v2",
-        "Parakeet v2",
-        "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8",
-        "84b478d541cdbf0c296a7ab5f1e20a6f8f998114",
-        "parakeet-tdt-0.6b-v2-int8",
-        [
-            new("encoder.int8.onnx", 652_282_309, "92a10bd9c23936ea0566c29f963bc57c2a5df4261b6a8921c39abea66557ca8b"),
-            new("decoder.int8.onnx", 7_257_753, "4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41"),
-            new("joiner.int8.onnx", 1_739_080, "77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428"),
-            new("tokens.txt", 9_384, null),
-        ]);
-
-    /// <summary>All offered Parakeet models, recommended first.</summary>
-    public static IReadOnlyList<ParakeetModel> All { get; } = [Unified, V2];
+    public static IReadOnlyList<ParakeetModel> All { get; } = [Unified];
 
     /// <summary>Total download size across every file.</summary>
     public long SizeBytes => Files.Sum(f => f.SizeBytes);

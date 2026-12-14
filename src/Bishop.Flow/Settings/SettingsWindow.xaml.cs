@@ -2,36 +2,52 @@ using System.Diagnostics.CodeAnalysis;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Bishop.Flow.Audio;
+using Bishop.Flow.Infrastructure;
 using Bishop.Flow.Transcription;
 
 namespace Bishop.Flow.Settings;
 
 /// <summary>
-/// Tray "Settings…" window. Edits an in-memory copy of <see cref="AppSettings"/> and writes it
-/// through <see cref="SettingsStore"/> on Save. Changes are persisted, not applied live — the
-/// hook, capture gate, and model are all wired at startup, so a restart picks up the new values.
+/// Tray "Settings…" window. Edits an in-memory copy of <see cref="AppSettings"/> and writes it through
+/// <see cref="SettingsStore"/> on Save. Only the microphone applies live; everything else is wired at
+/// startup, so when a change needs it the Save button reads "Save &amp; restart" and relaunches the app.
 /// </summary>
 /// <remarks>
 /// This code-behind is pure view glue over <see cref="SettingsViewModel"/>: it binds controls to the
-/// view-model and forwards events. The testable behaviour (hotkey capture, save orchestration) lives
-/// in the view-model, so this class is excluded from coverage like the app's other WPF shell parts.
+/// view-model and forwards events. The testable behaviour (hotkey capture, save orchestration, the
+/// restart rule, model descriptions) lives in the view-model and <see cref="SettingsFormLogic"/>, so
+/// this class is excluded from coverage like the app's other WPF shell parts.
 /// </remarks>
 [ExcludeFromCodeCoverage]
 internal partial class SettingsWindow : Window
 {
+    private static readonly Brush ReadyBrush = new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50));
+    private static readonly Brush FailedBrush = new SolidColorBrush(Color.FromRgb(0xE5, 0x73, 0x73));
+
     private readonly SettingsViewModel _vm;
 
+    // The model the running app loaded (the open-time setting), so the status line can say when the
+    // dropdown has moved to a different model that only loads after a restart.
+    private readonly ISpeechModel _runningModel;
+    private string _runningStatus = "Loading…";
+    private Brush _runningStatusBrush;
+
+    // Set once the constructor has populated every control, so the change handlers that fire while
+    // the controls are being filled don't push half-initialised values into the view-model.
+    private bool _initialised;
+
     /// <summary>
-    /// Raised after a successful "Save &amp; Restart" so the host can relaunch the app to apply the
-    /// just-saved settings. The host owns the restart mechanics; this window only signals intent.
+    /// Raised after a save whose changes need a restart, so the host can relaunch the app to apply them.
+    /// The host owns the restart mechanics; this window only signals intent.
     /// </summary>
     public event EventHandler? RestartRequested;
 
     /// <summary>
-    /// Raised after any successful save (with or without restart) carrying the persisted values, so
-    /// the host can refresh its in-memory copies. Without this the host's cached settings go stale
-    /// and reopening the window rebuilds it from pre-save values.
+    /// Raised after any successful save carrying the persisted values, so the host can refresh its
+    /// in-memory copies. Without this the host's cached settings go stale and reopening the window
+    /// rebuilds it from pre-save values.
     /// </summary>
     internal event EventHandler<SettingsSavedEventArgs>? SettingsSaved;
 
@@ -42,13 +58,15 @@ internal partial class SettingsWindow : Window
         GlossaryStore glossaryStore,
         Task<string> backendResolved)
     {
-        _vm = new SettingsViewModel(settings, store, glossaryStore);
+        _vm = new SettingsViewModel(settings, store, glossaryStore, glossary.Terms);
+        _runningModel = SpeechModels.FromId(settings.Model);
         _vm.SettingsSaved += (_, e) => SettingsSaved?.Invoke(this, e);
 
         InitializeComponent();
+        _runningStatusBrush = StatusDot.Fill;
 
-        // The backend label starts at "Detecting…" (set in XAML) and updates in place once warm-up
-        // resolves, so opening the window mid-warm-up still lands on the real value without reopening.
+        // The status starts at "Loading…" (set in XAML) and updates in place once warm-up resolves, so
+        // opening the window mid-warm-up still lands on the real value without reopening.
         _ = ShowBackendAsync(backendResolved);
 
         UpdateHotkeyButton();
@@ -68,7 +86,11 @@ internal partial class SettingsWindow : Window
 
         MinClipBox.Text = settings.MinimumClipDurationMs.ToString();
 
-        CpuThreadsBox.Text = settings.CpuInferenceThreads.ToString();
+        (List<CpuThreadsOption> threadOptions, CpuThreadsOption selectedThreads) =
+            SettingsFormLogic.ResolveCpuThreadsSelection(
+                settings.CpuInferenceThreads, Environment.ProcessorCount, ProcessorTopology.PerformanceCoreCount());
+        CpuThreadsCombo.ItemsSource = threadOptions;
+        CpuThreadsCombo.SelectedItem = selectedThreads;
 
         ShowIndicatorCheck.IsChecked = settings.ShowRecordingIndicator;
         BeamSearchCheck.IsChecked = settings.BeamSearchEnabled;
@@ -77,24 +99,47 @@ internal partial class SettingsWindow : Window
         GlossaryBox.Text = string.Join(Environment.NewLine, glossary.Terms);
 
         PreviewKeyDown += OnPreviewKeyDown;
+
+        _initialised = true;
+        Refresh();
     }
 
     /// <summary>
-    /// Awaits the transcription service's resolved backend and shows it live: the reused
-    /// <see cref="WhisperBackendDiagnostics.DescribeBackend"/> string on success, or "Unavailable" if
-    /// warm-up faulted (the model never loaded). Called on the UI thread, so the continuation resumes
-    /// there and updates the label in place. Awaiting an already-resolved task simply updates at once.
+    /// Awaits the transcription service's resolved backend and shows it as the model's live status: a
+    /// green "Ready" line on success, a red "Failed to load" if warm-up faulted. Called on the UI thread,
+    /// so the continuation resumes there and updates the label in place.
     /// </summary>
     private async Task ShowBackendAsync(Task<string> backendResolved)
     {
         try
         {
-            BackendLabel.Text = await backendResolved;
+            _runningStatus = $"Ready · {await backendResolved}";
+            _runningStatusBrush = ReadyBrush;
         }
         catch
         {
-            BackendLabel.Text = "Unavailable";
+            _runningStatus = "Failed to load — see the log";
+            _runningStatusBrush = FailedBrush;
         }
+
+        ShowStatus();
+    }
+
+    /// <summary>
+    /// Shows the running model's status — or, when the dropdown has moved to another model, that the
+    /// new one loads (downloading first if needed) after the restart.
+    /// </summary>
+    private void ShowStatus()
+    {
+        if (_vm.Model is { } selected && !ReferenceEquals(selected, _runningModel))
+        {
+            BackendLabel.Text = "Loads after restart";
+            StatusDot.Fill = (Brush)FindResource("MutedBrush");
+            return;
+        }
+
+        BackendLabel.Text = _runningStatus;
+        StatusDot.Fill = _runningStatusBrush;
     }
 
     // The native caption isn't reached by the XAML theme, so flip it to dark once the HWND exists.
@@ -118,8 +163,53 @@ internal partial class SettingsWindow : Window
         AudioDeviceCombo.SelectedItem = selected;
     }
 
-    private void GlossaryBox_TextChanged(object sender, TextChangedEventArgs e) =>
-        GlossaryHint.Text = GlossaryFormLogic.DescribeBudget(GlossaryBox.Text);
+    /// <summary>Any control changed: push the form into the view-model and refresh the dependent UI.</summary>
+    private void OnFormChanged(object sender, RoutedEventArgs e) => Refresh();
+
+    private void GlossaryBox_TextChanged(object sender, TextChangedEventArgs e) => Refresh();
+
+    /// <summary>
+    /// Re-derives everything that depends on other fields: the key row (keyboard trigger only), the
+    /// Whisper-only options, the model description, the glossary hint, and the Save button's label.
+    /// </summary>
+    private void Refresh()
+    {
+        if (!_initialised)
+        {
+            return;
+        }
+
+        PushFormIntoViewModel();
+
+        KeyRow.Visibility = _vm.MouseButton is null ? Visibility.Visible : Visibility.Collapsed;
+
+        bool whisper = _vm.Model is WhisperModel;
+        WhisperOptions.Visibility = whisper ? Visibility.Visible : Visibility.Collapsed;
+        ModelDescription.Text = _vm.Model is { } model ? SettingsFormLogic.DescribeModel(model) : string.Empty;
+
+        GlossaryHint.Text = whisper
+            ? GlossaryFormLogic.DescribeBudget(GlossaryBox.Text)
+            : GlossaryFormLogic.DescribeHotwords(GlossaryBox.Text);
+        ShowStatus();
+
+        bool restart = _vm.RequiresRestart();
+        SaveButton.Content = restart ? "Save & restart" : "Save";
+        RestartHint.Visibility = restart ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    /// <summary>Copies the live control values into the view-model.</summary>
+    private void PushFormIntoViewModel()
+    {
+        _vm.Model = ModelCombo.SelectedItem as ISpeechModel;
+        _vm.Backend = BackendCombo.SelectedItem as WhisperBackend;
+        _vm.MouseButton = (TriggerCombo.SelectedItem as PttTriggerOption)?.MouseButton;
+        _vm.MinClipText = MinClipBox.Text;
+        _vm.CpuThreadsText = (CpuThreadsCombo.SelectedItem as CpuThreadsOption)?.Value.ToString() ?? "0";
+        _vm.ShowIndicator = ShowIndicatorCheck.IsChecked;
+        _vm.BeamSearch = BeamSearchCheck.IsChecked;
+        _vm.AudioDevice = AudioDeviceCombo.SelectedItem as AudioDeviceOption;
+        _vm.GlossaryText = GlossaryBox.Text;
+    }
 
     private void HotkeyButton_Click(object sender, RoutedEventArgs e)
     {
@@ -132,59 +222,42 @@ internal partial class SettingsWindow : Window
         if (_vm.CaptureHotkey(e.Key, e.SystemKey))
         {
             UpdateHotkeyButton();
+            Refresh();
             e.Handled = true;
         }
     }
 
     private void UpdateHotkeyButton() => HotkeyButton.Content = _vm.HotkeyButtonLabel;
 
+    /// <summary>
+    /// Saves, then either relaunches the app (when a change needs it — see
+    /// <see cref="SettingsViewModel.RequiresRestart"/>) or just closes. A failed save keeps the window
+    /// open with a warning.
+    /// </summary>
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
-        if (TrySave())
+        PushFormIntoViewModel();
+        bool restart = _vm.RequiresRestart();
+
+        if (!_vm.TrySave())
+        {
+            MessageBox.Show(this, "Could not save settings. See the log for details.", "Bishop Flow",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (restart)
+        {
+            RestartRequested?.Invoke(this, EventArgs.Empty);
+        }
+        else
         {
             Close();
         }
     }
 
-    // Saves like the plain Save button, then asks the host to relaunch so settings that only bind at
-    // startup (hotkey, capture gate, model) take effect now rather than on the next manual restart.
-    // Only restarts on a successful save; a failed save keeps the window open with its error shown.
-    private void SaveAndRestartButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (TrySave())
-        {
-            RestartRequested?.Invoke(this, EventArgs.Empty);
-        }
-    }
-
-    /// <summary>
-    /// Pushes the live control values into the view-model and persists them. On failure shows a
-    /// warning and returns <c>false</c> so the caller leaves the window open.
-    /// </summary>
-    private bool TrySave()
-    {
-        _vm.Model = ModelCombo.SelectedItem as ISpeechModel;
-        _vm.Backend = BackendCombo.SelectedItem as WhisperBackend;
-        _vm.MouseButton = (TriggerCombo.SelectedItem as PttTriggerOption)?.MouseButton;
-        _vm.MinClipText = MinClipBox.Text;
-        _vm.CpuThreadsText = CpuThreadsBox.Text;
-        _vm.ShowIndicator = ShowIndicatorCheck.IsChecked;
-        _vm.BeamSearch = BeamSearchCheck.IsChecked;
-        _vm.AudioDevice = AudioDeviceCombo.SelectedItem as AudioDeviceOption;
-        _vm.GlossaryText = GlossaryBox.Text;
-
-        if (_vm.TrySave())
-        {
-            return true;
-        }
-
-        MessageBox.Show(this, "Could not save settings. See the log for details.", "Bishop Flow",
-            MessageBoxButton.OK, MessageBoxImage.Warning);
-        return false;
-    }
-
     // IsCancel only auto-closes a window opened with ShowDialog(); this window is modeless (Show()),
-    // so closing on Cancel needs an explicit handler, mirroring SaveButton_Click. Escape still works
-    // because IsCancel routes the Escape key to this button, which now also closes the window.
+    // so closing on Cancel needs an explicit handler. Escape still works because IsCancel routes the
+    // Escape key to this button.
     private void CancelButton_Click(object sender, RoutedEventArgs e) => Close();
 }

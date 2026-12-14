@@ -7,7 +7,7 @@ public class SettingsSavedEventArgsTests
     [Fact]
     public void Constructor_ExposesTheSuppliedSettingsAndGlossary()
     {
-        var settings = new AppSettings { Model = "tiny.en" };
+        var settings = new AppSettings { Model = "large-v3-turbo" };
         var glossary = new Glossary { Terms = ["MediatR", "CQRS"] };
 
         var args = new SettingsSavedEventArgs(settings, glossary);

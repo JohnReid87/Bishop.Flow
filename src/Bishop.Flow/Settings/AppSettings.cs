@@ -79,9 +79,9 @@ internal sealed record AppSettings
     public int MinimumClipDurationMs { get; init; } = DefaultMinimumClipDurationMs;
 
     /// <summary>
-    /// Speech model id — a Parakeet model (<c>parakeet-unified</c> / <c>parakeet-v2</c>) or a Whisper
-    /// one (<c>tiny.en</c> … <c>large-v3-turbo</c>); the model decides the engine. Unknown values fall
-    /// back to the default at load time.
+    /// Speech model id — <c>parakeet-unified</c> or Whisper's <c>large-v3-turbo</c>; the model decides
+    /// the engine. Unknown values (including models since dropped from the catalogue) fall back to the
+    /// default at load time.
     /// </summary>
     public string Model { get; init; } = DefaultModel;
 

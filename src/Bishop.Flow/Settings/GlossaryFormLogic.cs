@@ -31,6 +31,21 @@ internal static class GlossaryFormLogic
     }
 
     /// <summary>
+    /// The glossary hint for Parakeet, which boosts every term as a hotword (no prompt budget) at the
+    /// cost of slightly slower decoding while the glossary is non-empty.
+    /// </summary>
+    internal static string DescribeHotwords(string text)
+    {
+        int count = Parse(text).Count;
+        return count switch
+        {
+            0 => "Add terms, one per line, to bias dictation toward their spellings.",
+            1 => "1 term. Dictation is slightly slower with a glossary.",
+            _ => $"{count} terms. Dictation is slightly slower with a glossary.",
+        };
+    }
+
+    /// <summary>
     /// Describes the glossary box's term count against the prompt budget for the live hint. Reuses
     /// <see cref="GlossaryPrompt.Curate"/> so the UI and the transcriber agree on what "fits": when every
     /// term survives curation the hint reassures, and when the tail would be dropped it names how many

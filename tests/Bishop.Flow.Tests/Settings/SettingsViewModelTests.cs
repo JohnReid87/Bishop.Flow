@@ -130,7 +130,7 @@ public class SettingsViewModelTests : IDisposable
     {
         var vm = new SettingsViewModel(Settings(pttKey: 0x41), _store, _glossaryStore)
         {
-            Model = WhisperModel.TinyEn,
+            Model = WhisperModel.LargeV3Turbo,
             MinClipText = "500",
             CpuThreadsText = "6",
             ShowIndicator = false,
@@ -147,7 +147,7 @@ public class SettingsViewModelTests : IDisposable
         ok.Should().BeTrue();
         raised.Should().NotBeNull();
         raised!.Settings.PushToTalkKey.Should().Be(0x41);
-        raised.Settings.Model.Should().Be("tiny.en");
+        raised.Settings.Model.Should().Be("large-v3-turbo");
         raised.Settings.MinimumClipDurationMs.Should().Be(500);
         raised.Settings.CpuInferenceThreads.Should().Be(6);
         raised.Settings.ShowRecordingIndicator.Should().BeFalse();
@@ -185,6 +185,43 @@ public class SettingsViewModelTests : IDisposable
     [InlineData("Headset Microphone", "Headset Microphone")]
     public void DescribeAudioDevice_ReturnsDeviceNameOrDefaultLabel(string device, string expected)
         => SettingsViewModel.DescribeAudioDevice(device).Should().Be(expected);
+
+    [Fact]
+    public void RequiresRestart_UntouchedForm_IsFalse()
+    {
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+
+        vm.RequiresRestart().Should().BeFalse();
+    }
+
+    [Fact]
+    public void RequiresRestart_OnlyTheMicrophoneChanged_IsFalse()
+    {
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore)
+        {
+            AudioDevice = new AudioDeviceOption("Headset", "Headset Microphone"),
+        };
+
+        vm.RequiresRestart().Should().BeFalse();
+    }
+
+    [Fact]
+    public void RequiresRestart_ModelChanged_IsTrue()
+    {
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore) { Model = WhisperModel.LargeV3Turbo };
+
+        vm.RequiresRestart().Should().BeTrue();
+    }
+
+    [Fact]
+    public void RequiresRestart_CapturedNewHotkey_IsTrue()
+    {
+        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore);
+        vm.BeginHotkeyCapture();
+        vm.CaptureHotkey(Key.F9, Key.None);
+
+        vm.RequiresRestart().Should().BeTrue();
+    }
 
     private static AppSettings Settings(int pttKey = 0x5C) => new() { PushToTalkKey = pttKey };
 

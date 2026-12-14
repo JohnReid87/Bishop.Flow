@@ -12,6 +12,12 @@ namespace Bishop.Flow.Tests.Transcription;
 
 public class WhisperTranscriptionServiceTests
 {
+    // A small, quantized Whisper model as a fixture — no longer in the catalogue, but the service
+    // handles any WhisperModel, and these tests never download real weights.
+    private static readonly WhisperModel TestModel = new(
+        "small.en", "Whisper Small", Whisper.net.Ggml.GgmlType.SmallEn, "ggml-small.en-q5_1.bin", 182_000_000,
+        Whisper.net.Ggml.QuantizationType.Q5_1);
+
     [Fact]
     public async Task WarmUpAsync_CorruptModelFile_RaisesModelLoadFailedAndStaysNotReady()
     {
@@ -21,13 +27,13 @@ public class WhisperTranscriptionServiceTests
         var paths = new AppPaths(root, root);
         paths.EnsureDirectoriesExist();
         File.WriteAllBytes(
-            Path.Combine(paths.ModelsDirectory, WhisperModel.SmallEn.FileName),
+            Path.Combine(paths.ModelsDirectory, TestModel.FileName),
             new byte[] { 0x00, 0x01, 0x02, 0x03 }); // not a valid GGML model — FromPath throws.
 
         // The warm-up path is exercised through the narrow IStatusReporter seam — no TrayIconStateMachine
         // (or any tray machinery) needs constructing to test the service (card 68).
         var status = new RecordingStatusReporter();
-        var service = new WhisperTranscriptionService(status, paths, WhisperModel.SmallEn);
+        var service = new WhisperTranscriptionService(status, paths, TestModel);
         bool loadFailed = false;
         service.ModelLoadFailed += (_, _) => loadFailed = true;
 
@@ -72,10 +78,10 @@ public class WhisperTranscriptionServiceTests
         var paths = new AppPaths(root, root);
         paths.EnsureDirectoriesExist();
         File.WriteAllBytes(
-            Path.Combine(paths.ModelsDirectory, WhisperModel.SmallEn.FileName),
+            Path.Combine(paths.ModelsDirectory, TestModel.FileName),
             new byte[] { 0x00, 0x01, 0x02, 0x03 }); // not a valid GGML model — FromPath throws.
 
-        var service = new WhisperTranscriptionService(new RecordingStatusReporter(), paths, WhisperModel.SmallEn);
+        var service = new WhisperTranscriptionService(new RecordingStatusReporter(), paths, TestModel);
 
         try
         {
@@ -98,9 +104,9 @@ public class WhisperTranscriptionServiceTests
     {
         var paths = new AppPaths(Path.Combine(Path.GetTempPath(), "roaming"), Path.Combine(Path.GetTempPath(), "local"));
 
-        string modelPath = WhisperTranscriptionService.ResolveModelPath(paths, WhisperModel.SmallEn);
+        string modelPath = WhisperTranscriptionService.ResolveModelPath(paths, TestModel);
 
-        Path.GetFileName(modelPath).Should().Be(WhisperModel.SmallEn.FileName);
+        Path.GetFileName(modelPath).Should().Be(TestModel.FileName);
         Path.GetDirectoryName(modelPath).Should().Be(paths.ModelsDirectory);
     }
 
@@ -205,7 +211,7 @@ public class WhisperTranscriptionServiceTests
         var events = new List<ModelDownloadProgressEventArgs>();
         service.DownloadProgressChanged += (_, e) => events.Add(e);
 
-        long total = WhisperModel.SmallEn.SizeBytes;
+        long total = TestModel.SizeBytes;
 
         // Progress<T> captures SynchronizationContext.Current at construction and posts callbacks to
         // it. An inline context runs them synchronously, so the throttling is deterministic to assert.
@@ -228,7 +234,7 @@ public class WhisperTranscriptionServiceTests
         }
 
         events.Count.Should().Be(3);
-        events.Should().AllSatisfy(e => e.ModelId.Should().Be(WhisperModel.SmallEn.Id));
+        events.Should().AllSatisfy(e => e.ModelId.Should().Be(TestModel.Id));
         events.Should().AllSatisfy(e => e.TotalBytes.Should().Be(total));
         events.ConvertAll(e => e.BytesReceived).Should().Equal(new long[] { 0, total / 50, total });
     }
@@ -238,7 +244,7 @@ public class WhisperTranscriptionServiceTests
     {
         // A model with no known size can't yield a percentage, so the throttle pins percent at 0 and
         // only the first report gets through — guarding the total > 0 branch against a divide-by-zero.
-        var model = WhisperModel.SmallEn with { SizeBytes = 0 };
+        var model = TestModel with { SizeBytes = 0 };
         var service = new WhisperTranscriptionService(new RecordingStatusReporter(), NewPaths(), model);
         var events = new List<ModelDownloadProgressEventArgs>();
         service.DownloadProgressChanged += (_, e) => events.Add(e);
@@ -276,7 +282,7 @@ public class WhisperTranscriptionServiceTests
         var events = new List<ModelDownloadProgressEventArgs>();
         service.DownloadProgressChanged += (_, e) => events.Add(e);
 
-        long total = WhisperModel.SmallEn.SizeBytes;
+        long total = TestModel.SizeBytes;
         long bucketBase = total / 20; // ~5%; the +1-byte offsets below stay inside the same integer percent.
 
         long clock = 0;
@@ -308,7 +314,7 @@ public class WhisperTranscriptionServiceTests
         // The _disposed guard at the top of WarmUpAsync must short-circuit a warm-up requested after
         // Dispose: no download is started, no tray transition happens, and the service stays not-ready.
         var status = new RecordingStatusReporter();
-        var service = new WhisperTranscriptionService(status, NewPaths(), WhisperModel.SmallEn);
+        var service = new WhisperTranscriptionService(status, NewPaths(), TestModel);
         bool downloadStarted = false;
         service.DownloadStarted += (_, _) => downloadStarted = true;
 
@@ -370,7 +376,7 @@ public class WhisperTranscriptionServiceTests
         // processor with an observable Disposed flag lets us assert the behaviour without a mock.
         var fake = new FakeWhisperProcessor();
         var service = new WhisperTranscriptionService(
-            new RecordingStatusReporter(), NewPaths(), WhisperModel.SmallEn, fake);
+            new RecordingStatusReporter(), NewPaths(), TestModel, fake);
 
         service.Dispose();
 
@@ -378,7 +384,7 @@ public class WhisperTranscriptionServiceTests
     }
 
     private static WhisperTranscriptionService NewService() =>
-        new(new RecordingStatusReporter(), NewPaths(), WhisperModel.SmallEn);
+        new(new RecordingStatusReporter(), NewPaths(), TestModel);
 
     private static AppPaths NewPaths() =>
         new(Path.Combine(Path.GetTempPath(), "roaming"), Path.Combine(Path.GetTempPath(), "local"));

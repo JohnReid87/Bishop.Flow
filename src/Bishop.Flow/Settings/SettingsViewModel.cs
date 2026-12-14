@@ -23,10 +23,18 @@ internal sealed class SettingsViewModel
     // so a settings save doesn't reset it to false and lose it on the next launch.
     private readonly bool _discordModeEnabled;
 
-    public SettingsViewModel(AppSettings settings, SettingsStore store, GlossaryStore glossaryStore)
+    // The settings and glossary as they were when the window opened — what the running app is using —
+    // so the window can tell whether the user's edits need a restart to apply.
+    private readonly AppSettings _saved;
+    private readonly IReadOnlyList<string> _savedTerms;
+
+    public SettingsViewModel(
+        AppSettings settings, SettingsStore store, GlossaryStore glossaryStore, IReadOnlyList<string>? savedTerms = null)
     {
         _store = store;
         _glossaryStore = glossaryStore;
+        _saved = settings;
+        _savedTerms = savedTerms ?? [];
 
         PttKey = settings.PushToTalkKey;
         MouseButton = settings.PushToTalkTrigger.MouseButton;
@@ -122,10 +130,7 @@ internal sealed class SettingsViewModel
     /// </summary>
     public bool TrySave()
     {
-        var settings = SettingsFormLogic.BuildSettings(
-            PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText, Backend,
-            MouseButton, BeamSearch);
-
+        AppSettings settings = BuildSettings();
         var glossary = new Glossary { Terms = GlossaryFormLogic.Parse(GlossaryText) };
 
         try
@@ -146,6 +151,19 @@ internal sealed class SettingsViewModel
             return false;
         }
     }
+
+    /// <summary>
+    /// Whether the current form values differ from the open-time settings in a way that needs an app
+    /// restart (see <see cref="SettingsFormLogic.RequiresRestart"/>). Drives the Save button's label
+    /// and whether Save relaunches the app.
+    /// </summary>
+    public bool RequiresRestart() =>
+        SettingsFormLogic.RequiresRestart(_saved, BuildSettings(), _savedTerms, GlossaryFormLogic.Parse(GlossaryText));
+
+    private AppSettings BuildSettings() =>
+        SettingsFormLogic.BuildSettings(
+            PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText, Backend,
+            MouseButton, BeamSearch);
 
     /// <summary>
     /// The log-friendly label for a chosen audio device: the empty string (system default) reads as

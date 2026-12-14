@@ -83,7 +83,7 @@ public sealed class ParakeetTranscriptionServiceTests : IDisposable
     {
         var (model, files) = FakeModel();
         using var http = new HttpClient(new FakeHandler(files));
-        using var service = new ParakeetTranscriptionService(new RecordingStatusReporter(), _paths, model, 1, http);
+        using var service = new ParakeetTranscriptionService(new RecordingStatusReporter(), _paths, model, 1, http: http);
         string directory = ParakeetTranscriptionService.ResolveModelDirectory(_paths, model);
 
         await service.DownloadModelAsync(directory);
@@ -99,7 +99,7 @@ public sealed class ParakeetTranscriptionServiceTests : IDisposable
         var (model, files) = FakeModel();
         files["encoder.int8.onnx"] = "encoder-bytez"; // same length, different hash
         using var http = new HttpClient(new FakeHandler(files));
-        using var service = new ParakeetTranscriptionService(new RecordingStatusReporter(), _paths, model, 1, http);
+        using var service = new ParakeetTranscriptionService(new RecordingStatusReporter(), _paths, model, 1, http: http);
         string directory = ParakeetTranscriptionService.ResolveModelDirectory(_paths, model);
 
         await FluentActions.Awaiting(() => service.DownloadModelAsync(directory))
@@ -115,7 +115,7 @@ public sealed class ParakeetTranscriptionServiceTests : IDisposable
         var (model, _) = FakeModel();
         using var http = new HttpClient(new FakeHandler([])); // every request 404s
         var status = new RecordingStatusReporter();
-        using var service = new ParakeetTranscriptionService(status, _paths, model, 1, http);
+        using var service = new ParakeetTranscriptionService(status, _paths, model, 1, http: http);
         bool started = false, failed = false;
         service.DownloadStarted += (_, _) => started = true;
         service.ModelDownloadFailed += (_, _) => failed = true;
@@ -148,14 +148,14 @@ public sealed class ParakeetTranscriptionServiceTests : IDisposable
 
     [Theory]
     [InlineData("parakeet-unified", typeof(ParakeetTranscriptionService))]
-    [InlineData("parakeet-v2", typeof(ParakeetTranscriptionService))]
-    [InlineData("small.en", typeof(WhisperTranscriptionService))]
+    [InlineData("large-v3-turbo", typeof(WhisperTranscriptionService))]
+    [InlineData("small.en", typeof(ParakeetTranscriptionService))] // dropped model → the default
     public void CreateTranscription_PicksTheEngineFromTheModel(string modelId, Type expected)
     {
         var settings = new AppSettings { Model = modelId };
 
         using ILocalTranscriptionService service = AppBootstrapper.CreateTranscription(
-            new RecordingStatusReporter(), _paths, settings, GlossaryPrompt.StylePrompt, 1);
+            new RecordingStatusReporter(), _paths, settings, ["MediatR"], 1);
 
         service.Should().BeOfType(expected);
     }

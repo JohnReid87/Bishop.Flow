@@ -31,6 +31,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     private readonly AppPaths _paths;
     private readonly ParakeetModel _model;
     private readonly int _inferenceThreads;
+    private readonly IReadOnlyList<string> _glossaryTerms;
     private readonly HttpClient _http;
 
     // The recognizer is not documented as safe for concurrent decodes; serialize like the Whisper path.
@@ -44,14 +45,24 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     private volatile bool _disposed;
 
     /// <param name="inferenceThreads">CPU threads for decoding — the resolved performance-core count.</param>
+    /// <param name="glossaryTerms">
+    /// Glossary terms to boost as hotwords (see <see cref="ParakeetHotwords"/>). Empty keeps the faster
+    /// greedy decoder; any terms switch to beam search, which hotwords require.
+    /// </param>
     /// <param name="http">Test seam for the model download; production uses a shared client.</param>
     public ParakeetTranscriptionService(
-        IStatusReporter status, AppPaths paths, ParakeetModel model, int inferenceThreads, HttpClient? http = null)
+        IStatusReporter status,
+        AppPaths paths,
+        ParakeetModel model,
+        int inferenceThreads,
+        IReadOnlyList<string>? glossaryTerms = null,
+        HttpClient? http = null)
     {
         _status = status;
         _paths = paths;
         _model = model;
         _inferenceThreads = Math.Max(1, inferenceThreads);
+        _glossaryTerms = glossaryTerms ?? [];
         _http = http ?? DefaultHttp;
     }
 
@@ -127,7 +138,8 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             // user's first press.
             _recognizer = await Task.Run(() =>
             {
-                var recognizer = new OfflineRecognizer(BuildConfig(directory, _inferenceThreads));
+                string? hotwordsFile = ParakeetHotwords.Prepare(directory, _glossaryTerms);
+                var recognizer = new OfflineRecognizer(BuildConfig(directory, _inferenceThreads, hotwordsFile));
                 using OfflineStream stream = recognizer.CreateStream();
                 stream.AcceptWaveform(16000, new float[16000]);
                 recognizer.Decode(stream);
@@ -143,7 +155,10 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             return;
         }
 
-        string backend = $"CPU (sherpa-onnx, {_inferenceThreads} threads)";
+        int hotwords = ParakeetHotwords.FormatTerms(_glossaryTerms).Count;
+        string backend = hotwords > 0
+            ? $"CPU (sherpa-onnx, {_inferenceThreads} threads) · {hotwords} glossary {(hotwords == 1 ? "term" : "terms")}"
+            : $"CPU (sherpa-onnx, {_inferenceThreads} threads)";
         Log.Information("Parakeet inference backend: {Backend}", backend);
         _backendResolved.TrySetResult(backend);
 
@@ -153,8 +168,12 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         ModelReady?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>The sherpa-onnx recognizer configuration for a NeMo TDT transducer in <paramref name="directory"/>.</summary>
-    internal static OfflineRecognizerConfig BuildConfig(string directory, int threads)
+    /// <summary>
+    /// The sherpa-onnx recognizer configuration for a NeMo TDT transducer in <paramref name="directory"/>.
+    /// With a <paramref name="hotwordsFile"/> it decodes with modified beam search (the only decoder
+    /// sherpa-onnx applies hotwords in — ~0.4 s slower a clip); without one, greedy search.
+    /// </summary>
+    internal static OfflineRecognizerConfig BuildConfig(string directory, int threads, string? hotwordsFile = null)
     {
         var config = new OfflineRecognizerConfig();
         config.FeatConfig.SampleRate = 16000;
@@ -168,6 +187,17 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         config.ModelConfig.Provider = "cpu";
         config.ModelConfig.Debug = 0;
         config.DecodingMethod = "greedy_search";
+
+        if (hotwordsFile is not null)
+        {
+            config.DecodingMethod = "modified_beam_search";
+            config.MaxActivePaths = 4;
+            config.ModelConfig.ModelingUnit = "bpe";
+            config.ModelConfig.BpeVocab = Path.Combine(directory, ParakeetHotwords.BpeVocabFileName);
+            config.HotwordsFile = hotwordsFile;
+            config.HotwordsScore = ParakeetHotwords.Score;
+        }
+
         return config;
     }
 

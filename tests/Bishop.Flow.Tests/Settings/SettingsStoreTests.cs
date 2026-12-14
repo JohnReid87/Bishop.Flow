@@ -59,7 +59,7 @@ public class SettingsStoreTests : IDisposable
         {
             PushToTalkKey = 0x41,
             MinimumClipDurationMs = 500,
-            Model = "tiny.en",
+            Model = "large-v3-turbo",
             ShowRecordingIndicator = false,
             AudioDevice = "Microphone (Headset)",
         };
@@ -70,7 +70,7 @@ public class SettingsStoreTests : IDisposable
         result.Status.Should().Be(JsonFileLoadStatus.Loaded);
         result.Value.PushToTalkKey.Should().Be(0x41);
         result.Value.MinimumClipDurationMs.Should().Be(500);
-        result.Value.Model.Should().Be("tiny.en");
+        result.Value.Model.Should().Be("large-v3-turbo");
         result.Value.ShowRecordingIndicator.Should().BeFalse();
         result.Value.AudioDevice.Should().Be("Microphone (Headset)");
     }

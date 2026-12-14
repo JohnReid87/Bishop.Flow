@@ -12,6 +12,9 @@ namespace Bishop.Flow.Settings;
 /// </summary>
 internal sealed record PttTriggerOption(string DisplayName, PttMouseButton? MouseButton);
 
+/// <summary>One entry in the CPU-threads dropdown: a label and the persisted value (<c>0</c> = auto).</summary>
+internal sealed record CpuThreadsOption(string DisplayName, int Value);
+
 /// <summary>
 /// View-independent logic backing <see cref="SettingsWindow"/>: the pure functions that resolve the
 /// audio-device selection, label hotkeys, and turn raw form values into a persisted
@@ -51,13 +54,71 @@ internal static class SettingsFormLogic
     internal static (List<PttTriggerOption> Options, PttTriggerOption Selected) ResolveTriggerSelection(
         PttMouseButton? savedMouseButton)
     {
-        var options = new List<PttTriggerOption> { new("Keyboard key (bound above)", null) };
+        var options = new List<PttTriggerOption> { new("Keyboard key", null) };
         options.AddRange(PttMouseButton.All.Select(button => new PttTriggerOption(button.DisplayName, button)));
 
         PttTriggerOption selected =
             options.FirstOrDefault(option => option.MouseButton?.Id == savedMouseButton?.Id) ?? options[0];
 
         return (options, selected);
+    }
+
+    /// <summary>
+    /// The one-line description shown under the model dropdown: what the model is good at and where it
+    /// runs, plus its download size.
+    /// </summary>
+    internal static string DescribeModel(ISpeechModel model)
+    {
+        string summary = model.Id switch
+        {
+            "parakeet-unified" => "Most accurate on fast or noisy speech. Runs on the CPU on any machine.",
+            "large-v3-turbo" => "The fastest option on an NVIDIA GPU. Very slow without one.",
+            _ => model is ParakeetModel ? "Runs on the CPU." : "Whisper model.",
+        };
+
+        return $"{summary} {FormatDownloadSize(model.SizeBytes)} download.";
+    }
+
+    /// <summary>Formats a byte count as e.g. "660 MB" or "1.6 GB" (decimal units, matching the tray).</summary>
+    internal static string FormatDownloadSize(long bytes) =>
+        bytes >= 1_000_000_000 ? $"{bytes / 1_000_000_000.0:0.0} GB" : $"{bytes / 1_000_000} MB";
+
+    /// <summary>
+    /// Builds the CPU-threads dropdown — "Auto" (persisted as <c>0</c>) then 1…<paramref name="processorCount"/>
+    /// — and selects <paramref name="saved"/>. "Auto" names the count it resolves to when detection
+    /// succeeded. A saved value beyond the processor count (e.g. settings copied from a bigger machine)
+    /// is kept as an extra entry so it round-trips through Save unchanged.
+    /// </summary>
+    internal static (List<CpuThreadsOption> Options, CpuThreadsOption Selected) ResolveCpuThreadsSelection(
+        int saved, int processorCount, int? autoResolvesTo)
+    {
+        string auto = autoResolvesTo is int n && n > 0 ? $"Auto ({n} performance cores)" : "Auto";
+        var options = new List<CpuThreadsOption> { new(auto, 0) };
+        options.AddRange(Enumerable.Range(1, Math.Max(1, processorCount)).Select(i => new CpuThreadsOption($"{i}", i)));
+        if (saved > processorCount)
+        {
+            options.Add(new CpuThreadsOption($"{saved}", saved));
+        }
+
+        CpuThreadsOption selected = options.FirstOrDefault(o => o.Value == Math.Max(0, saved)) ?? options[0];
+        return (options, selected);
+    }
+
+    /// <summary>
+    /// Whether saving <paramref name="edited"/> over <paramref name="saved"/> needs an app restart to take
+    /// effect. Only the microphone is read live; every other setting binds at startup — including the
+    /// glossary, which becomes Whisper's prompt or Parakeet's hotwords when the model loads.
+    /// </summary>
+    internal static bool RequiresRestart(
+        AppSettings saved, AppSettings edited, IReadOnlyList<string> savedTerms, IReadOnlyList<string> editedTerms)
+    {
+        // Record equality over every persisted field, with the one live setting neutralised.
+        if (saved with { AudioDevice = edited.AudioDevice } != edited)
+        {
+            return true;
+        }
+
+        return !savedTerms.SequenceEqual(editedTerms);
     }
 
     /// <summary>Renders a virtual-key code as a readable label for the bind button.</summary>

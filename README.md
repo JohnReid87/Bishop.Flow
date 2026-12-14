@@ -64,13 +64,13 @@ redist DLLs are missing — re-run `install.ps1`. See
 2. **Capture** — NAudio records the clip while the key is held, from the system
    default microphone or a specific input device chosen in Settings.
 3. **Transcribe** — a local model converts the audio to text. The default, NVIDIA
-   Parakeet, runs on the CPU through sherpa-onnx on any machine. Whisper models run on
-   the GPU (CUDA on NVIDIA, Vulkan on an Intel/AMD integrated GPU) when available and
-   fall back to CPU otherwise. The model is warmed up at startup so the first
+   Parakeet, runs on the CPU through sherpa-onnx on any machine. The Whisper model runs
+   on the GPU (CUDA on NVIDIA, Vulkan on an Intel/AMD integrated GPU) when available and
+   falls back to CPU otherwise. The model is warmed up at startup so the first
    dictation isn't slow.
-4. **Glossary** — for Whisper models, a list of terms primes the decoder toward the
-   correct spellings (e.g. .NET, MediatR, EF Core) before transcription. Parakeet
-   doesn't use the glossary yet.
+4. **Glossary** — a list of terms biases transcription toward the correct spellings
+   (e.g. .NET, MediatR, EF Core): Parakeet boosts them as hotwords while decoding, and
+   Whisper is primed with them as a prompt.
 5. **Inject** — the transcribed text is placed on the clipboard and a synthesized
    Ctrl+V pastes it into the focused app; the previous clipboard contents are
    restored a moment later.
@@ -83,8 +83,11 @@ before it reaches the model.
 ## Settings
 
 Open **Settings** from the tray icon's menu to configure the app. The window is
-resizable, with a glossary editor that grows to fill it. Settings are persisted
-to `%APPDATA%\Bishop\Flow\settings\settings.json`.
+grouped into Dictation, Speech model, Glossary and a collapsed Advanced section;
+Whisper-only options appear only while the Whisper model is selected. Only the
+microphone applies live — when a change needs a restart, the Save button reads
+**Save & restart** and relaunches the app. Settings are persisted to
+`%APPDATA%\Bishop\Flow\settings\settings.json`.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -97,28 +100,34 @@ to `%APPDATA%\Bishop\Flow\settings\settings.json`.
 ### Models
 
 Pick the model in Settings; the model decides the engine. A model downloads on first use.
-All models are English (the multilingual `large-v3-turbo` weights are run English-only).
+Both are English (the multilingual `large-v3-turbo` weights are run English-only).
 
 | Model | Engine | Best for |
 |---|---|---|
 | `parakeet-unified` | Parakeet (CPU) | **The default** — the most accurate on fast and noisy speech, ~0.4 s a clip on 8 CPU threads |
-| `parakeet-v2` | Parakeet (CPU) | Slightly better on clean speech, with more reliable end-of-sentence punctuation |
-| `tiny.en` | Whisper | Fastest Whisper, lowest accuracy |
-| `base.en` | Whisper | Balanced speed and accuracy |
-| `small.en` | Whisper | Accurate Whisper on CPU, downloaded as the `q5_1` quantized variant |
-| `medium.en` | Whisper | High accuracy; slow, best on a GPU |
-| `large-v3-turbo` | Whisper | The fastest option on an NVIDIA GPU (~0.2 s a clip) |
+| `large-v3-turbo` | Whisper | The fastest option on an NVIDIA GPU (~0.2 s a clip); very slow on a CPU |
 
 In a Dec 2026 benchmark Parakeet beat every Whisper model on the CPU (Whisper Small: ~2.4 s a clip
 at roughly twice the error rate) and matched or beat `large-v3-turbo` on an RTX 4080 for accuracy —
-see `spikes/AsrBench/FINDINGS.md` on the `spike/asr-models` branch.
+see `spikes/AsrBench/FINDINGS.md` on the `spike/asr-models` branch. Parakeet v2 and Whisper
+Tiny/Base/Small/Medium were dropped as a result; a saved setting naming one of them now loads
+Parakeet Unified (logged at startup). Their downloaded files are left in
+`%LOCALAPPDATA%\Bishop\Flow\models` and can be deleted by hand.
 
 ### Glossary
 
-The glossary primes the transcriber toward domain terms it would otherwise
+The glossary biases the transcriber toward domain terms it would otherwise
 mis-spell. It ships with a set of common .NET terms and is editable from the
-Settings window; the term count and a token-budget hint are shown there. It is
-stored at `%APPDATA%\Bishop\Flow\glossary\glossary.json`.
+Settings window; editing it restarts the app. It is stored at
+`%APPDATA%\Bishop\Flow\glossary\glossary.json`.
+
+- **Parakeet** boosts each term as a sherpa-onnx *hotword* during beam-search decoding, at a fixed
+  strength (`ParakeetHotwords.Score`). In testing, stronger boosts started forcing glossary terms
+  into ordinary speech, so it isn't configurable. Hotwords cost roughly 0.4 s a clip, so with an
+  empty glossary Parakeet keeps the faster greedy decoder. Terms the model's tokenizer can't spell
+  (e.g. `C#`, accented or non-Latin text) are skipped.
+- **Whisper** is primed with the terms as a decoder prompt, which has a token budget; Settings
+  shows how many terms fit.
 
 ### Discord Mode
 

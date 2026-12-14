@@ -40,17 +40,12 @@ internal static class AppBootstrapper
             TimeSpan.FromMilliseconds(Math.Max(0, settings.MinimumClipDurationMs)),
             audioDeviceProvider);
 
-        // The glossary primes Whisper's decoder toward .NET spellings. With no glossary, a short
-        // conversational style prompt still primes it toward plain punctuated prose (rather than the
-        // subtitle conventions an unprompted decode drifts into).
-        string glossaryPrompt = GlossaryPrompt.Build(glossary.Terms) ?? GlossaryPrompt.StylePrompt;
-
         // Resolve the CPU inference thread count once at startup: the configured override, or the
         // performance-core count on hybrid CPUs (falling back to the logical count when detection fails).
         int inferenceThreads = WhisperTranscriptionService.ResolveInferenceThreads(
             settings.CpuInferenceThreads, ProcessorTopology.PerformanceCoreCount());
         ILocalTranscriptionService transcription = CreateTranscription(
-            status, paths, settings, glossaryPrompt, inferenceThreads);
+            status, paths, settings, glossary.Terms, inferenceThreads);
 
         DictationPipeline pipeline = AssemblePipeline(
             capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground);
@@ -59,25 +54,32 @@ internal static class AppBootstrapper
     }
 
     /// <summary>
-    /// Picks the engine from the configured model: a Parakeet model runs on sherpa-onnx (CPU), a Whisper
-    /// model on Whisper.net with the configured backend, beam setting and glossary prompt. Parakeet has no
-    /// Whisper-style prompt, so the glossary doesn't apply to it yet (sherpa-onnx hotwords are the
-    /// candidate replacement); a non-empty glossary is logged so that isn't silent.
+    /// Picks the engine from the configured model: a Parakeet model runs on sherpa-onnx (CPU) with the
+    /// glossary as hotwords; a Whisper model on Whisper.net with the configured backend, beam setting and
+    /// the glossary as its decoder prompt. A saved model that's no longer offered falls back to the
+    /// default, logged so the switch isn't silent.
     /// </summary>
     internal static ILocalTranscriptionService CreateTranscription(
-        IStatusReporter status, AppPaths paths, AppSettings settings, string glossaryPrompt, int inferenceThreads)
+        IStatusReporter status, AppPaths paths, AppSettings settings, IReadOnlyList<string> glossaryTerms,
+        int inferenceThreads)
     {
+        if (SpeechModels.Find(settings.Model) is null)
+        {
+            Serilog.Log.Warning(
+                "Speech model {Configured} is not offered; using {Default}",
+                settings.Model, SpeechModels.Default.Id);
+        }
+
         switch (SpeechModels.FromId(settings.Model))
         {
             case ParakeetModel parakeet:
-                if (!string.Equals(glossaryPrompt, GlossaryPrompt.StylePrompt, StringComparison.Ordinal))
-                {
-                    Serilog.Log.Information("Glossary terms are not applied with Parakeet models (Whisper only)");
-                }
-
-                return new ParakeetTranscriptionService(status, paths, parakeet, inferenceThreads);
+                return new ParakeetTranscriptionService(status, paths, parakeet, inferenceThreads, glossaryTerms);
 
             case WhisperModel whisper:
+                // The glossary primes Whisper's decoder toward .NET spellings. With no glossary, a short
+                // conversational style prompt still primes it toward plain punctuated prose (rather than
+                // the subtitle conventions an unprompted decode drifts into).
+                string glossaryPrompt = GlossaryPrompt.Build(glossaryTerms) ?? GlossaryPrompt.StylePrompt;
                 return new WhisperTranscriptionService(
                     status, paths, whisper, glossaryPrompt, inferenceThreads,
                     WhisperBackend.FromId(settings.InferenceBackend), settings.BeamSearchEnabled);

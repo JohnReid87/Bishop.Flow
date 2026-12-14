@@ -25,10 +25,12 @@ The model chosen in Settings decides the engine (`SpeechModels.FromId`, switched
   sherpa-onnx (`ParakeetTranscriptionService`). Model files download per-file from a Hugging Face
   repo pinned to an exact commit, each `.onnx` SHA-256-verified before it is moved into place. No
   CUDA, cuDNN or Vulkan runtime is involved; the NuGet package is CPU-only by design (the CUDA build
-  gave the int8 models no speed-up in benchmarking). The glossary is not applied (no prompt
-  equivalent yet — sherpa-onnx hotwords are the candidate).
-- **Whisper** (`WhisperModel`) — Whisper.net with the GPU runtimes below. The GPU, beam-search and
-  backend settings apply to Whisper only.
+  gave the int8 models no speed-up in benchmarking). The glossary becomes sherpa-onnx hotwords
+  (`ParakeetHotwords`): a non-empty glossary switches decoding to `modified_beam_search` with a
+  generated `hotwords.txt` and a `bpe.vocab` derived from `tokens.txt`, written beside the model.
+- **Whisper** (`WhisperModel`, only `large-v3-turbo` is offered) — Whisper.net with the GPU runtimes
+  below. The glossary becomes its decoder prompt. The GPU, beam-search and backend settings apply to
+  Whisper only.
 
 ## GPU acceleration (CUDA & Vulkan) — Whisper only
 

@@ -4,175 +4,276 @@
         Title="Bishop Flow Settings"
         Icon="pack://application:,,,/Assets/icon-dictation.ico"
         Style="{StaticResource {x:Type Window}}"
-        Width="420"
-        Height="590"
-        MinWidth="380"
-        MinHeight="480"
-        ResizeMode="CanResize"
+        Width="460"
+        MinWidth="400"
+        SizeToContent="Height"
+        ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True">
-    <Grid Margin="16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
+    <Window.Resources>
+        <!-- Small upper-case section headings. -->
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,20,0,10" />
+        </Style>
 
-        <TextBlock Grid.Row="0" Grid.Column="0"
-                   Text="Push-to-talk key"
-                   VerticalAlignment="Center"
-                   Margin="0,0,12,12" />
-        <Button Grid.Row="0" Grid.Column="1"
-                x:Name="HotkeyButton"
-                Margin="0,0,0,12"
-                Padding="8,4"
-                Click="HotkeyButton_Click" />
+        <!-- Field labels in the left column. -->
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,16,0" />
+        </Style>
 
-        <TextBlock Grid.Row="1" Grid.Column="0"
-                   Text="Push-to-talk trigger"
-                   VerticalAlignment="Center"
-                   Margin="0,0,12,12" />
-        <ComboBox Grid.Row="1" Grid.Column="1"
-                  x:Name="TriggerCombo"
-                  DisplayMemberPath="DisplayName"
-                  Margin="0,0,0,12"
-                  ToolTip="Hold the keyboard key bound above, or a mouse button (e.g. Mouse Button 4). Takes effect after restart." />
+        <!-- Secondary text under a field (descriptions, hints, status). -->
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,6,0,0" />
+        </Style>
 
-        <TextBlock Grid.Row="2" Grid.Column="0"
-                   Text="Model"
-                   VerticalAlignment="Center"
-                   Margin="0,0,12,12" />
-        <ComboBox Grid.Row="2" Grid.Column="1"
-                  x:Name="ModelCombo"
-                  DisplayMemberPath="DisplayName"
-                  Margin="0,0,0,12"
-                  ToolTip="Parakeet runs on the CPU and is the most accurate choice on any machine. Whisper models use the GPU when one is available. A new model downloads on first use. Takes effect after restart." />
+        <!-- Spacing between rows inside a section. -->
+        <Style x:Key="Row" TargetType="Grid">
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
 
-        <TextBlock Grid.Row="3" Grid.Column="0"
-                   Text="Input device"
-                   VerticalAlignment="Center"
-                   Margin="0,0,12,12" />
-        <ComboBox Grid.Row="3" Grid.Column="1"
-                  x:Name="AudioDeviceCombo"
-                  DisplayMemberPath="DisplayName"
-                  Margin="0,0,0,12"
-                  ToolTip="The microphone dictation captures from. Applies on the next push-to-talk — no restart needed." />
+        <!-- A chrome-less "▸ Advanced" disclosure in the app's dark palette (WPF's default Expander
+             header draws light Aero chrome). -->
+        <Style x:Key="Disclosure" TargetType="Expander">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <StackPanel>
+                            <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                          Content="{TemplateBinding Header}"
+                                          Cursor="Hand"
+                                          HorizontalAlignment="Left">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                                            <TextBlock x:Name="Arrow" Text="▸" Width="14"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <ContentPresenter VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Arrow" Property="Text" Value="▾" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="Body" Visibility="Collapsed" Margin="0,12,0,0" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="Body" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
 
-        <TextBlock Grid.Row="4" Grid.Column="0"
-                   Text="Min clip (ms)"
-                   VerticalAlignment="Center"
-                   Margin="0,0,12,12" />
-        <TextBox Grid.Row="4" Grid.Column="1"
-                 x:Name="MinClipBox"
-                 Margin="0,0,0,12"
-                 Padding="4,2" />
+    <DockPanel>
+        <!-- Footer: Cancel / Save. Save's label becomes "Save & restart" when a change needs one. -->
+        <Border DockPanel.Dock="Bottom"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="20,12">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Cancel"
+                            MinWidth="88"
+                            Padding="10,5"
+                            Margin="0,0,8,0"
+                            IsCancel="True"
+                            Click="CancelButton_Click" />
+                    <Button x:Name="SaveButton"
+                            Content="Save"
+                            MinWidth="88"
+                            Padding="10,5"
+                            IsDefault="True"
+                            Click="SaveButton_Click" />
+                </StackPanel>
+                <TextBlock x:Name="RestartHint"
+                           Style="{StaticResource Hint}"
+                           Margin="0,0,12,0"
+                           VerticalAlignment="Center"
+                           Text="Bishop Flow will restart to apply this."
+                           Visibility="Hidden" />
+            </DockPanel>
+        </Border>
 
-        <TextBlock Grid.Row="5" Grid.Column="0"
-                   Text="CPU threads"
-                   VerticalAlignment="Center"
-                   Margin="0,0,12,12" />
-        <TextBox Grid.Row="5" Grid.Column="1"
-                 x:Name="CpuThreadsBox"
-                 Margin="0,0,0,12"
-                 Padding="4,2"
-                 ToolTip="Threads for CPU inference. 0 = auto (performance-core count). Takes effect after restart." />
+        <StackPanel Margin="20,0,20,16" Grid.IsSharedSizeScope="True">
 
-        <TextBlock Grid.Row="6" Grid.Column="0"
-                   Text="Glossary"
-                   VerticalAlignment="Top"
-                   Margin="0,2,12,12" />
-        <TextBox Grid.Row="6" Grid.Column="1"
-                 x:Name="GlossaryBox"
-                 MinHeight="120"
-                 VerticalAlignment="Stretch"
-                 Margin="0,0,0,12"
-                 Padding="4,2"
-                 AcceptsReturn="True"
-                 TextWrapping="NoWrap"
-                 VerticalScrollBarVisibility="Auto"
-                 HorizontalScrollBarVisibility="Auto"
-                 TextChanged="GlossaryBox_TextChanged"
-                 ToolTip="One term per line — spellings to bias dictation toward (e.g. MediatR, CQRS). Whisper models only for now." />
+            <!-- DICTATION -->
+            <TextBlock Style="{StaticResource SectionHeader}" Text="DICTATION" />
 
-        <TextBlock Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2"
-                   x:Name="GlossaryHint"
-                   TextWrapping="Wrap"
-                   Foreground="{StaticResource MutedBrush}"
-                   Margin="0,0,0,12" />
+            <Grid Style="{StaticResource Row}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource FieldLabel}" Text="Push-to-talk" />
+                <ComboBox Grid.Column="1"
+                          x:Name="TriggerCombo"
+                          DisplayMemberPath="DisplayName"
+                          SelectionChanged="OnFormChanged"
+                          ToolTip="Hold a keyboard key or a mouse button to dictate." />
+            </Grid>
 
-        <CheckBox Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="2"
-                  x:Name="ShowIndicatorCheck"
-                  Content="Show recording indicator"
-                  Margin="0,0,0,12"
-                  ToolTip="Show a pulsing dot near the mouse pointer while dictation is live." />
+            <Grid x:Name="KeyRow" Style="{StaticResource Row}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource FieldLabel}" Text="Key" />
+                <Button Grid.Column="1"
+                        x:Name="HotkeyButton"
+                        HorizontalContentAlignment="Left"
+                        Padding="8,4"
+                        Click="HotkeyButton_Click"
+                        ToolTip="Click, then press the key to hold for dictation. Escape cancels." />
+            </Grid>
 
-        <CheckBox Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2"
-                  x:Name="BeamSearchCheck"
-                  Content="Beam search (Whisper only; slower)"
-                  Margin="0,0,0,12"
-                  ToolTip="Whisper models only. Decode with beam search instead of greedy. Adds latency and, in benchmarking, made no measurable difference on Large v3 Turbo. Takes effect after restart." />
+            <Grid Style="{StaticResource Row}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource FieldLabel}" Text="Microphone" />
+                <ComboBox Grid.Column="1"
+                          x:Name="AudioDeviceCombo"
+                          DisplayMemberPath="DisplayName"
+                          SelectionChanged="OnFormChanged"
+                          ToolTip="The microphone dictation captures from. Applies straight away." />
+            </Grid>
 
-        <TextBlock Grid.Row="10" Grid.Column="0"
-                   Text="Inference backend"
-                   VerticalAlignment="Center"
-                   Margin="0,0,12,12" />
-        <TextBlock Grid.Row="10" Grid.Column="1"
-                   x:Name="BackendLabel"
-                   Text="Detecting…"
-                   VerticalAlignment="Center"
-                   Margin="0,0,0,12"
-                   ToolTip="Which backend the speech engine loaded. Parakeet always runs on the CPU. For Whisper, a silent CPU fallback on a GPU machine usually means the CUDA redist DLLs are missing." />
+            <CheckBox x:Name="ShowIndicatorCheck"
+                      Content="Show recording indicator near the pointer"
+                      Margin="0,4,0,0"
+                      Checked="OnFormChanged"
+                      Unchecked="OnFormChanged" />
 
-        <TextBlock Grid.Row="11" Grid.Column="0"
-                   Text="Force backend"
-                   VerticalAlignment="Center"
-                   Margin="0,0,12,12" />
-        <ComboBox Grid.Row="11" Grid.Column="1"
-                  x:Name="BackendCombo"
-                  DisplayMemberPath="DisplayName"
-                  Margin="0,0,0,12"
-                  ToolTip="Whisper models only. Pin the inference backend instead of auto-probing. Use this to sidestep a broken GPU backend; a forced GPU backend still falls back to CPU if it can't load. Takes effect after restart." />
+            <!-- SPEECH MODEL -->
+            <TextBlock Style="{StaticResource SectionHeader}" Text="SPEECH MODEL" />
 
-        <TextBlock Grid.Row="12" Grid.Column="0" Grid.ColumnSpan="2"
-                   Text="Changes take effect after restarting. Save applies them on next launch; Save &amp; Restart applies them now."
-                   TextWrapping="Wrap"
-                   Opacity="0.7"
-                   Margin="0,0,0,16" />
+            <Grid Style="{StaticResource Row}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Style="{StaticResource FieldLabel}" Text="Model" />
+                <ComboBox Grid.Column="1"
+                          x:Name="ModelCombo"
+                          DisplayMemberPath="DisplayName"
+                          SelectionChanged="OnFormChanged" />
+                <TextBlock Grid.Row="1" Grid.Column="1"
+                           x:Name="ModelDescription"
+                           Style="{StaticResource Hint}" />
+            </Grid>
 
-        <StackPanel Grid.Row="13" Grid.Column="0" Grid.ColumnSpan="2"
-                    Orientation="Horizontal"
-                    HorizontalAlignment="Right">
-            <Button Content="Save"
-                    MinWidth="80"
-                    Padding="8,4"
-                    Margin="0,0,8,0"
-                    IsDefault="True"
-                    Click="SaveButton_Click" />
-            <Button Content="Save &amp; Restart"
-                    MinWidth="80"
-                    Padding="8,4"
-                    Margin="0,0,8,0"
-                    Click="SaveAndRestartButton_Click" />
-            <Button Content="Cancel"
-                    MinWidth="80"
-                    Padding="8,4"
-                    IsCancel="True"
-                    Click="CancelButton_Click" />
+            <Grid Style="{StaticResource Row}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource FieldLabel}" Text="Status" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Ellipse x:Name="StatusDot"
+                             Width="8" Height="8"
+                             Margin="0,0,8,0"
+                             VerticalAlignment="Center"
+                             Fill="{StaticResource MutedBrush}" />
+                    <TextBlock x:Name="BackendLabel"
+                               Text="Loading…"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="The engine and hardware the running model loaded on. For Whisper, a CPU fallback on an NVIDIA machine usually means the CUDA redist DLLs are missing — re-run install.ps1." />
+                </StackPanel>
+            </Grid>
+
+            <!-- Whisper-only options: shown only while a Whisper model is selected. -->
+            <StackPanel x:Name="WhisperOptions">
+                <Grid Style="{StaticResource Row}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource FieldLabel}" Text="GPU backend" />
+                    <ComboBox Grid.Column="1"
+                              x:Name="BackendCombo"
+                              DisplayMemberPath="DisplayName"
+                              SelectionChanged="OnFormChanged"
+                              ToolTip="Auto tries CUDA, then Vulkan, then the CPU. Pin one to sidestep a broken GPU driver; a pinned GPU backend still falls back to the CPU if it can't load." />
+                </Grid>
+                <CheckBox x:Name="BeamSearchCheck"
+                          Content="Beam search (slower; rarely more accurate)"
+                          Margin="0,4,0,0"
+                          Checked="OnFormChanged"
+                          Unchecked="OnFormChanged" />
+            </StackPanel>
+
+            <!-- GLOSSARY -->
+            <TextBlock Style="{StaticResource SectionHeader}" Text="GLOSSARY" />
+            <TextBox x:Name="GlossaryBox"
+                     Height="96"
+                     Padding="4,2"
+                     AcceptsReturn="True"
+                     TextWrapping="NoWrap"
+                     VerticalScrollBarVisibility="Auto"
+                     HorizontalScrollBarVisibility="Auto"
+                     TextChanged="GlossaryBox_TextChanged"
+                     ToolTip="One term per line — spellings to bias dictation toward (e.g. MediatR, CQRS)." />
+            <TextBlock x:Name="GlossaryHint" Style="{StaticResource Hint}" Margin="0,6,0,0" />
+
+            <!-- ADVANCED -->
+            <Expander x:Name="AdvancedExpander"
+                      Style="{StaticResource Disclosure}"
+                      Margin="0,20,0,0">
+                <Expander.Header>
+                    <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="11" FontWeight="SemiBold" Text="ADVANCED" />
+                </Expander.Header>
+                <StackPanel>
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Ignore taps under" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <TextBox x:Name="MinClipBox"
+                                     Width="72"
+                                     Padding="4,2"
+                                     TextChanged="OnFormChanged"
+                                     ToolTip="Recordings shorter than this are treated as an accidental tap and ignored." />
+                            <TextBlock Text="ms" Margin="8,0,0,0" VerticalAlignment="Center"
+                                       Foreground="{StaticResource MutedBrush}" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="CPU threads" />
+                        <ComboBox Grid.Column="1"
+                                  x:Name="CpuThreadsCombo"
+                                  DisplayMemberPath="DisplayName"
+                                  SelectionChanged="OnFormChanged"
+                                  ToolTip="Threads used for transcription on the CPU. Auto uses the performance cores." />
+                    </Grid>
+                </StackPanel>
+            </Expander>
         </StackPanel>
-    </Grid>
+    </DockPanel>
 </Window>
