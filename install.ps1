@@ -54,6 +54,16 @@ $CudaRedistArchives = @(
 )
 $CudaRedistDlls = @('cudart64_13.dll', 'cublas64_13.dll', 'cublasLt64_13.dll')
 
+# Native files every install must have, checked after publish. A build change once dropped all of
+# Whisper's DLLs from the publish without failing it, and leftovers from an older install hid that.
+$RequiredNativeFiles = @(
+    'sherpa-onnx-c-api.dll',                            # Parakeet
+    'onnxruntime.dll',
+    'runtimes\win-x64\whisper.dll',                    # Whisper, CPU
+    'runtimes\cuda\win-x64\ggml-cuda-whisper.dll',     # Whisper, NVIDIA
+    'runtimes\vulkan\win-x64\ggml-vulkan-whisper.dll' # Whisper, other GPUs
+)
+
 function Test-NvidiaGpu {
     # A clean nvidia-smi exit means a CUDA-capable driver is present. A missing executable or
     # non-zero exit means no usable NVIDIA GPU, so the app's CPU fallback is the expected path.
@@ -164,6 +174,15 @@ foreach ($dir in 'bin', 'obj') {
     }
 }
 
+# --- Clear stale native runtimes ----------------------------------------------------------------
+# Publish overwrites files but never deletes them, so an old install's Whisper DLLs would survive a
+# publish that no longer produces them (and mask that). The runtimes folder is rebuilt by every
+# publish; the CUDA redist DLLs beside the exe are kept, as they're a large download.
+$runtimesDir = Join-Path $InstallDir 'runtimes'
+if (Test-Path $runtimesDir) {
+    Remove-Item -Path $runtimesDir -Recurse -Force
+}
+
 # --- Publish -------------------------------------------------------------------------------------
 Write-Step "Publishing $ExeName to $InstallDir"
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
@@ -183,6 +202,14 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 Write-Ok "Published to $ExePath"
+
+$missing = @($RequiredNativeFiles | Where-Object { -not (Test-Path (Join-Path $InstallDir $_)) })
+if ($missing.Count -gt 0) {
+    Write-Error ("The publish is missing native files the app needs:`n  " + ($missing -join "`n  ") +
+        "`nThe speech engines that use them won't load. Check the build warnings above (e.g. NETSDK1236).")
+    exit 1
+}
+Write-Ok 'Native runtimes present (Parakeet, and Whisper for CPU, CUDA and Vulkan)'
 
 # --- CUDA redist (NVIDIA machines only) ----------------------------------------------------------
 $haveAllDlls = -not ($CudaRedistDlls | Where-Object { -not (Test-Path (Join-Path $InstallDir $_)) })

@@ -20,6 +20,8 @@ public class HotkeyChordTests
     [InlineData("Ctrl+Alt+5", "Ctrl+Alt+5")]              // digits read as "5", not WPF's "D5"
     [InlineData("Ctrl+D5", "Ctrl+5")]
     [InlineData("Win+Ctrl+Alt+Shift+Space", "Win+Ctrl+Alt+Shift+Space")]
+    [InlineData("Win+Win+V", "Win+V")]                    // a repeated modifier is kept, not toggled off
+    [InlineData("Ctrl+Alt+ctrl+V", "Ctrl+Alt+V")]
     public void Parse_RoundTripsThroughDisplayText(string text, string expected)
     {
         HotkeyChord.Parse(text)!.ToString().Should().Be(expected);

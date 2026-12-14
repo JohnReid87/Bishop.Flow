@@ -147,6 +147,20 @@ public sealed class ParakeetTranscriptionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SetGlossaryAsync_CalledRepeatedly_NeverDeadlocks()
+    {
+        // Each change takes the reload lock; one that failed to release it would hang the next
+        // tray toggle forever.
+        using var service = new ParakeetTranscriptionService(new RecordingStatusReporter(), _paths, ParakeetModel.Unified, 1);
+
+        for (int i = 0; i < 3; i++)
+        {
+            (await service.SetGlossaryAsync(i % 2 == 0 ? ["MediatR"] : []).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken))
+                .Should().BeTrue();
+        }
+    }
+
+    [Fact]
     public async Task SetGlossaryAsync_BeforeWarmUp_OnlyRecordsTheTerms()
     {
         using var service = new ParakeetTranscriptionService(new RecordingStatusReporter(), _paths, ParakeetModel.Unified, 1);

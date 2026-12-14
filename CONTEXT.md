@@ -68,7 +68,7 @@ changing behaviour.
 ```powershell
 dotnet tool restore                      # slopwatch + Stryker (once per clone)
 dotnet build
-dotnet test                              # ~650 tests, a few seconds
+dotnet test                              # ~650 tests, a few seconds (+~11 s for the real-model test)
 dotnet tool run slopwatch -- analyze     # must report 0 issues
 pwsh install.ps1                         # publish + install + launch, to try a change for real
 ```
@@ -86,7 +86,12 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 - **Coverage and mutation testing:** `pwsh coverage.ps1` (needs the global
   `dotnet-reportgenerator-globaltool`) writes `TestResults/coverage-summary.json` and an HTML
   report; `pwsh mutation.ps1` runs Stryker.NET and writes `TestResults/mutation-summary.json`. Both
-  are occasional health checks, not part of the everyday loop.
+  are occasional health checks, not part of the everyday loop. Dec 2026: 94% line coverage, 92%
+  mutation score; most surviving mutants are log lines.
+- **Real-model test:** `ParakeetRealModelTests` runs the downloaded Parakeet model through live
+  glossary swaps, on the synthetic clip in `tests/Bishop.Flow.Tests/Assets`. It hard-links the
+  installed model files into a temp folder (never writing to the real one), and is skipped when the
+  model hasn't been downloaded.
 - **Benchmarking speech engines:** the `spike/asr-models` branch holds `spikes/AsrBench`, a console
   harness that scores engines for word-error rate and latency on synthetic clips, with the results
   that led to Parakeet in `FINDINGS.md`. Reuse it before changing models or decoding settings.
@@ -130,8 +135,8 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 - Whisper's native DLLs are published by the `PublishWhisperNativesBesideExe` target in the csproj.
   Without it, the .NET 11 SDK's single-file publish silently drops them (warning NETSDK1236), and
   only a machine with leftovers from an older install still runs Whisper. Don't suppress that
-  warning; check `runtimes\cuda\win-x64` and `runtimesulkan\win-x64` exist in the publish
-  output. `install.ps1` overwrites but never deletes, so an old install folder can hide this.
+  warning. `install.ps1` clears the old `runtimes` folder before publishing and stops if any of
+  the native files it lists in `RequiredNativeFiles` is missing afterwards.
 - Source files use CRLF; git warnings about LF→CRLF on commit are harmless.
 
 ## Open threads

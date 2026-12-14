@@ -43,7 +43,8 @@ pwsh install.ps1
 `install.ps1` publishes a self-contained, single-file `win-x64` executable to
 `%LOCALAPPDATA%\Programs\Bishop.Flow\` (override with `-InstallDir`), creates a
 Startup-folder shortcut so the app launches on login, and starts it in the tray.
-Re-running republishes cleanly over an existing install. `uninstall.ps1` reverses
+Re-running republishes cleanly over an existing install. The installer stops with an
+error if the publish is missing any speech-engine DLLs. `uninstall.ps1` reverses
 it — stops the app, removes the install folder and both shortcuts, and (with
 confirmation) deletes the app data.
 

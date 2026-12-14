@@ -23,6 +23,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Synthetic (Windows TTS) speech for the real-model tests: "Push the NuGet package after the
+         Roslyn analyzer passes." 16 kHz mono 16-bit PCM. -->
+    <None Include="Assets\*.wav" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Bishop.Flow\Bishop.Flow.csproj" />
   </ItemGroup>
 
