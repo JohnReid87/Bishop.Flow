@@ -8,8 +8,9 @@
       1. Checks prerequisites (.NET SDK matching the project TFM) — warns
          clearly but never hard-fails on a missing one.
       2. Publishes a self-contained, single-file exe to the install folder.
-      3. On an NVIDIA machine, downloads + SHA256-verifies + extracts the pinned CUDA 13
-         redist DLLs beside the exe so the GPU backend works out of the box.
+      3. On an NVIDIA machine, downloads + SHA256-verifies + extracts the pinned GPU runtime
+         beside the exe — the CUDA 13 runtime and cuBLAS, cuDNN 9, and sherpa-onnx's CUDA build of
+         ONNX Runtime — so the Parakeet GPU model is offered and runs out of the box.
       4. Creates a Startup-folder shortcut so the app launches on login.
       5. Launches the app to the system tray.
 
@@ -36,11 +37,10 @@ $ExePath  = Join-Path $InstallDir $ExeName
 function Write-Step($message) { Write-Host "==> $message" -ForegroundColor Cyan }
 function Write-Ok($message)   { Write-Host "    $message" -ForegroundColor Green }
 
-# Pinned CUDA 13.0.2 redist archives. Whisper.net.Runtime.Cuda.Windows 1.9.1 ships native libs
-# built against CUDA 13 — ggml-cuda-whisper.dll imports cublas64_13.dll — so the redist MUST be
-# 13.x, not 12.x (a 12.x cublas leaves the native lib unable to load and the app silently runs on
-# CPU). Any 13.x is ABI-compatible at the cublas64_13 soname level; pinning the exact archives +
-# SHA256 keeps installs reproducible. Hashes are NVIDIA's own, from redistrib_13.0.2.json.
+# Pinned CUDA 13.0.2 redist archives. sherpa-onnx's CUDA build (below) is built against CUDA 13,
+# so the redist MUST be 13.x, not 12.x. Any 13.x is ABI-compatible at the cublas64_13 soname level;
+# pinning the exact archives + SHA256 keeps installs reproducible. Hashes are NVIDIA's own, from
+# redistrib_13.0.2.json.
 $CudaRedistBaseUrl = 'https://developer.download.nvidia.com/compute/cuda/redist'
 $CudaRedistArchives = @(
     @{
@@ -54,14 +54,37 @@ $CudaRedistArchives = @(
 )
 $CudaRedistDlls = @('cudart64_13.dll', 'cublas64_13.dll', 'cublasLt64_13.dll')
 
-# Native files every install must have, checked after publish. A build change once dropped all of
-# Whisper's DLLs from the publish without failing it, and leftovers from an older install hid that.
-$RequiredNativeFiles = @(
-    'sherpa-onnx-c-api.dll',                            # Parakeet
-    'onnxruntime.dll',
-    'runtimes\win-x64\whisper.dll',                    # Whisper, CPU
-    'runtimes\cuda\win-x64\ggml-cuda-whisper.dll',     # Whisper, NVIDIA
-    'runtimes\vulkan\win-x64\ggml-vulkan-whisper.dll' # Whisper, other GPUs
+# Pinned cuDNN 9.29 for CUDA 13, which ONNX Runtime's CUDA provider needs. Hash is NVIDIA's own,
+# from https://developer.download.nvidia.com/compute/cudnn/redist/redistrib_9.29.0.json.
+$CudnnArchive = @{
+    Url    = 'https://developer.download.nvidia.com/compute/cudnn/redist/cudnn/windows-x86_64/cudnn-windows-x86_64-9.29.0.40_cuda13-archive.zip'
+    Sha256 = '45EF0EF560BE027D3D3FEBACF6C1025A055766FF029F585BDD80481EC6078E3A'
+}
+$CudnnDllPattern = 'cudnn*64_9.dll'
+
+# sherpa-onnx's CUDA build. The NuGet package's ONNX Runtime is CPU-only, so on an NVIDIA machine
+# its native DLLs are replaced by this build's, which run the CPU model too. The version MUST match
+# the org.k2fsa.sherpa.onnx package in Bishop.Flow.csproj: the C# bindings call into these DLLs.
+# Hash is GitHub's own, from the release asset's digest.
+$SherpaCudaVersion = '2.0.4'
+$SherpaCudaArchive = @{
+    Url    = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$SherpaCudaVersion/sherpa-onnx-v$SherpaCudaVersion-cuda-13.x-cudnn-9.x-onnxruntime1.28.2-win-x64-cuda.tar.bz2"
+    Sha256 = '7D8FB59CCF774A79C3718F93E7FA96FF0444D1F3BC5615DEE238245651F5187A'
+}
+$SherpaCudaDlls = @('onnxruntime.dll', 'onnxruntime_providers_cuda.dll', 'onnxruntime_providers_shared.dll', 'sherpa-onnx-c-api.dll')
+
+# Every publish puts the CPU-only sherpa-onnx DLLs back beside the exe, so the CUDA build's are kept
+# here and copied over them on each install, rather than downloaded again.
+$SherpaCudaCache = Join-Path $InstallDir "gpu-runtime\sherpa-onnx-$SherpaCudaVersion-cuda"
+
+# Native files every install must have, checked after publish. A build change once dropped native
+# DLLs from the publish without failing it, and leftovers from an older install hid that.
+$RequiredNativeFiles = @('sherpa-onnx-c-api.dll', 'onnxruntime.dll')
+
+# What the app checks for before it offers the GPU model (GpuRuntime.RequiredFiles).
+$GpuRuntimeFiles = @(
+    'onnxruntime_providers_cuda.dll', 'onnxruntime_providers_shared.dll', 'cudnn64_9.dll',
+    'cudart64_13.dll', 'cublas64_13.dll', 'cublasLt64_13.dll'
 )
 
 function Test-NvidiaGpu {
@@ -76,43 +99,112 @@ function Test-NvidiaGpu {
     }
 }
 
-function Install-CudaRedist {
+function Get-VerifiedArchive {
+    # Downloads an archive into $Work and verifies it before anything is extracted: a corrupt or
+    # truncated download must hard-fail rather than land bad DLLs beside the exe. -ne is
+    # case-insensitive, so hash casing never matters.
+    param([hashtable]$Archive, [string]$Work)
+
+    $name = Split-Path $Archive.Url -Leaf
+    $path = Join-Path $Work $name
+
+    Write-Step "Downloading $name"
+    # The progress bar slows Windows PowerShell's download of a large file many times over.
+    $previous = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'
+    try {
+        Invoke-WebRequest -Uri $Archive.Url -OutFile $path -UseBasicParsing
+    }
+    finally {
+        $ProgressPreference = $previous
+    }
+
+    $actual = (Get-FileHash -Path $path -Algorithm SHA256).Hash
+    if ($actual -ne $Archive.Sha256) {
+        throw "SHA256 mismatch for $name (expected $($Archive.Sha256), got $actual). Refusing to extract an unverified archive."
+    }
+    Write-Ok 'SHA256 verified'
+    return $path
+}
+
+function Expand-ArchiveFile {
+    # Windows' own tar (bsdtar) reads both .zip and .tar.bz2, and is much faster than Expand-Archive
+    # on an archive of over a gigabyte.
+    param([string]$Path, [string]$Destination)
+
+    New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+    & (Join-Path $env:SystemRoot 'System32\tar.exe') -xf $Path -C $Destination
+    if ($LASTEXITCODE -ne 0) {
+        throw "Extracting $(Split-Path $Path -Leaf) failed (tar exit $LASTEXITCODE)."
+    }
+}
+
+function Copy-FoundFile {
+    # Archives nest their DLLs under versioned folders; copy by filename so the inner folder name
+    # never has to be hardcoded.
+    param([string]$From, [string]$Name, [string]$To)
+
+    $found = Get-ChildItem -Path $From -Recurse -Filter $Name | Select-Object -First 1
+    if (-not $found) {
+        throw "Expected $Name was not found in the extracted archive."
+    }
+    Copy-Item -Path $found.FullName -Destination (Join-Path $To $Name) -Force
+}
+
+function Install-GpuRuntime {
     param([string]$InstallDir)
 
-    $work = Join-Path $env:TEMP ("bishop-flow-cuda-" + [Guid]::NewGuid().ToString('N'))
+    $work = Join-Path $env:TEMP ("bishop-flow-gpu-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $work | Out-Null
     try {
-        foreach ($archive in $CudaRedistArchives) {
-            $name = Split-Path $archive.Url -Leaf
-            $zip  = Join-Path $work $name
-
-            Write-Step "Downloading $name"
-            Invoke-WebRequest -Uri $archive.Url -OutFile $zip -UseBasicParsing
-
-            # Verify before extracting: a corrupt/truncated download must hard-fail rather than
-            # land bad DLLs beside the exe. -ne is case-insensitive, so casing never matters here.
-            $actual = (Get-FileHash -Path $zip -Algorithm SHA256).Hash
-            if ($actual -ne $archive.Sha256) {
-                throw "SHA256 mismatch for $name (expected $($archive.Sha256), got $actual). Refusing to extract an unverified archive."
+        # CUDA runtime and cuBLAS, beside the exe. Publish never deletes them, so a re-run skips them.
+        if ($CudaRedistDlls | Where-Object { -not (Test-Path (Join-Path $InstallDir $_)) }) {
+            foreach ($archive in $CudaRedistArchives) {
+                $zip = Get-VerifiedArchive -Archive $archive -Work $work
+                Expand-ArchiveFile -Path $zip -Destination (Join-Path $work 'cuda')
             }
-            Write-Ok 'SHA256 verified'
-
-            Expand-Archive -Path $zip -DestinationPath $work -Force
+            foreach ($dll in $CudaRedistDlls) {
+                Copy-FoundFile -From (Join-Path $work 'cuda') -Name $dll -To $InstallDir
+            }
+            Write-Ok 'Placed the CUDA runtime and cuBLAS beside the exe'
+        }
+        else {
+            Write-Step 'CUDA runtime already present — skipping download'
         }
 
-        # Archives extract to <name>-archive\bin\<dll>; copy by filename so the inner archive
-        # version string never has to be hardcoded.
-        foreach ($dll in $CudaRedistDlls) {
-            $found = Get-ChildItem -Path $work -Recurse -Filter $dll | Select-Object -First 1
-            if (-not $found) {
-                throw "Expected $dll was not found in the extracted CUDA redist archives."
-            }
-            Copy-Item -Path $found.FullName -Destination (Join-Path $InstallDir $dll) -Force
-            Write-Ok "Placed $dll beside the exe"
+        # cuDNN, beside the exe, likewise kept across publishes.
+        if (-not (Test-Path (Join-Path $InstallDir 'cudnn64_9.dll'))) {
+            $zip = Get-VerifiedArchive -Archive $CudnnArchive -Work $work
+            Expand-ArchiveFile -Path $zip -Destination (Join-Path $work 'cudnn')
+            Get-ChildItem -Path (Join-Path $work 'cudnn') -Recurse -Filter $CudnnDllPattern |
+                Copy-Item -Destination $InstallDir -Force
+            Write-Ok 'Placed cuDNN beside the exe'
         }
+        else {
+            Write-Step 'cuDNN already present — skipping download'
+        }
+
+        # sherpa-onnx's CUDA build: cached, then copied over the CPU-only DLLs publish just wrote.
+        if ($SherpaCudaDlls | Where-Object { -not (Test-Path (Join-Path $SherpaCudaCache $_)) }) {
+            $archive = Get-VerifiedArchive -Archive $SherpaCudaArchive -Work $work
+            Expand-ArchiveFile -Path $archive -Destination (Join-Path $work 'sherpa')
+            New-Item -ItemType Directory -Force -Path $SherpaCudaCache | Out-Null
+            foreach ($dll in $SherpaCudaDlls) {
+                Copy-FoundFile -From (Join-Path $work 'sherpa') -Name $dll -To $SherpaCudaCache
+            }
+        }
+        foreach ($dll in $SherpaCudaDlls) {
+            Copy-Item -Path (Join-Path $SherpaCudaCache $dll) -Destination (Join-Path $InstallDir $dll) -Force
+        }
+        Write-Ok "Placed sherpa-onnx $SherpaCudaVersion's CUDA build beside the exe"
     }
     finally {
         Remove-Item -Path $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    $missing = @($GpuRuntimeFiles | Where-Object { -not (Test-Path (Join-Path $InstallDir $_)) })
+    if ($missing.Count -gt 0) {
+        throw ("The GPU runtime is incomplete; missing:`n  " + ($missing -join "`n  "))
     }
 }
 
@@ -175,9 +267,10 @@ foreach ($dir in 'bin', 'obj') {
 }
 
 # --- Clear stale native runtimes ----------------------------------------------------------------
-# Publish overwrites files but never deletes them, so an old install's Whisper DLLs would survive a
-# publish that no longer produces them (and mask that). The runtimes folder is rebuilt by every
-# publish; the CUDA redist DLLs beside the exe are kept, as they're a large download.
+# Publish overwrites files but never deletes them, so an old install's native DLLs (such as the
+# retired Whisper engine's) would survive a publish that no longer produces them, and mask that. The
+# runtimes folder is rebuilt by every publish; the GPU runtime beside the exe is kept, as it's a
+# large download.
 $runtimesDir = Join-Path $InstallDir 'runtimes'
 if (Test-Path $runtimesDir) {
     Remove-Item -Path $runtimesDir -Recurse -Force
@@ -188,8 +281,8 @@ Write-Step "Publishing $ExeName to $InstallDir"
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 
 # Self-contained single-file win-x64. IncludeNativeLibrariesForSelfExtract=false (set in the
-# csproj) keeps the Whisper native DLLs beside the exe, in the same folder the CUDA redist DLLs
-# land in — CUDA can't load if those native libs self-extract to a temp dir instead.
+# csproj) keeps the sherpa-onnx and ONNX Runtime DLLs beside the exe, where the GPU runtime step
+# below can replace them and CUDA can find its own DLLs.
 & dotnet publish $Project `
     -c Release `
     -r win-x64 `
@@ -206,22 +299,18 @@ Write-Ok "Published to $ExePath"
 $missing = @($RequiredNativeFiles | Where-Object { -not (Test-Path (Join-Path $InstallDir $_)) })
 if ($missing.Count -gt 0) {
     Write-Error ("The publish is missing native files the app needs:`n  " + ($missing -join "`n  ") +
-        "`nThe speech engines that use them won't load. Check the build warnings above (e.g. NETSDK1236).")
+        "`nThe speech engine won't load. Check the build warnings above (e.g. NETSDK1236).")
     exit 1
 }
-Write-Ok 'Native runtimes present (Parakeet, and Whisper for CPU, CUDA and Vulkan)'
+Write-Ok 'Native runtimes present'
 
-# --- CUDA redist (NVIDIA machines only) ----------------------------------------------------------
-$haveAllDlls = -not ($CudaRedistDlls | Where-Object { -not (Test-Path (Join-Path $InstallDir $_)) })
-
-if ($haveAllDlls) {
-    Write-Step 'CUDA redist DLLs already present — skipping download'
-}
-elseif (-not (Test-NvidiaGpu)) {
-    Write-Step 'No NVIDIA GPU detected (nvidia-smi absent or failed) — skipping CUDA redist; the app will run on CPU'
+# --- GPU runtime (NVIDIA machines only) ----------------------------------------------------------
+if (Test-NvidiaGpu) {
+    Install-GpuRuntime -InstallDir $InstallDir
+    Write-Ok 'GPU runtime ready: the Parakeet GPU model is offered and is the default'
 }
 else {
-    Install-CudaRedist -InstallDir $InstallDir
+    Write-Step 'No NVIDIA GPU detected (nvidia-smi absent or failed) — skipping the GPU runtime; Parakeet will run on the CPU'
 }
 
 # --- Autostart shortcut --------------------------------------------------------------------------

@@ -6,7 +6,7 @@ using Serilog;
 namespace Bishop.Flow.Audio;
 
 /// <summary>
-/// Captures the microphone between a push-to-talk press and release in Whisper's native
+/// Captures the microphone between a push-to-talk press and release in the speech model's native
 /// format (16 kHz, mono, 16-bit PCM), buffers it, and on release builds an in-memory WAV and
 /// raises <see cref="CaptureCompleted"/>. Keeping the clip in memory avoids a disk round-trip
 /// on the latency-sensitive path. Recording drives the tray icon to
@@ -30,7 +30,7 @@ namespace Bishop.Flow.Audio;
 /// </remarks>
 internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 {
-    /// <summary>Whisper's native capture format: 16 kHz, 16-bit, mono PCM.</summary>
+    /// <summary>The speech model's native capture format: 16 kHz, 16-bit, mono PCM.</summary>
     internal static readonly WaveFormat CaptureFormat = new(16000, 16, 1);
 
     /// <summary>Default minimum clip duration; captures shorter than this are treated as taps.</summary>

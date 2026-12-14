@@ -8,9 +8,9 @@ namespace Bishop.Flow.Startup;
 /// <summary>
 /// The dictation service graph the composition root wires together, handed back to the WPF host which
 /// owns its lifetime: the host subscribes UI-facing events on these services, installs the
-/// push-to-talk hook, and disposes them on exit. The concrete <see cref="AudioCaptureService"/> and
-/// <see cref="WhisperTranscriptionService"/> types are exposed (rather than their seam interfaces)
-/// because the host subscribes to progress/failure events that live only on the concrete classes.
+/// push-to-talk hook, and disposes them on exit. The concrete <see cref="AudioCaptureService"/> and the
+/// full <see cref="ILocalTranscriptionService"/> are exposed (rather than the pipeline's narrower seams)
+/// because the host subscribes to progress/failure events that live only on those.
 /// </summary>
 [ExcludeFromCodeCoverage]
 internal sealed class AppServices

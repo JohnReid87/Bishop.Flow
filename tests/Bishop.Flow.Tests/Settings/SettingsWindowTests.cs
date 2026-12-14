@@ -30,7 +30,7 @@ public class SettingsWindowTests
 
         AppSettings settings = SettingsFormLogic.BuildSettings(
             pttKey: 0x42,
-            model: WhisperModel.LargeV3Turbo,
+            model: ParakeetModel.Gpu,
             minClipText: "500",
             showIndicator: false,
             audioDevice: device,
@@ -39,7 +39,7 @@ public class SettingsWindowTests
 
         settings.PushToTalkKey.Should().Be(0x42);
         settings.MinimumClipDurationMs.Should().Be(500);
-        settings.Model.Should().Be("large-v3-turbo");
+        settings.Model.Should().Be("parakeet-unified-gpu");
         settings.ShowRecordingIndicator.Should().BeFalse();
         settings.AudioDevice.Should().Be("Headset Microphone");
         settings.DiscordModeEnabled.Should().BeTrue();
@@ -100,7 +100,7 @@ public class SettingsWindowTests
     {
         AppSettings settings = BuildWithDefaults(model: null);
 
-        settings.Model.Should().Be("parakeet-unified");
+        settings.Model.Should().Be(SpeechModels.Default.Id);
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public class SettingsWindowTests
 
     private static AppSettings BuildWithDefaults(
         int pttKey = 0x5C,
-        WhisperModel? model = null,
+        ParakeetModel? model = null,
         string minClipText = "300",
         bool? showIndicator = true,
         AudioDeviceOption? audioDevice = null,

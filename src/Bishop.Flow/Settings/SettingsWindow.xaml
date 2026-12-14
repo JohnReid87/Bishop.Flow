@@ -218,7 +218,7 @@
                                Text="Loading…"
                                VerticalAlignment="Center"
                                TextWrapping="Wrap"
-                               ToolTip="The engine and hardware the running model loaded on. For Whisper, a CPU fallback on an NVIDIA machine usually means the CUDA redist DLLs are missing — re-run install.ps1." />
+                               ToolTip="The hardware the running model loaded on." />
                 </StackPanel>
             </Grid>
 

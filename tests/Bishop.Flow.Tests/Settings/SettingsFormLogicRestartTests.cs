@@ -37,7 +37,7 @@ public class SettingsFormLogicRestartTests
     {
         AppSettings edited = change switch
         {
-            "model" => Saved with { Model = "large-v3-turbo" },
+            "model" => Saved with { Model = ParakeetModel.Gpu.Id },
             "key" => Saved with { PushToTalkKey = 0x78 },
             "mouse trigger" => Saved with { PushToTalkMouseButton = "x1" },
             "min clip" => Saved with { MinimumClipDurationMs = 500 },
@@ -51,39 +51,34 @@ public class SettingsFormLogicRestartTests
     }
 
     [Theory]
-    [InlineData("parakeet-unified", "CPU (sherpa-onnx, 8 threads)", false)]
-    [InlineData("large-v3-turbo", "GPU (CUDA)", false)]
-    [InlineData("large-v3-turbo", "CPU", true)]           // Whisper fell back to the CPU: warn
-    [InlineData("large-v3-turbo", "CPU (no AVX)", true)]
-    public void DescribeRunningStatus_WarnsOnlyWhenWhisperIsOnTheCpu(string model, string backend, bool warning)
+    [InlineData("")]                  // unset: the model the default resolved to is showing
+    [InlineData("large-v3-turbo")]    // retired Whisper id: likewise
+    public void RequiresRestart_SavedIdResolvingToTheShownModel_IsFalse(string savedModel)
     {
-        (string text, bool warns) = SettingsFormLogic.DescribeRunningStatus(SpeechModels.FromId(model), backend);
+        AppSettings saved = Saved with { Model = savedModel };
 
-        text.Should().StartWith($"Ready · {backend}");
-        warns.Should().Be(warning);
-        if (warning)
-        {
-            text.Should().Contain("Parakeet");
-        }
-    }
-
-    [Theory]
-    [InlineData("parakeet-unified", "Most accurate on fast or noisy speech")]
-    [InlineData("large-v3-turbo", "NVIDIA GPU")]
-    public void DescribeModel_SaysWhatTheModelIsForAndItsSize(string id, string expected)
-    {
-        ISpeechModel model = SpeechModels.FromId(id);
-
-        string description = SettingsFormLogic.DescribeModel(model);
-
-        description.Should().Contain(expected).And.EndWith(" download.");
-        description.Should().Contain(SettingsFormLogic.FormatDownloadSize(model.SizeBytes));
+        SettingsFormLogic.RequiresRestart(saved, saved with { Model = SpeechModels.FromId(savedModel).Id })
+            .Should().BeFalse();
     }
 
     [Fact]
-    public void DescribeModel_EveryOfferedModelHasItsOwnDescription()
+    public void DescribeRunningStatus_PrefixesTheBackendWithReady()
     {
-        SpeechModels.All.Select(SettingsFormLogic.DescribeModel).Should().OnlyHaveUniqueItems();
+        SettingsFormLogic.DescribeRunningStatus("NVIDIA GPU (CUDA)").Should().Be("Ready · NVIDIA GPU (CUDA)");
+    }
+
+    [Fact]
+    public void DescribeModel_SaysWhereTheModelRunsAndItsSize()
+    {
+        foreach (ParakeetModel model in new[] { ParakeetModel.Cpu, ParakeetModel.Gpu })
+        {
+            string description = SettingsFormLogic.DescribeModel(model);
+
+            description.Should().EndWith($" {SettingsFormLogic.FormatDownloadSize(model.SizeBytes)} download.");
+        }
+
+        SettingsFormLogic.DescribeModel(ParakeetModel.Cpu).Should().StartWith("Works on any machine.");
+        SettingsFormLogic.DescribeModel(ParakeetModel.Gpu).Should().StartWith("Several times faster");
     }
 
     [Theory]

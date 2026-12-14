@@ -131,7 +131,7 @@ public class SettingsViewModelTests : IDisposable
     {
         var vm = new SettingsViewModel(Settings(pttKey: 0x41), _store, _glossaryStore)
         {
-            Model = WhisperModel.LargeV3Turbo,
+            Model = ParakeetModel.Gpu,
             MinClipText = "500",
             CpuThreadsText = "6",
             ShowIndicator = false,
@@ -147,7 +147,7 @@ public class SettingsViewModelTests : IDisposable
         ok.Should().BeTrue();
         raised.Should().NotBeNull();
         raised!.Settings.PushToTalkKey.Should().Be(0x41);
-        raised.Settings.Model.Should().Be("large-v3-turbo");
+        raised.Settings.Model.Should().Be("parakeet-unified-gpu");
         raised.Settings.MinimumClipDurationMs.Should().Be(500);
         raised.Settings.CpuInferenceThreads.Should().Be(6);
         raised.Settings.ShowRecordingIndicator.Should().BeFalse();
@@ -299,7 +299,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void RequiresRestart_ModelChanged_IsTrue()
     {
-        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore) { Model = WhisperModel.LargeV3Turbo };
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore) { Model = ParakeetModel.Gpu };
 
         vm.RequiresRestart().Should().BeTrue();
     }

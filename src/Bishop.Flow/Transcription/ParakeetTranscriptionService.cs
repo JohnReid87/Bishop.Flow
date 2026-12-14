@@ -11,17 +11,15 @@ using SherpaOnnx;
 namespace Bishop.Flow.Transcription;
 
 /// <summary>
-/// Turns an in-memory WAV into text with an NVIDIA Parakeet model running on the CPU through
-/// sherpa-onnx. Mirrors <see cref="WhisperTranscriptionService"/>'s lifecycle: a first run downloads
-/// the model (file by file, size- and SHA-256-verified, from a pinned Hugging Face revision) into
+/// Turns an in-memory WAV into text with an NVIDIA Parakeet model running through sherpa-onnx, on the
+/// CPU or (for <see cref="ParakeetModel.Gpu"/>) an NVIDIA GPU. A first run downloads the model (file
+/// by file, size- and SHA-256-verified, from a pinned Hugging Face revision) into
 /// <see cref="AppPaths.ModelsDirectory"/>, the recognizer is then loaded once and held warm, and each
 /// press decodes against it without paying the load cost.
 /// </summary>
 /// <remarks>
-/// sherpa-onnx's NuGet package is CPU-only, which is deliberate: in the Dec 2026 spike Parakeet on 8
-/// CPU threads (~0.4 s a clip) matched or beat Whisper large-v3-turbo on a GPU for accuracy, and the
-/// GPU build gave int8 models no speed-up. So this engine needs no CUDA, cuDNN or Vulkan runtime and
-/// behaves the same on a GPU-less machine.
+/// sherpa-onnx's NuGet package is CPU-only. The GPU model needs the CUDA runtime <c>install.ps1</c>
+/// places beside the exe (see <see cref="GpuRuntime"/>) and is only offered when it's there.
 /// </remarks>
 internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
 {
@@ -39,7 +37,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     private IReadOnlyList<string> _activeHotwords = [];
     private readonly HttpClient _http;
 
-    // The recognizer is not documented as safe for concurrent decodes; serialize like the Whisper path.
+    // The recognizer is not documented as safe for concurrent decodes, so decodes are serialised.
     private readonly SemaphoreSlim _transcribeLock = new(1, 1);
 
     // Serialises recognizer builds (warm-up and glossary swaps), so two quick toggles can't race to
@@ -53,7 +51,10 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     private volatile bool _ready;
     private volatile bool _disposed;
 
-    /// <param name="inferenceThreads">CPU threads for decoding — the resolved performance-core count.</param>
+    /// <param name="inferenceThreads">
+    /// CPU threads for decoding (see <see cref="ResolveInferenceThreads"/>). On the GPU they run only
+    /// the few operations CUDA doesn't take.
+    /// </param>
     /// <param name="glossaryTerms">
     /// Glossary terms to boost as hotwords (see <see cref="ParakeetHotwords"/>). Empty keeps the faster
     /// greedy decoder; any terms switch to beam search, which hotwords require.
@@ -96,13 +97,45 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     /// <inheritdoc />
     public event EventHandler? ModelLoadFailed;
 
+    /// <summary>
+    /// The ONNX Runtime CUDA options file, written beside the GPU model. sherpa-onnx reads it from a
+    /// <c>cuda:&lt;path&gt;</c> provider string.
+    /// </summary>
+    internal const string CudaOptionsFileName = "cuda-options.txt";
+
+    /// <summary>
+    /// The CUDA provider options. ONNX Runtime's default layout for a 1-D convolution sends Parakeet's
+    /// depthwise convolutions down a cuDNN path that costs ~60 ms each, ~1.4 s a clip whatever its
+    /// length; padding them to 2-D cuts a short clip from ~1.5 s to ~0.14 s. Growing the memory arena
+    /// only by what's requested, rather than doubling it, keeps long clips from filling the card: in
+    /// the benchmark it cut the 90th-percentile time for 120 s clips from 3.9 s to 1.3 s.
+    /// </summary>
+    internal const string CudaOptions = "cudnn_conv1d_pad_to_nc1d=1\narena_extend_strategy=kSameAsRequested\n";
+
+    /// <summary>
+    /// The CPU thread count to decode on: the configured override when positive, otherwise the
+    /// detected performance-core count on a hybrid CPU, falling back to the logical processor count.
+    /// </summary>
+    internal static int ResolveInferenceThreads(int configured, int? detectedPerformanceCores)
+    {
+        if (configured > 0)
+        {
+            return configured;
+        }
+
+        int resolved = detectedPerformanceCores is int cores && cores > 0
+            ? cores
+            : Environment.ProcessorCount;
+        return Math.Max(1, resolved);
+    }
+
     /// <summary>The directory the model's files live in.</summary>
     internal static string ResolveModelDirectory(AppPaths paths, ParakeetModel model) =>
         Path.Combine(paths.ModelsDirectory, model.DirectoryName);
 
     /// <summary>
     /// Whether every model file is already on disk at its exact expected size. Size (not hash) is the
-    /// check on each launch — re-hashing ~650 MB every startup would cost seconds; the hash is verified
+    /// check on each launch — re-hashing hundreds of MB every startup would cost seconds; the hash is verified
     /// once, at download time, before a file is ever moved into place.
     /// </summary>
     internal static bool IsDownloaded(string directory, ParakeetModel model) =>
@@ -154,9 +187,9 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
 
         try
         {
-            // Native load plus a warm-up decode, both CPU-bound — keep them off the UI thread. The
-            // warm-up decode pays ONNX Runtime's first-inference set-up cost here rather than on the
-            // user's first press.
+            // Native load plus a warm-up decode, both slow — keep them off the UI thread. The warm-up
+            // decode pays ONNX Runtime's first-inference set-up cost (and CUDA's) here rather than on
+            // the user's first press.
             await _reloadLock.WaitAsync();
             try
             {
@@ -192,7 +225,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             return;
         }
 
-        string backend = $"CPU (sherpa-onnx, {_inferenceThreads} threads)";
+        string backend = _model.UsesGpu ? "NVIDIA GPU (CUDA)" : $"CPU ({_inferenceThreads} threads)";
         Log.Information("Parakeet inference backend: {Backend}", backend);
         _backendResolved.TrySetResult(backend);
 
@@ -205,8 +238,8 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     /// <summary>
     /// Deletes every model file in <paramref name="directory"/> whose size or SHA-256 doesn't match the
     /// pinned values, and returns their names. Files without a pinned hash are checked by size only;
-    /// missing files are skipped (the download step fetches them). Hashing the ~650 MB encoder takes a
-    /// few seconds, so this runs only after a failed load, never on a normal start.
+    /// missing files are skipped (the download step fetches them). Hashing the encoder takes seconds,
+    /// so this runs only after a failed load, never on a normal start.
     /// </summary>
     internal static IReadOnlyList<string> RemoveDamagedFiles(string directory, ParakeetModel model)
     {
@@ -254,12 +287,17 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     /// <summary>
     /// Loads a recognizer with <paramref name="terms"/> as hotwords (none: greedy decoding) and runs one
     /// silent decode, so ONNX Runtime's first-inference set-up is paid here rather than on a press.
-    /// CPU-bound; call off the UI thread.
+    /// Slow; call off the UI thread.
     /// </summary>
     private OfflineRecognizer LoadRecognizer(string directory, IReadOnlyList<string> terms)
     {
         string? hotwordsFile = ParakeetHotwords.Prepare(directory, terms);
-        var recognizer = new OfflineRecognizer(BuildConfig(directory, _inferenceThreads, hotwordsFile));
+        if (_model.UsesGpu)
+        {
+            File.WriteAllText(Path.Combine(directory, CudaOptionsFileName), CudaOptions);
+        }
+
+        var recognizer = new OfflineRecognizer(BuildConfig(directory, _model, _inferenceThreads, hotwordsFile));
         using OfflineStream stream = recognizer.CreateStream();
         stream.AcceptWaveform(16000, new float[16000]);
         recognizer.Decode(stream);
@@ -336,22 +374,27 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     }
 
     /// <summary>
-    /// The sherpa-onnx recognizer configuration for a NeMo TDT transducer in <paramref name="directory"/>.
-    /// With a <paramref name="hotwordsFile"/> it decodes with modified beam search (the only decoder
-    /// sherpa-onnx applies hotwords in — ~0.4 s slower a clip); without one, greedy search.
+    /// The sherpa-onnx recognizer configuration for <paramref name="model"/>'s files in
+    /// <paramref name="directory"/>. With a <paramref name="hotwordsFile"/> it decodes with modified
+    /// beam search, the only decoder sherpa-onnx applies hotwords in; without one, greedy search. Beam
+    /// search makes many small decoder calls, so it costs more the longer the clip, and far more on
+    /// the GPU, where each call's overhead outweighs its work.
     /// </summary>
-    internal static OfflineRecognizerConfig BuildConfig(string directory, int threads, string? hotwordsFile = null)
+    internal static OfflineRecognizerConfig BuildConfig(
+        string directory, ParakeetModel model, int threads, string? hotwordsFile = null)
     {
         var config = new OfflineRecognizerConfig();
         config.FeatConfig.SampleRate = 16000;
         config.FeatConfig.FeatureDim = 128; // NeMo Parakeet's mel-bin count
-        config.ModelConfig.Transducer.Encoder = Path.Combine(directory, "encoder.int8.onnx");
-        config.ModelConfig.Transducer.Decoder = Path.Combine(directory, "decoder.int8.onnx");
-        config.ModelConfig.Transducer.Joiner = Path.Combine(directory, "joiner.int8.onnx");
-        config.ModelConfig.Tokens = Path.Combine(directory, "tokens.txt");
+        config.ModelConfig.Transducer.Encoder = Path.Combine(directory, model.Encoder);
+        config.ModelConfig.Transducer.Decoder = Path.Combine(directory, model.Decoder);
+        config.ModelConfig.Transducer.Joiner = Path.Combine(directory, model.Joiner);
+        config.ModelConfig.Tokens = Path.Combine(directory, ParakeetModel.Tokens);
         config.ModelConfig.ModelType = "nemo_transducer";
         config.ModelConfig.NumThreads = threads;
-        config.ModelConfig.Provider = "cpu";
+        config.ModelConfig.Provider = model.UsesGpu
+            ? "cuda:" + Path.Combine(directory, CudaOptionsFileName)
+            : "cpu";
         config.ModelConfig.Debug = 0;
         config.DecodingMethod = "greedy_search";
 
@@ -407,8 +450,8 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             string transcript = TranscriptText.EnsureTerminalPunctuation(TranscriptText.Clean(
                 ParakeetHotwords.CollapseRepeats(stream.Result.Text, _activeHotwords)));
 
-            // As on the Whisper path: length and duration only at Information (the text can carry
-            // passwords/PII and the file sink is unencrypted — CWE-532); raw text at Debug.
+            // Length and duration only at Information (the text can carry passwords/PII and the file
+            // sink is unencrypted — CWE-532); raw text at Debug.
             Log.Information(
                 "Transcribed {Length} chars in {Milliseconds:F0} ms",
                 transcript.Length,
@@ -519,7 +562,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     }
 
     /// <summary>
-    /// Progress reporter throttled like the Whisper path: fires on a ≥1% advance or every ~500 ms, so a
+    /// Throttled progress reporter: fires on a ≥1% advance or every ~500 ms, so a
     /// fast download can't spam the tray. Percentage is against the model's total across all files.
     /// </summary>
     private IProgress<long> CreateDownloadProgress()
@@ -557,8 +600,8 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
 
     private static HttpClient CreateHttpClient()
     {
-        // A generous ceiling rather than the 100 s default: the encoder alone is ~650 MB.
-        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+        // A generous ceiling rather than the 100 s default: the GPU model's encoder weights are 2.4 GB.
+        var client = new HttpClient { Timeout = TimeSpan.FromHours(2) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Bishop.Flow");
         return client;
     }

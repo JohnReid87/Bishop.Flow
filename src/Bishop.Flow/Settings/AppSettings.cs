@@ -27,10 +27,10 @@ internal sealed record AppSettings
     public static readonly string DefaultPasteLastTranscriptHotkey = HotkeyChord.DefaultPasteLastTranscript.ToString();
 
     /// <summary>
-    /// Default speech model id — Parakeet Unified, which beat every Whisper model on CPU and matched or
-    /// beat large-v3-turbo on a GPU in the Dec 2026 benchmark.
+    /// Default speech model id: unset, which resolves to the GPU model when the GPU runtime is
+    /// installed and the CPU model otherwise (see <see cref="Transcription.SpeechModels"/>).
     /// </summary>
-    public const string DefaultModel = "parakeet-unified";
+    public const string DefaultModel = "";
 
     /// <summary>The recording indicator overlay is shown by default.</summary>
     public const bool DefaultShowRecordingIndicator = true;
@@ -89,9 +89,9 @@ internal sealed record AppSettings
     public int MinimumClipDurationMs { get; init; } = DefaultMinimumClipDurationMs;
 
     /// <summary>
-    /// Speech model id — <c>parakeet-unified</c> or Whisper's <c>large-v3-turbo</c>; the model decides
-    /// the engine. Unknown values (including models since dropped from the catalogue) fall back to the
-    /// default at load time.
+    /// Speech model id — <c>parakeet-unified</c> (CPU) or <c>parakeet-unified-gpu</c>. Unset, unknown
+    /// (including models since dropped, such as Whisper's) or not runnable on this machine falls back
+    /// to the default at load time.
     /// </summary>
     public string Model { get; init; } = DefaultModel;
 
@@ -120,7 +120,7 @@ internal sealed record AppSettings
     public bool DiscordModeEnabled { get; init; } = DefaultDiscordModeEnabled;
 
     /// <summary>
-    /// Number of threads CPU inference runs on (Parakeet, and Whisper when it falls back to the CPU). <c>0</c> means auto-detect (the
+    /// Number of threads CPU inference runs on. <c>0</c> means auto-detect (the
     /// performance-core count on hybrid CPUs, falling back to the logical processor count); a
     /// positive value is an explicit override. On hybrid Intel chips half the logical count
     /// under-utilises and all-cores over-subscribes onto the slow E-cores, so the P-core count is
@@ -129,9 +129,9 @@ internal sealed record AppSettings
     public int CpuInferenceThreads { get; init; } = DefaultCpuInferenceThreads;
 
     /// <summary>
-    /// Whether the glossary biases transcription (Parakeet hotwords / Whisper prompt). Toggled from the
-    /// tray and applied live; off skips the hotword cost (~0.4 s a clip on Parakeet). The terms are
-    /// kept either way.
+    /// Whether the glossary biases transcription, as Parakeet hotwords. Toggled from the tray and
+    /// applied live; off skips the hotword cost, which grows with clip length and is far higher on the
+    /// GPU. The terms are kept either way.
     /// </summary>
     public bool GlossaryEnabled { get; init; } = DefaultGlossaryEnabled;
 }

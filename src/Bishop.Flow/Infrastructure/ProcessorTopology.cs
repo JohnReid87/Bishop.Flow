@@ -6,7 +6,7 @@ namespace Bishop.Flow.Infrastructure;
 
 /// <summary>
 /// Probes the CPU topology for the number of performance ("P") cores. On a hybrid Intel chip the
-/// P-cores are the fast, high-throughput cores; the E-cores are slow. Whisper's CPU inference scales
+/// P-cores are the fast, high-throughput cores; the E-cores are slow. CPU speech inference scales
 /// with fast physical cores, so the P-core count is the right thread target — half the logical count
 /// under-utilises and all-cores over-subscribes onto the E-cores. On a non-hybrid CPU every core
 /// shares one efficiency class, so this returns the full physical-core count.

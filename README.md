@@ -4,16 +4,14 @@ Local, offline push-to-talk dictation for Windows. Hold a key or mouse button, s
 words are transcribed on-device and pasted into whatever app has focus. It runs
 windowless in the system tray and starts with Windows.
 
-No audio ever leaves your machine — transcription is done locally, with NVIDIA Parakeet (the
-default) or Whisper.
+No audio ever leaves your machine — transcription is done locally with NVIDIA Parakeet, on the CPU
+or an NVIDIA GPU.
 
 ## Tech stack
 
 - **WPF** on `net10.0-windows` (`WinExe`, runs windowless in the tray)
-- **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4** running NVIDIA Parakeet on the
-  CPU — the default speech-to-text engine
-- **[Whisper.net](https://github.com/sandrohanea/whisper.net) 1.9.1** as the alternative engine,
-  with the CUDA, Vulkan, and CPU runtimes shipped
+- **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4** running NVIDIA Parakeet, the
+  speech-to-text engine — on the CPU, or through its CUDA build on an NVIDIA GPU
 - **[NAudio](https://github.com/naudio/NAudio) 2.2.1** for microphone capture
 - **[Hardcodet.NotifyIcon.Wpf](https://github.com/hardcodet/wpf-notifyicon) 2.0.1**
   for the system-tray icon
@@ -28,9 +26,10 @@ Bishop.Flow is installed from source with a single script.
 
 - Windows
 - The [.NET SDK](https://dotnet.microsoft.com/download) (targets `net10.0`)
-- A GPU is **not** needed — the default Parakeet engine runs on the CPU. An
-  NVIDIA GPU only helps the optional Whisper model; on NVIDIA machines
-  `install.ps1` downloads the pinned CUDA 13 redist DLLs it needs.
+- A GPU is **not** needed — Parakeet runs on the CPU on any machine. On a machine with an
+  NVIDIA GPU, `install.ps1` also downloads the GPU runtime (about 2 GB: the CUDA 13 runtime,
+  cuDNN 9 and sherpa-onnx's CUDA build, all pinned and hash-checked), and the faster GPU model
+  becomes the default.
 
 **Steps**
 
@@ -48,11 +47,9 @@ error if the publish is missing any speech-engine DLLs. `uninstall.ps1` reverses
 it — stops the app, removes the install folder and both shortcuts, and (with
 confirmation) deletes the app data.
 
-On startup the app logs the engine's backend — `Parakeet inference backend: CPU (sherpa-onnx, …)`,
-or for a Whisper model `Whisper inference backend: GPU (CUDA)` or `... CPU`. For Whisper, a
-silent CPU fallback on a machine with an NVIDIA GPU almost always means the CUDA
-redist DLLs are missing — re-run `install.ps1`. See the GPU notes in
-[`CONTEXT.md`](./CONTEXT.md) for the details.
+On startup the app logs what the model loaded on — `Parakeet inference backend: CPU (8 threads)` or
+`... NVIDIA GPU (CUDA)`. If the GPU model isn't offered on a machine with an NVIDIA GPU, the GPU
+runtime is missing — re-run `install.ps1`. See the GPU notes in [`CONTEXT.md`](./CONTEXT.md).
 
 > Building by hand instead of using the script: `dotnet publish src/Bishop.Flow`
 > with a self-contained `win-x64` profile. The script is the supported path.
@@ -63,14 +60,10 @@ redist DLLs are missing — re-run `install.ps1`. See the GPU notes in
    (Mouse Button 4/5 or middle). A low-level keyboard or mouse hook detects the press.
 2. **Capture** — NAudio records the clip while the key is held, from the system
    default microphone or a specific input device chosen in Settings.
-3. **Transcribe** — a local model converts the audio to text. The default, NVIDIA
-   Parakeet, runs on the CPU through sherpa-onnx on any machine. The Whisper model runs
-   on the GPU (CUDA on NVIDIA, Vulkan on an Intel/AMD integrated GPU) when available and
-   falls back to CPU otherwise. The model is warmed up at startup so the first
-   dictation isn't slow.
+3. **Transcribe** — NVIDIA Parakeet converts the audio to text through sherpa-onnx, on the CPU or
+   an NVIDIA GPU. The model is warmed up at startup so the first dictation isn't slow.
 4. **Glossary** — a list of terms biases transcription toward the correct spellings
-   (e.g. .NET, MediatR, EF Core): Parakeet boosts them as hotwords while decoding, and
-   Whisper is primed with them as a prompt.
+   (e.g. .NET, MediatR, EF Core): Parakeet boosts them as hotwords while decoding.
 5. **Inject** — the transcribed text is placed on the clipboard and a synthesized
    Ctrl+V pastes it into the focused app; the previous clipboard contents are
    restored a moment later. The transcript is flagged so Windows clipboard history
@@ -100,7 +93,7 @@ Open **Settings** from the tray icon's menu to configure the app. The window is
 grouped into Dictation, Speech model, Glossary and a collapsed Advanced section.
 The microphone, the glossary and the sounds apply live; for anything else the Save button
 reads **Save & restart** and relaunches the app. The Status line shows what the
-running model loaded on, and warns if Whisper ended up on the CPU. Settings are persisted to
+running model loaded on. Settings are persisted to
 `%APPDATA%\Bishop\Flow\settings\settings.json`.
 
 | Setting | Default | What it does |
@@ -109,8 +102,8 @@ running model loaded on, and warns if Whisper ended up on the CPU. Settings are 
 | `PushToTalkMouseButton` | _null_ (use the key) | `x1` (Mouse Button 4), `x2` (Mouse Button 5) or `middle` to hold a mouse button instead of the key |
 | `MinimumClipDurationMs` | `300` | Clips shorter than this (ms) are ignored |
 | `PasteLastTranscriptHotkey` | `Win+Alt+V` | Global shortcut that pastes the last transcript again into the focused app, e.g. after a paste landed in the wrong window. Needs at least one of Ctrl, Alt, Shift or Win; empty turns it off. If another app already owns the combination, a tray balloon says so |
-| `Model` | `parakeet-unified` | Speech model (the model decides the engine) — see the [Models](#models) table below |
-| `CpuInferenceThreads` | `0` (auto) | Threads CPU inference uses (Parakeet always; Whisper when on the CPU). `0` auto-detects the performance-core count on hybrid CPUs (falling back to the logical-processor count); a positive value overrides it. Ignored when transcription runs on the GPU. |
+| `Model` | _empty_ (the GPU model if the GPU runtime is installed, else the CPU model) | Speech model — see the [Models](#models) table below |
+| `CpuInferenceThreads` | `0` (auto) | Threads CPU inference uses. `0` auto-detects the performance-core count on hybrid CPUs (falling back to the logical-processor count); a positive value overrides it. With the GPU model it only covers the little work the GPU doesn't do. |
 | `ShowRecordingIndicator` | `true` | Shows a pulsing dot beside the pointer while recording and transcribing |
 | `PlaySounds` | `true` | Plays Windows' own *Speech On* / *Speech Off* sounds (from `%WINDIR%\Media`) when recording starts and stops. The start sound plays alongside recording rather than delaying it; on speakers the mic may catch it. Applies live |
 | `DiscordModeEnabled` | `false` | The tray's Discord Mode toggle (see [Discord Mode](#discord-mode)) |
@@ -119,23 +112,22 @@ running model loaded on, and warns if Whisper ended up on the CPU. Settings are 
 
 ### Models
 
-Pick the model in Settings; the model decides the engine. A model downloads on first use.
-Both are English (the multilingual `large-v3-turbo` weights are run English-only).
+Both models are NVIDIA's Parakeet Unified 0.6B (English), exported two ways. Pick one in Settings;
+it downloads on first use.
 
-| Model | Engine | Best for |
-|---|---|---|
-| `parakeet-unified` | Parakeet (CPU) | **The default** — the most accurate on fast and noisy speech, ~0.4 s a clip on 8 CPU threads |
-| `large-v3-turbo` | Whisper | Only worth it with an NVIDIA GPU: ~0.2 s a clip there, half Parakeet's time, though slightly less accurate. Very slow on a CPU |
+| Model | Runs on | Download | Short clip | 60 s of speech |
+|---|---|---|---|---|
+| `parakeet-unified-gpu` | NVIDIA GPU (offered only when the GPU runtime is installed) | 2.5 GB | ~0.14 s | ~0.6 s |
+| `parakeet-unified` | CPU, any machine | 660 MB | ~0.4 s | ~3.8 s |
 
-In a Dec 2026 benchmark Parakeet beat every Whisper model on the CPU (Whisper Small: ~2.4 s a clip
-at roughly twice the error rate) and matched or beat `large-v3-turbo` on an RTX 4080 for accuracy —
-see `spikes/AsrBench/FINDINGS.md` on the `spike/asr-models` branch. (Those clips were
-sentence-length; long paragraphs haven't been compared.) Whisper always tries CUDA, then Vulkan,
-then the CPU, using greedy decoding. Beam search and a backend picker were removed: beam search gave
-no accuracy gain. Parakeet v2 and Whisper
-Tiny/Base/Small/Medium were dropped as a result; a saved setting naming one of them now loads
-Parakeet Unified (logged at startup). Their downloaded files are left in
-`%LOCALAPPDATA%\Bishop\Flow\models` and can be deleted by hand.
+Times are without the glossary, on an RTX 4080 and 8 CPU threads; accuracy is the same. The GPU
+model holds about 4 GB of video memory while the app runs.
+
+In a Dec 2026 benchmark (`spikes/AsrBench/FINDINGS.md` on the `spike/asr-models` branch) Parakeet
+was faster than every Whisper model, on the CPU and on the GPU, and matched or beat them for
+accuracy, so Whisper was removed. A saved setting naming a Whisper model, or the GPU model on a machine without the GPU
+runtime, loads the default instead (logged at startup). Old Whisper models (`ggml-*.bin`) are left
+in `%LOCALAPPDATA%\Bishop\Flow\models` and can be deleted by hand.
 
 ### Glossary
 
@@ -144,19 +136,21 @@ mis-spell. It ships with a set of common .NET terms and is editable from the
 Settings window. It is stored at `%APPDATA%\Bishop\Flow\glossary\glossary.json`.
 
 **Use Glossary** in the tray menu switches it on and off without a restart: the
-model reloads in the background (about 2.5 s for Parakeet), and dictation keeps
-working meanwhile. Turn it off when you don't need it — Parakeet is faster
-without it. Glossary edits saved in Settings also apply without a restart.
+model reloads in the background (a few seconds), and dictation keeps working meanwhile. Glossary
+edits saved in Settings also apply without a restart.
+
+The glossary has a speed cost that grows with the length of what you say, and it's far larger on
+the GPU: a 60-second dictation takes ~10 s instead of ~3.8 s on the CPU, and ~28 s instead of
+~0.6 s on the GPU. A sentence at a time it's bearable; for long dictation, turn it off.
 
 - **Parakeet** boosts each term as a sherpa-onnx *hotword* during beam-search decoding, at a fixed
   strength (`ParakeetHotwords.Score`). In testing, stronger boosts started forcing glossary terms
   into ordinary speech, so it isn't configurable. Boosting can make the decoder repeat a term it
   already hears easily ("Claude Claude Claude"), so a glossary term repeated back to back is
-  collapsed to one. Hotwords cost roughly 0.4 s a clip, so with an
-  empty glossary Parakeet keeps the faster greedy decoder. Terms the model's tokenizer can't spell
-  (e.g. `C#`, accented or non-Latin text) are skipped.
-- **Whisper** is primed with the terms as a decoder prompt, which has a token budget; Settings
-  shows how many terms fit.
+  collapsed to one. sherpa-onnx only applies hotwords in beam search, which is where the cost
+  comes from: it makes many small decoder calls, and on the GPU each call's overhead outweighs
+  its work. With the glossary off or empty, Parakeet keeps the fast greedy decoder. Terms the
+  model's tokenizer can't spell (e.g. `C#`, accented or non-Latin text) are skipped.
 
 ### Discord Mode
 

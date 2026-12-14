@@ -27,16 +27,16 @@ internal static class CaptureClip
     private static readonly TimeSpan GuardBand = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
-    /// Digital silence added before and after a speech clip once it has been trimmed. Whisper decodes a
-    /// clip that starts mid-syllable badly — it drops or garbles the first word and is more prone to
-    /// stray leading punctuation (a subtitle-style "- ") — so a short lead-in of true silence gives the
-    /// first word a clean onset. Trailing padding does the same for the last word.
+    /// Digital silence added before and after a speech clip once it has been trimmed. A clip that
+    /// starts mid-syllable decodes badly — the first word gets dropped or garbled — so a short lead-in
+    /// of true silence gives the first word a clean onset. Trailing padding does the same for the last
+    /// word.
     /// </summary>
     internal static readonly TimeSpan SilencePadding = TimeSpan.FromMilliseconds(200);
 
     /// <summary>
     /// The peak amplitude quiet speech is normalised up to: ~-3 dBFS, loud enough that mumbled or
-    /// far-from-the-mic speech reaches Whisper at a healthy level, with headroom so nothing clips.
+    /// far-from-the-mic speech reaches the model at a healthy level, with headroom so nothing clips.
     /// </summary>
     internal const int NormalizationTargetPeak = 23_000;
 
@@ -99,7 +99,7 @@ internal static class CaptureClip
     }
 
     /// <summary>
-    /// Prepares trimmed speech for Whisper: peak-normalises quiet speech up to
+    /// Prepares trimmed speech for the model: peak-normalises quiet speech up to
     /// <see cref="NormalizationTargetPeak"/> (never by more than <see cref="MaxNormalizationGain"/>,
     /// never attenuating), then wraps it in <see cref="SilencePadding"/> of digital silence either side.
     /// A clip with no sample over the silence threshold is returned unchanged — there is no speech to

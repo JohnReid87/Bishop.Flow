@@ -1,8 +1,7 @@
 namespace Bishop.Flow.Transcription;
 
 /// <summary>
-/// Engine-independent clean-up applied to every raw transcript before it reaches the pipeline, so
-/// Whisper and Parakeet output is tidied the same way.
+/// Clean-up applied to every raw transcript before it reaches the pipeline.
 /// </summary>
 internal static class TranscriptText
 {
@@ -11,8 +10,8 @@ internal static class TranscriptText
 
     /// <summary>
     /// Appends a full stop when the transcript ends in a letter or digit. Parakeet Unified often leaves
-    /// the final sentence unterminated (in the spike only ~45% of clips ended in <c>.?!</c>); Whisper
-    /// rarely does, so for it this is almost always a no-op. A transcript ending in any punctuation,
+    /// the final sentence unterminated (in the spike only ~45% of clips ended in <c>.?!</c>). A
+    /// transcript ending in any punctuation,
     /// quote or bracket is left alone, as is an empty one.
     /// </summary>
     public static string EnsureTerminalPunctuation(string transcript) =>
@@ -24,8 +23,8 @@ internal static class TranscriptText
     /// untouched. A transcript that is nothing but such punctuation collapses to an empty string.
     /// </summary>
     /// <remarks>
-    /// The dash case comes from Whisper's subtitle training data, where a line opening with "- " marks
-    /// a speaker turn: an unprompted clip often comes back as "- Hello…". A dash is only stripped when
+    /// The dash case comes from subtitle-style training data, where a line opening with "- " marks a
+    /// speaker turn, so a clip can come back as "- Hello…". A dash is only stripped when
     /// whitespace (or the end of the text) follows it, so a dictated negative number ("-5 degrees")
     /// survives.
     /// </remarks>

@@ -2,7 +2,7 @@
 
 A Windows tray app for local push-to-talk dictation: hold a key or mouse button, speak, and the
 transcript is pasted into the focused app. Speech recognition runs entirely on-device — NVIDIA
-Parakeet through sherpa-onnx by default, with Whisper as an option. User-facing behaviour, settings
+Parakeet through sherpa-onnx, on the CPU or an NVIDIA GPU. User-facing behaviour, settings
 and file locations are in [README.md](./README.md); this file is how the code is put together and
 how to work on it.
 
@@ -13,10 +13,10 @@ how to work on it.
   either is a real bug.
 - **It must work well on two kinds of machine:** a desktop with an NVIDIA GPU, and a CPU-only
   machine with a modern hybrid Intel CPU (performance + efficiency cores, no discrete GPU). Each
-  can be tuned differently through settings, but defaults should be good on both. Parakeet on the
-  CPU is the default precisely because it is the best option on both.
+  can be tuned differently through settings, but defaults should be good on both: the GPU model
+  is the default wherever the GPU runtime is installed, the CPU model everywhere else.
 - **Nothing leaves the machine.** No network calls on the dictation path; the only downloads are
-  the speech models (pinned, hash-verified) and, at install, the CUDA redist.
+  the speech models (pinned, hash-verified) and, at install, the GPU runtime.
 - **Proprietary, view-only source** (see LICENSE). There are no outside contributors.
 
 ## Architecture
@@ -37,8 +37,8 @@ One dictation, end to end:
    the minimum duration, trims silence, peak-normalises (capped gain) and pads 200 ms of silence
    either side.
 3. **Transcription** (`Transcription/`) — `ILocalTranscriptionService`, implemented by
-   `ParakeetTranscriptionService` (sherpa-onnx, CPU) and `WhisperTranscriptionService`
-   (Whisper.net). Each downloads its model on first use, warms it at startup and serialises decodes.
+   `ParakeetTranscriptionService` (sherpa-onnx, CPU or CUDA). It downloads its model on first use,
+   warms it at startup and serialises decodes.
    `TranscriptText` cleans the output; `DiscordModeFormatter` restyles it when Discord is focused.
 4. **Injection** (`Injection/`) — `TextInjector` pastes via clipboard + synthesised Ctrl+V and
    restores the clipboard; terminals (Windows Terminal, conhost) get the text typed as Unicode
@@ -58,8 +58,8 @@ P-core detection), and `Input/GlobalHotkey` (the Win+Alt+V "paste last transcrip
 Settings are read once at startup, with three live exceptions: the microphone (read on each press),
 the start/stop sounds (`Audio/RecordingCues`, which follows the tray's Recording state and plays
 `%WINDIR%\Media\Speech On/Off.wav` through `WindowsCuePlayer`), and the glossary, which `ILocalTranscriptionService.SetGlossaryAsync` swaps into the running model
-(Whisper rebuilds its processor instantly; Parakeet builds a new recognizer in ~2.5 s and swaps it
-in while the old one keeps serving). The tray's Use Glossary toggle and glossary edits in Settings
+(Parakeet builds a new recognizer in a few seconds and swaps it in while the old one keeps
+serving). The tray's Use Glossary toggle and glossary edits in Settings
 both use it. Changing anything else saves and relaunches the app (`Startup/RelaunchCoordinator`);
 the settings window's Save button turns into "Save & restart" when a change needs it
 (`SettingsFormLogic.RequiresRestart`).
@@ -75,7 +75,7 @@ changing behaviour.
 ```powershell
 dotnet tool restore                      # slopwatch + Stryker (once per clone)
 dotnet build
-dotnet test                              # ~700 tests, a few seconds (+~11 s for the real-model test)
+dotnet test                              # ~640 tests, a few seconds (+~11 s for the real-model test; the GPU one skips without the GPU runtime)
 dotnet tool run slopwatch -- analyze     # must report 0 issues
 pwsh install.ps1                         # publish + install + launch, to try a change for real
 ```
@@ -132,16 +132,19 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 
 - The default push-to-talk key is **Right Windows**, swallowed by the keyboard hook — so global
   chords must be pressed with the left Windows key.
-- Whisper's CUDA backend needs the CUDA 13 redist DLLs beside the exe (see below); a CPU fallback on
-  an NVIDIA box almost always means they're missing.
+- The GPU model is only offered when `GpuRuntime` finds the GPU runtime beside the exe (see below).
+  If it's missing on an NVIDIA box, re-run `install.ps1`.
+- Without `cudnn_conv1d_pad_to_nc1d=1` (`ParakeetTranscriptionService.CudaOptions`), the GPU model
+  costs ~1.4 s a clip whatever its length: ONNX Runtime's default layout sends Parakeet's 1-D
+  depthwise convolutions down a slow cuDNN path. Profile with `ProfilingFilePrefix` in the CUDA
+  options file before blaming the GPU.
 - sherpa-onnx hotwords have a narrow safe band. The bonus is per word piece, so a term the model
   already hears well (Claude, Azure, Risk) can be repeated: a real 24-term glossary at 3.5 gave
   "Claude Claude Claude Claude". `ParakeetHotwords.Score` is 3.0, and `CollapseRepeats` removes
   back-to-back repeats of a glossary term after decoding. 5+ floods ordinary speech with glossary
   terms. Benchmark with names and plain sentences, not just jargon, before changing it.
-- Whisper's native DLLs are published by the `PublishWhisperNativesBesideExe` target in the csproj.
-  Without it, the .NET 11 SDK's single-file publish silently drops them (warning NETSDK1236), and
-  only a machine with leftovers from an older install still runs Whisper. Don't suppress that
+- Native DLLs can drop out of a single-file publish silently (the .NET 11 SDK did this to
+  Whisper's, warning NETSDK1236), and leftovers from an older install hide it. Don't suppress that
   warning. `install.ps1` clears the old `runtimes` folder before publishing and stops if any of
   the native files it lists in `RequiredNativeFiles` is missing afterwards.
 - Source files use CRLF; git warnings about LF→CRLF on commit are harmless.
@@ -157,8 +160,14 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 
 ## Open threads
 
-- If Parakeet keeps holding up in daily use, remove Whisper entirely: `WhisperTranscriptionService`,
-  the CUDA/Vulkan runtimes, the install-time redist download and the CPU-fallback diagnostics.
+- The glossary costs far more on the GPU (beam search's many small decoder calls). A cheaper way to
+  apply it — greedy decoding and a text correction afterwards, or the encoder on the GPU with beam
+  search on the CPU — hasn't been tried.
+- Long clips on the GPU can fill the card's memory: in the benchmark, VRAM hit 15.9 of 16 GB and
+  some 120 s clips took 4–10 s instead of ~1 s (300 s clips up to 50 s instead of ~3 s).
+  `arena_extend_strategy=kSameAsRequested` (in `CudaOptions`) reduced it but didn't remove it; no
+  spike was seen at 60 s. Splitting long clips into ≤60 s chunks would bound it, and would speed up
+  the CPU model too.
 - An opt-in "save my clips" setting, to build a test set of real dictation and score engines and
   decoding settings on it rather than on synthetic speech.
 
@@ -175,47 +184,37 @@ folder and both shortcuts, and (with confirmation) deleting the `%APPDATA%\Bisho
 
 ## Speech engines
 
-The model chosen in Settings decides the engine (`SpeechModels.FromId`, switched on in
-`AppBootstrapper.CreateTranscription`):
+The only engine is NVIDIA Parakeet Unified 0.6B through sherpa-onnx (`ParakeetTranscriptionService`),
+in two exports (`ParakeetModel`): **`Cpu`**, the int8 export, and **`Gpu`**, the full-precision
+export on CUDA (int8 gets no speed-up from CUDA). `SpeechModels` offers the GPU model, and makes it
+the default, only when `GpuRuntime.IsInstalled`; a saved id that isn't offered (a retired Whisper
+model, or the GPU model without its runtime) resolves to the default. Model files download per-file
+from a Hugging Face repo pinned to an exact commit, each SHA-256-verified before it is moved into
+place. The glossary becomes sherpa-onnx hotwords (`ParakeetHotwords`): a non-empty glossary switches
+decoding to `modified_beam_search` with a generated `hotwords.txt` and a `bpe.vocab` derived from
+`tokens.txt`, written beside the model.
 
-- **Parakeet** (`ParakeetModel`, the default) — NVIDIA NeMo TDT models run on the **CPU** through
-  sherpa-onnx (`ParakeetTranscriptionService`). Model files download per-file from a Hugging Face
-  repo pinned to an exact commit, each `.onnx` SHA-256-verified before it is moved into place. No
-  CUDA, cuDNN or Vulkan runtime is involved; the NuGet package is CPU-only by design (the CUDA build
-  gave the int8 models no speed-up in benchmarking). The glossary becomes sherpa-onnx hotwords
-  (`ParakeetHotwords`): a non-empty glossary switches decoding to `modified_beam_search` with a
-  generated `hotwords.txt` and a `bpe.vocab` derived from `tokens.txt`, written beside the model.
-- **Whisper** (`WhisperModel`, only `large-v3-turbo` is offered) — Whisper.net with the GPU runtimes
-  below, always probing CUDA → Vulkan → CPU with greedy decoding (the backend picker and beam
-  search were removed: Whisper is only worth using on an NVIDIA GPU, and beam search gave no accuracy
-  gain). The glossary becomes its decoder prompt.
+Whisper was removed in Dec 2026: Parakeet was faster on both CPU and GPU and matched or beat it for
+accuracy (`spikes/AsrBench/FINDINGS.md` on the `spike/asr-models` branch).
 
-## GPU acceleration (CUDA & Vulkan) — Whisper only
+## GPU runtime
 
-The app ships three Whisper runtimes — CUDA, Vulkan, and CPU. Whisper.net probes them in
-`CUDA → Vulkan → CPU` order (`RuntimeOptions.RuntimeLibraryOrder`, set in
-`WhisperTranscriptionService` before the native load): NVIDIA boxes get CUDA, machines without an
-NVIDIA GPU fall through to the Intel/AMD integrated GPU via Vulkan, and CPU is the guaranteed
-fallback on every machine.
+The NuGet package's ONNX Runtime is CPU-only. On an NVIDIA machine (gated on `nvidia-smi`),
+`install.ps1` downloads, SHA256-verifies and places **beside the exe**:
 
-Vulkan is zero-install — its loader ships with the graphics driver, so there is no redist to
-download. Only CUDA needs the redist step below.
+- the CUDA 13 runtime and cuBLAS (`cudart64_13.dll`, `cublas64_13.dll`, `cublasLt64_13.dll`);
+- cuDNN 9 (`cudnn*64_9.dll`);
+- sherpa-onnx's CUDA build of the **same version** as the NuGet package: `onnxruntime.dll`,
+  `onnxruntime_providers_cuda.dll`, `onnxruntime_providers_shared.dll` and `sherpa-onnx-c-api.dll`,
+  copied over the CPU-only ones the publish just wrote. That build runs the CPU model too. Every
+  publish restores the CPU-only DLLs, so the CUDA ones are cached under `gpu-runtime\` in the
+  install folder rather than downloaded again. Bump `$SherpaCudaVersion` with the package.
 
-CUDA works out of the box without a separate CUDA Toolkit install:
+They must sit beside the exe: `<IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>`
+keeps native DLLs out of the single-file bundle, and cuDNN and cuBLAS are found through the DLL
+search path, which includes the exe's folder. A missing file means `GpuRuntime` doesn't offer the
+GPU model, so there's no silent CPU fallback to diagnose.
 
-- `Bishop.Flow.csproj` sets `<IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>`,
-  so single-file publish keeps the Whisper native libs on disk rather than self-extracting them to
-  a temp dir. They publish under `runtimes\<rid>\` (the CUDA build at
-  `runtimes\cuda\win-x64\ggml-cuda-whisper.dll`), not flat beside the exe.
-- On an NVIDIA machine (gated on `nvidia-smi`), `install.ps1` downloads, SHA256-verifies, and
-  extracts the pinned **CUDA 13** redist DLLs (`cudart64_13.dll`, `cublas64_13.dll`,
-  `cublasLt64_13.dll`) **beside the exe**. Whisper.net loads `ggml-cuda-whisper.dll` from its
-  `runtimes\cuda\win-x64\` folder but resolves its cuBLAS/cudart imports via the default DLL search
-  path, which includes the exe directory — so the redist must be 13.x (the native lib imports
-  `cublas64_13.dll`) and must sit beside the exe. A 12.x redist, or none, leaves CUDA unable to
-  load and the app silently falls back to CPU.
-
-On startup the app logs the resolved backend — `Whisper inference backend: GPU (CUDA)`,
-`GPU (Vulkan)`, or `CPU` — and the same value is shown in the Settings window. If it loads CPU on a
-machine that has an NVIDIA GPU, it logs a warning naming the missing redist DLLs and pointing at
-`install.ps1` — a silent CPU fallback on a CUDA box almost always means those DLLs are absent.
+The GPU model is configured with a CUDA options file the app writes beside it
+(`cuda-options.txt`, passed as sherpa-onnx's `cuda:<path>` provider string); see the gotcha about
+`cudnn_conv1d_pad_to_nc1d` above.

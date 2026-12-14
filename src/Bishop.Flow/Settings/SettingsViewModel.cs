@@ -59,7 +59,7 @@ internal sealed class SettingsViewModel
     public bool IsCapturingHotkey { get; private set; }
 
     /// <summary>The chosen speech model (either engine), or null to fall back to the default on save.</summary>
-    public ISpeechModel? Model { get; set; }
+    public ParakeetModel? Model { get; set; }
 
     /// <summary>The raw minimum-clip text; validated (and defaulted) on save.</summary>
     public string MinClipText { get; set; } = string.Empty;

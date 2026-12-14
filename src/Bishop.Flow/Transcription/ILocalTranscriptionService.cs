@@ -4,8 +4,7 @@ namespace Bishop.Flow.Transcription;
 /// The full surface the app host drives on an on-device transcription engine: the pipeline's
 /// <see cref="ITranscriptionService"/> plus model download/warm-up lifecycle events and the
 /// resolved-backend description the settings window shows. Implemented by
-/// <see cref="WhisperTranscriptionService"/> and <see cref="ParakeetTranscriptionService"/>, so the
-/// host treats either engine identically.
+/// <see cref="ParakeetTranscriptionService"/>; the host depends on this seam so its tests can fake it.
 /// </summary>
 internal interface ILocalTranscriptionService : ITranscriptionService, IDisposable
 {
@@ -23,7 +22,7 @@ internal interface ILocalTranscriptionService : ITranscriptionService, IDisposab
 
     /// <summary>
     /// Completes with a human-readable description of the inference backend once warm-up succeeds
-    /// (e.g. "GPU (CUDA)" or "CPU (sherpa-onnx, 8 threads)"), or faults if warm-up fails.
+    /// (e.g. "NVIDIA GPU (CUDA)" or "CPU (8 threads)"), or faults if warm-up fails.
     /// </summary>
     Task<string> BackendDescription { get; }
 

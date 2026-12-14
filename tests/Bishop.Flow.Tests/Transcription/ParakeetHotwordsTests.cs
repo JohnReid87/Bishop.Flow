@@ -85,8 +85,8 @@ public sealed class ParakeetHotwordsTests : IDisposable
     [Fact]
     public void BuildConfig_WithHotwords_SwitchesToBeamSearch()
     {
-        var greedy = ParakeetTranscriptionService.BuildConfig(_dir, 4);
-        var biased = ParakeetTranscriptionService.BuildConfig(_dir, 4, Path.Combine(_dir, "hotwords.txt"));
+        var greedy = ParakeetTranscriptionService.BuildConfig(_dir, ParakeetModel.Cpu, 4);
+        var biased = ParakeetTranscriptionService.BuildConfig(_dir, ParakeetModel.Cpu, 4, Path.Combine(_dir, "hotwords.txt"));
 
         greedy.DecodingMethod.Should().Be("greedy_search");
         greedy.HotwordsFile.Should().BeNullOrEmpty();

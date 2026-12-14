@@ -1,10 +1,8 @@
-using Bishop.Flow.Transcription;
-
 namespace Bishop.Flow.Settings;
 
 /// <summary>
 /// View-independent glossary logic backing <see cref="SettingsWindow"/>: parses the glossary text box
-/// into a clean term list and describes that list against the prompt budget for the live hint. Split out
+/// into a clean term list and describes it, with its speed cost, for the live hint. Split out
 /// of <see cref="SettingsFormLogic"/> so each stays small and focused; both are pure and unit-testable.
 /// </summary>
 internal static class GlossaryFormLogic
@@ -31,49 +29,27 @@ internal static class GlossaryFormLogic
     }
 
     /// <summary>
-    /// The hint under the glossary box: when the glossary is switched off, how to switch it on; for
-    /// Whisper, the term count against the prompt budget (<see cref="DescribeBudget"/>); for Parakeet,
-    /// which boosts every term as a hotword with no budget, the count and the speed cost.
+    /// The hint under the glossary box: when the glossary is switched off, how to switch it on;
+    /// otherwise the term count and its speed cost, which is far higher with the GPU model on long
+    /// dictation (sherpa-onnx only applies hotwords in beam search).
     /// </summary>
-    internal static string DescribeHint(string text, bool whisper, bool enabled)
+    internal static string DescribeHint(string text, bool gpu, bool enabled)
     {
         if (!enabled)
         {
             return "The glossary is off. Turn it on with Use Glossary in the tray menu.";
         }
 
-        if (whisper)
-        {
-            return DescribeBudget(text);
-        }
-
         int count = Parse(text).Count;
-        return count switch
+        if (count == 0)
         {
-            0 => "Add terms, one per line, to bias dictation toward their spellings.",
-            1 => "1 term. Dictation is slightly slower with a glossary; Use Glossary in the tray menu turns it off.",
-            _ => $"{count} terms. Dictation is slightly slower with a glossary; Use Glossary in the tray menu turns it off.",
-        };
-    }
-
-    /// <summary>
-    /// Describes the glossary box's term count against the prompt budget for the live hint. Reuses
-    /// <see cref="GlossaryPrompt.Curate"/> so the UI and the transcriber agree on what "fits": when every
-    /// term survives curation the hint reassures, and when the tail would be dropped it names how many
-    /// terms will actually prime decoding.
-    /// </summary>
-    internal static string DescribeBudget(string text)
-    {
-        List<string> terms = Parse(text);
-        if (terms.Count == 0)
-        {
-            return "No glossary terms.";
+            return "Add terms, one per line, to bias dictation toward their spellings.";
         }
 
-        int kept = GlossaryPrompt.Curate(terms).Count;
-        string plural = terms.Count == 1 ? "term" : "terms";
-        return kept < terms.Count
-            ? $"{terms.Count} {plural} — only the first {kept} will be used."
-            : $"{terms.Count} {plural} — well within budget.";
+        string terms = count == 1 ? "1 term" : $"{count} terms";
+        string cost = gpu
+            ? "On the GPU a glossary makes long dictation much slower"
+            : "Dictation is slightly slower with a glossary";
+        return $"{terms}. {cost}; Use Glossary in the tray menu turns it off.";
     }
 }

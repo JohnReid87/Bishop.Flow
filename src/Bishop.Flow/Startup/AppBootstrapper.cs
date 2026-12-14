@@ -44,7 +44,7 @@ internal static class AppBootstrapper
 
         // Resolve the CPU inference thread count once at startup: the configured override, or the
         // performance-core count on hybrid CPUs (falling back to the logical count when detection fails).
-        int inferenceThreads = WhisperTranscriptionService.ResolveInferenceThreads(
+        int inferenceThreads = ParakeetTranscriptionService.ResolveInferenceThreads(
             settings.CpuInferenceThreads, ProcessorTopology.PerformanceCoreCount());
         // A glossary switched off in the tray loads as no glossary (Parakeet then decodes greedily);
         // the tray toggle swaps it back in live.
@@ -58,10 +58,9 @@ internal static class AppBootstrapper
     }
 
     /// <summary>
-    /// Picks the engine from the configured model: a Parakeet model runs on sherpa-onnx (CPU) with the
-    /// glossary as hotwords; a Whisper model on Whisper.net (GPU when available) with the glossary as its
-    /// decoder prompt. A saved model that's no longer offered falls back to the
-    /// default, logged so the switch isn't silent.
+    /// Creates the Parakeet engine for the configured model, with the glossary as hotwords. A saved
+    /// model that isn't offered on this machine (one since dropped, such as Whisper's, or the GPU model
+    /// without the GPU runtime) falls back to the default, logged so the switch isn't silent.
     /// </summary>
     internal static ILocalTranscriptionService CreateTranscription(
         IStatusReporter status, AppPaths paths, AppSettings settings, IReadOnlyList<string> glossaryTerms,
@@ -74,21 +73,8 @@ internal static class AppBootstrapper
                 settings.Model, SpeechModels.Default.Id);
         }
 
-        switch (SpeechModels.FromId(settings.Model))
-        {
-            case ParakeetModel parakeet:
-                return new ParakeetTranscriptionService(status, paths, parakeet, inferenceThreads, glossaryTerms);
-
-            case WhisperModel whisper:
-                // The glossary primes Whisper's decoder toward .NET spellings. With no glossary, a short
-                // conversational style prompt still primes it toward plain punctuated prose (rather than
-                // the subtitle conventions an unprompted decode drifts into).
-                string glossaryPrompt = GlossaryPrompt.Build(glossaryTerms) ?? GlossaryPrompt.StylePrompt;
-                return new WhisperTranscriptionService(status, paths, whisper, glossaryPrompt, inferenceThreads);
-
-            case var other:
-                throw new InvalidOperationException($"No engine for model type {other.GetType().Name}");
-        }
+        return new ParakeetTranscriptionService(
+            status, paths, SpeechModels.FromId(settings.Model), inferenceThreads, glossaryTerms);
     }
 
     /// <summary>

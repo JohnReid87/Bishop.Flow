@@ -8,9 +8,10 @@
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets\icon-dictation.ico</ApplicationIcon>
     <Copyright>Copyright (c) 2026 John Reid. All Rights Reserved.</Copyright>
-    <!-- Keep native DLLs (ggml-cuda-whisper.dll et al.) beside the exe on single-file publish
-         rather than self-extracting them to a temp dir. install.ps1 drops the CUDA redist DLLs
-         into the same folder, and CUDA only loads when the native libs sit alongside them. -->
+    <!-- Keep native DLLs (sherpa-onnx, ONNX Runtime) beside the exe on single-file publish rather
+         than self-extracting them to a temp dir. On an NVIDIA machine install.ps1 replaces ONNX
+         Runtime with its CUDA build and adds cuDNN and the CUDA runtime to the same folder, where
+         they must sit for the GPU to load. -->
     <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
@@ -20,35 +21,14 @@
     <PackageReference Include="Serilog" Version="4.3.1" />
     <PackageReference Include="Serilog.Sinks.Debug" Version="3.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
-    <!-- Parakeet engine (the default): NVIDIA's NeMo TDT models on the CPU via sherpa-onnx. The
-         package is CPU-only by design — see ParakeetTranscriptionService. -->
+    <!-- Parakeet: NVIDIA's NeMo TDT models via sherpa-onnx. The package's natives are CPU-only;
+         install.ps1 swaps in sherpa-onnx's CUDA build of the SAME version on NVIDIA machines, so
+         bump its $SherpaCudaVersion pin together with this. -->
     <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
-    <PackageReference Include="Whisper.net" Version="1.9.1" />
-    <!-- Three runtimes ship: Whisper.net probes CUDA → Vulkan → CPU (see RuntimeLibraryOrder in
-         WhisperTranscriptionService), so NVIDIA boxes get CUDA, iGPU boxes get Vulkan, and the CPU
-         runtime stays the guaranteed fallback on every machine. Vulkan needs no redist DLL — its
-         loader ships with the graphics driver. -->
-    <PackageReference Include="Whisper.net.Runtime.Cuda.Windows" Version="1.9.1" />
-    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
-    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
   </ItemGroup>
 
   <ItemGroup>
     <Resource Include="Assets\icon-dictation.ico" />
   </ItemGroup>
-
-  <!-- Whisper.net's runtime packages declare their native DLLs as copy-to-output None items
-       (TargetPath runtimes/<variant>/<rid>/...) without saying how to publish them. With
-       IncludeNativeLibrariesForSelfExtract=false, the .NET 11 SDK's single-file publish then drops
-       them altogether (warning NETSDK1236), so a clean install has no Whisper runtime. Mark them
-       to be published beside the exe, outside the bundle, where CUDA can find its redist DLLs. -->
-  <Target Name="PublishWhisperNativesBesideExe" BeforeTargets="AssignTargetPaths">
-    <ItemGroup>
-      <_WhisperNative Include="@(None)"
-                      Condition="$([System.String]::Copy('%(None.FullPath)').ToLowerInvariant().Contains('whisper.net.runtime'))" />
-      <None Remove="@(_WhisperNative)" />
-      <None Include="@(_WhisperNative)" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
-    </ItemGroup>
-  </Target>
 
 </Project>

@@ -6,7 +6,7 @@ namespace Bishop.Flow.Tray;
 /// <summary>
 /// Owns the tray surface (<see cref="ITrayIconSurface"/>) and its context menu, and keeps the shown
 /// glyph in sync with a <see cref="TrayIconStateMachine"/>. The surface is UI-thread bound;
-/// transitions can be raised from background threads (the PTT capture worker and the Whisper task),
+/// transitions can be raised from background threads (the PTT capture worker and the transcription task),
 /// so <see cref="OnStateChanged"/> marshals back onto the UI thread (via <see cref="ITrayIconSurface.Post"/>)
 /// before touching the glyph. The menu structure and the state→glyph logic live here so they can be
 /// exercised against a fake surface; the real WPF objects live in <see cref="WpfTrayIconSurface"/>.

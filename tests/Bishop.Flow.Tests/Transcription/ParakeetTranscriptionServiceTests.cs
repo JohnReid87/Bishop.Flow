@@ -34,7 +34,7 @@ public sealed class ParakeetTranscriptionServiceTests : IDisposable
     [Fact]
     public async Task TranscribeAsync_BeforeWarmUp_ReturnsNull()
     {
-        using var service = new ParakeetTranscriptionService(new RecordingStatusReporter(), _paths, ParakeetModel.Unified, 1);
+        using var service = new ParakeetTranscriptionService(new RecordingStatusReporter(), _paths, ParakeetModel.Cpu, 1);
 
         service.IsReady.Should().BeFalse();
         (await service.TranscribeAsync(CaptureClip.BuildWav(new byte[3200]))).Should().BeNull();
@@ -208,7 +208,7 @@ public sealed class ParakeetTranscriptionServiceTests : IDisposable
     {
         // Each change takes the reload lock; one that failed to release it would hang the next
         // tray toggle forever.
-        using var service = new ParakeetTranscriptionService(new RecordingStatusReporter(), _paths, ParakeetModel.Unified, 1);
+        using var service = new ParakeetTranscriptionService(new RecordingStatusReporter(), _paths, ParakeetModel.Cpu, 1);
 
         for (int i = 0; i < 3; i++)
         {
@@ -220,27 +220,78 @@ public sealed class ParakeetTranscriptionServiceTests : IDisposable
     [Fact]
     public async Task SetGlossaryAsync_BeforeWarmUp_OnlyRecordsTheTerms()
     {
-        using var service = new ParakeetTranscriptionService(new RecordingStatusReporter(), _paths, ParakeetModel.Unified, 1);
+        using var service = new ParakeetTranscriptionService(new RecordingStatusReporter(), _paths, ParakeetModel.Cpu, 1);
 
         (await service.SetGlossaryAsync(["MediatR"])).Should().BeTrue();
 
         // Nothing is built or written until warm-up runs.
-        Directory.Exists(ParakeetTranscriptionService.ResolveModelDirectory(_paths, ParakeetModel.Unified))
+        Directory.Exists(ParakeetTranscriptionService.ResolveModelDirectory(_paths, ParakeetModel.Cpu))
             .Should().BeFalse();
     }
 
     [Theory]
-    [InlineData("parakeet-unified", typeof(ParakeetTranscriptionService))]
-    [InlineData("large-v3-turbo", typeof(WhisperTranscriptionService))]
-    [InlineData("small.en", typeof(ParakeetTranscriptionService))] // dropped model → the default
-    public void CreateTranscription_PicksTheEngineFromTheModel(string modelId, Type expected)
+    [InlineData("parakeet-unified")]
+    [InlineData("large-v3-turbo")] // dropped Whisper model → the default
+    [InlineData("")]
+    public void CreateTranscription_AlwaysBuildsParakeet(string modelId)
     {
         var settings = new AppSettings { Model = modelId };
 
         using ILocalTranscriptionService service = AppBootstrapper.CreateTranscription(
             new RecordingStatusReporter(), _paths, settings, ["MediatR"], 1);
 
-        service.Should().BeOfType(expected);
+        service.Should().BeOfType<ParakeetTranscriptionService>();
+    }
+
+    [Fact]
+    public void BuildConfig_CpuModel_LoadsTheInt8FilesOnTheCpu()
+    {
+        var config = ParakeetTranscriptionService.BuildConfig(_root, ParakeetModel.Cpu, 6);
+
+        config.ModelConfig.Provider.Should().Be("cpu");
+        config.ModelConfig.NumThreads.Should().Be(6);
+        config.ModelConfig.Transducer.Encoder.Should().Be(Path.Combine(_root, "encoder.int8.onnx"));
+        config.ModelConfig.Tokens.Should().Be(Path.Combine(_root, "tokens.txt"));
+    }
+
+    [Fact]
+    public void BuildConfig_GpuModel_LoadsTheFullPrecisionFilesOnCudaWithItsOptionsFile()
+    {
+        var config = ParakeetTranscriptionService.BuildConfig(_root, ParakeetModel.Gpu, 6);
+
+        // sherpa-onnx splits "provider:path" at the first colon, so a drive letter in the path is fine.
+        config.ModelConfig.Provider.Should().Be(
+            "cuda:" + Path.Combine(_root, ParakeetTranscriptionService.CudaOptionsFileName));
+        config.ModelConfig.Transducer.Encoder.Should().Be(Path.Combine(_root, "encoder.onnx"));
+        config.ModelConfig.Transducer.Decoder.Should().Be(Path.Combine(_root, "decoder.onnx"));
+        config.ModelConfig.Transducer.Joiner.Should().Be(Path.Combine(_root, "joiner.onnx"));
+    }
+
+    [Fact]
+    public void CudaOptions_PadsOneDimensionalConvolutions_AndGrowsTheArenaOnlyAsNeeded()
+    {
+        // Without the first every clip costs ~1.4 s on the GPU, whatever its length.
+        ParakeetTranscriptionService.CudaOptions.Should().Contain("cudnn_conv1d_pad_to_nc1d=1\n")
+            .And.Contain("arena_extend_strategy=kSameAsRequested\n");
+    }
+
+    [Theory]
+    [InlineData(4, 8, 4)]    // an explicit positive override wins over any detected value
+    [InlineData(1, 8, 1)]    // a minimal override is honoured verbatim
+    [InlineData(0, 8, 8)]    // auto: the detected performance-core count
+    public void ResolveInferenceThreads_OverrideOrDetectedCores(int configured, int? detected, int expected)
+    {
+        ParakeetTranscriptionService.ResolveInferenceThreads(configured, detected).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(null)]  // detection failed
+    [InlineData(0)]     // detection returned a nonsensical value
+    [InlineData(-1)]
+    public void ResolveInferenceThreads_AutoWithoutUsableDetection_FallsBackToProcessorCount(int? detected)
+    {
+        ParakeetTranscriptionService.ResolveInferenceThreads(0, detected)
+            .Should().Be(Math.Max(1, Environment.ProcessorCount));
     }
 
     private static (ParakeetModel Model, Dictionary<string, string> Files) FakeModel()
@@ -253,7 +304,8 @@ public sealed class ParakeetTranscriptionServiceTests : IDisposable
             ["tokens.txt"] = "tokens",
         };
         var model = new ParakeetModel(
-            "parakeet-test", "Test", "owner/repo", new string('a', 40), "parakeet-test",
+            "parakeet-test", "Test", UsesGpu: false, "owner/repo", new string('a', 40), "parakeet-test",
+            "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx",
             [.. files.Select(f => new ParakeetModelFile(
                 f.Key, f.Value.Length, f.Key.EndsWith(".onnx", StringComparison.Ordinal) ? Sha256Hex(f.Value) : null))]);
         return (model, files);

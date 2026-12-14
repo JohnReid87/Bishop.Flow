@@ -162,7 +162,7 @@ internal partial class App : Application
         _settings = load.Value;
         _discordMode = _settings.DiscordModeEnabled;
 
-        // The glossary primes Whisper's decoder toward .NET spellings. Like settings, a missing or
+        // The glossary biases Parakeet toward the user's spellings. Like settings, a missing or
         // corrupt file falls back to the seeded defaults so startup always has a usable list.
         _glossaryStore = new GlossaryStore(paths);
         _glossary = _glossaryStore.Load();
@@ -197,7 +197,7 @@ internal partial class App : Application
 
     /// <summary>
     /// Builds the dictation service graph outside the WPF plumbing (see AppBootstrapper), wires its
-    /// events, and kicks off the Whisper warm-up. The text injector is constructed here because it
+    /// events, and kicks off the model warm-up. The text injector is constructed here because it
     /// needs the UI Dispatcher — the one WPF dependency the composition root keeps out; it pastes onto
     /// this STA thread. The device / Discord-mode / foreground delegates are read live so a settings
     /// save, the tray's toggle, and the focused app all take effect on the next dictation without a
@@ -443,7 +443,7 @@ internal partial class App : Application
         }
 
         // Hand the window the transcription service's resolved-backend task so it can show which
-        // backend Whisper.net loaded (or "Detecting…" until warm-up finishes). Fall back to an
+        // hardware the model loaded on (or "Loading…" until warm-up finishes). Fall back to an
         // already-detecting task on the off chance the dictation graph isn't up yet.
         Task<string> backendResolved =
             _transcription?.BackendDescription ?? new TaskCompletionSource<string>().Task;

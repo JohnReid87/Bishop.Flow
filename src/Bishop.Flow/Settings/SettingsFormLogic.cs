@@ -64,29 +64,20 @@ internal static class SettingsFormLogic
     }
 
     /// <summary>
-    /// The one-line description shown under the model dropdown: what the model is good at and where it
-    /// runs, plus its download size.
+    /// The one-line description shown under the model dropdown: where the model runs and what that
+    /// buys, plus its download size.
     /// </summary>
-    internal static string DescribeModel(ISpeechModel model)
+    internal static string DescribeModel(ParakeetModel model)
     {
-        string summary = model.Id switch
-        {
-            "parakeet-unified" => "Most accurate on fast or noisy speech. Runs on the CPU on any machine.",
-            "large-v3-turbo" => "The fastest option on an NVIDIA GPU. Very slow without one.",
-            _ => model is ParakeetModel ? "Runs on the CPU." : "Whisper model.",
-        };
+        string summary = model.UsesGpu
+            ? "Several times faster than the CPU, most of all on long dictation."
+            : "Works on any machine.";
 
         return $"{summary} {FormatDownloadSize(model.SizeBytes)} download.";
     }
 
-    /// <summary>
-    /// The status line for the running model: "Ready · &lt;backend&gt;", flagged as a warning when
-    /// Whisper ended up on the CPU, where it takes seconds a clip and Parakeet is the better choice.
-    /// </summary>
-    internal static (string Text, bool Warning) DescribeRunningStatus(ISpeechModel running, string backend) =>
-        running is WhisperModel && backend.StartsWith("CPU", StringComparison.Ordinal)
-            ? ($"Ready · {backend} — Whisper is very slow without a GPU; Parakeet is the better choice here.", true)
-            : ($"Ready · {backend}", false);
+    /// <summary>The status line for the running model, e.g. "Ready · NVIDIA GPU (CUDA)".</summary>
+    internal static string DescribeRunningStatus(string backend) => $"Ready · {backend}";
 
     /// <summary>Formats a byte count as e.g. "660 MB" or "1.6 GB" (decimal units, matching the tray).</summary>
     internal static string FormatDownloadSize(long bytes) =>
@@ -116,10 +107,16 @@ internal static class SettingsFormLogic
     /// <summary>
     /// Whether saving <paramref name="edited"/> over <paramref name="saved"/> needs an app restart to take
     /// effect. The microphone is read live and the glossary is swapped in live, so neither needs one;
-    /// every other setting binds at startup.
+    /// every other setting binds at startup. The saved model compares by the model it loaded, so an
+    /// unset or retired saved id doesn't call for a restart when the form shows that model unchanged.
     /// </summary>
     internal static bool RequiresRestart(AppSettings saved, AppSettings edited) =>
-        saved with { AudioDevice = edited.AudioDevice, PlaySounds = edited.PlaySounds } != edited;
+        saved with
+        {
+            AudioDevice = edited.AudioDevice,
+            PlaySounds = edited.PlaySounds,
+            Model = SpeechModels.FromId(saved.Model).Id,
+        } != edited;
 
     /// <summary>Renders a virtual-key code as a readable label for the bind button.</summary>
     internal static string DescribeKey(int vk) => vk switch
@@ -141,7 +138,7 @@ internal static class SettingsFormLogic
     /// <paramref name="pasteHotkeyCleared"/> says the user removed it.
     /// </summary>
     internal static AppSettings BuildSettings(
-        int pttKey, ISpeechModel? model, string minClipText, bool? showIndicator,
+        int pttKey, ParakeetModel? model, string minClipText, bool? showIndicator,
         AudioDeviceOption? audioDevice, bool discordModeEnabled, string cpuThreadsText,
         PttMouseButton? mouseButton = null, HotkeyChord? pasteHotkey = null, bool pasteHotkeyCleared = false,
         bool glossaryEnabled = AppSettings.DefaultGlossaryEnabled, bool? playSounds = null)

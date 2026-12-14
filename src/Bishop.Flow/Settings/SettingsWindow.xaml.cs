@@ -25,13 +25,12 @@ internal partial class SettingsWindow : Window
 {
     private static readonly Brush ReadyBrush = new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50));
     private static readonly Brush FailedBrush = new SolidColorBrush(Color.FromRgb(0xE5, 0x73, 0x73));
-    private static readonly Brush WarningBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xB7, 0x4D));
 
     private readonly SettingsViewModel _vm;
 
     // The model the running app loaded (the open-time setting), so the status line can say when the
     // dropdown has moved to a different model that only loads after a restart.
-    private readonly ISpeechModel _runningModel;
+    private readonly ParakeetModel _runningModel;
     private string _runningStatus = "Loading…";
     private Brush _runningStatusBrush;
 
@@ -112,9 +111,8 @@ internal partial class SettingsWindow : Window
     {
         try
         {
-            (string text, bool warning) = SettingsFormLogic.DescribeRunningStatus(_runningModel, await backendResolved);
-            _runningStatus = text;
-            _runningStatusBrush = warning ? WarningBrush : ReadyBrush;
+            _runningStatus = SettingsFormLogic.DescribeRunningStatus(await backendResolved);
+            _runningStatusBrush = ReadyBrush;
         }
         catch
         {
@@ -170,7 +168,7 @@ internal partial class SettingsWindow : Window
 
     /// <summary>
     /// Re-derives everything that depends on other fields: the key row (keyboard trigger only), the
-    /// Whisper-only options, the model description, the glossary hint, and the Save button's label.
+    /// model description, the glossary hint, and the Save button's label.
     /// </summary>
     private void Refresh()
     {
@@ -186,7 +184,7 @@ internal partial class SettingsWindow : Window
         ModelDescription.Text = _vm.Model is { } model ? SettingsFormLogic.DescribeModel(model) : string.Empty;
 
         GlossaryHint.Text = GlossaryFormLogic.DescribeHint(
-            GlossaryBox.Text, whisper: _vm.Model is WhisperModel, enabled: _vm.GlossaryEnabled);
+            GlossaryBox.Text, gpu: _vm.Model?.UsesGpu == true, enabled: _vm.GlossaryEnabled);
         ShowStatus();
 
         bool restart = _vm.RequiresRestart();
@@ -197,7 +195,7 @@ internal partial class SettingsWindow : Window
     /// <summary>Copies the live control values into the view-model.</summary>
     private void PushFormIntoViewModel()
     {
-        _vm.Model = ModelCombo.SelectedItem as ISpeechModel;
+        _vm.Model = ModelCombo.SelectedItem as ParakeetModel;
         _vm.MouseButton = (TriggerCombo.SelectedItem as PttTriggerOption)?.MouseButton;
         _vm.MinClipText = MinClipBox.Text;
         _vm.CpuThreadsText = (CpuThreadsCombo.SelectedItem as CpuThreadsOption)?.Value.ToString() ?? "0";

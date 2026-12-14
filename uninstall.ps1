@@ -10,7 +10,7 @@
       3. Removes the Startup-folder shortcut so the app no longer resurrects on login.
       4. Removes the Start Menu shortcut.
       5. Prompts before deleting user/app data — settings, glossary, logs, and the
-         downloaded Whisper model cache — under %APPDATA%\Bishop\Flow and
+         downloaded speech models — under %APPDATA%\Bishop\Flow and
          %LOCALAPPDATA%\Bishop\Flow.
 
     InstallDir is resolved the same way as install.ps1, so uninstall targets whatever
@@ -106,7 +106,7 @@ foreach ($shortcut in $shortcuts) {
 
 # --- App data (settings / glossary / logs / model cache) -----------------------------------------
 # Roaming holds user-authored settings + glossary; Local holds regenerable logs + the downloaded
-# Whisper model cache (which can be hundreds of MB). Mirrors AppPaths.CreateDefault(). Deleting is
+# speech models (up to a few GB). Mirrors AppPaths.CreateDefault(). Deleting is
 # opt-in — a reinstall reuses this data, so uninstall keeps it unless the user confirms (or -Force).
 $dataRoots = @(
     (Join-Path $env:APPDATA      'Bishop\Flow'),

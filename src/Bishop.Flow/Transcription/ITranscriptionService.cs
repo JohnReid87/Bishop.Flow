@@ -3,7 +3,7 @@ namespace Bishop.Flow.Transcription;
 /// <summary>
 /// Turns an in-memory WAV into raw text. The seam the dictation pipeline depends on, so the
 /// orchestration can be exercised with a fake transcriber that returns canned text without
-/// loading a Whisper model.
+/// loading a speech model.
 /// </summary>
 internal interface ITranscriptionService
 {

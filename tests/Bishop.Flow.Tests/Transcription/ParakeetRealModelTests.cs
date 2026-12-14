@@ -7,13 +7,13 @@ using Bishop.Flow.Tray;
 namespace Bishop.Flow.Tests.Transcription;
 
 /// <summary>
-/// Runs the real Parakeet model through a live glossary swap. Skipped unless the model has been
-/// downloaded (by running the app once): the 650 MB of weights are hard-linked, not copied, into a
-/// temporary folder, so the test never writes into the installed model folder.
+/// Runs the real Parakeet model. Skipped unless the model has been downloaded (by running the app
+/// once): its weights are hard-linked, not copied, into a temporary folder, so the test never writes
+/// into the installed model folder. The GPU test also needs the GPU runtime beside the test exe,
+/// which a normal build doesn't have, so it runs only when that's been set up by hand.
 /// </summary>
 public sealed class ParakeetRealModelTests : IDisposable
 {
-    private static readonly string[] ModelFiles = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"];
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(1);
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "bishop-flow-tests", Guid.NewGuid().ToString("N"));
@@ -29,9 +29,9 @@ public sealed class ParakeetRealModelTests : IDisposable
     [Fact]
     public async Task SetGlossaryAsync_SwapsLive_AndDictationKeepsWorkingDuringTheSwap()
     {
-        AppPaths paths = LinkInstalledModel();
+        AppPaths paths = LinkInstalledModel(ParakeetModel.Cpu);
         byte[] clip = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Assets", "nuget-roslyn.wav"));
-        using var service = new ParakeetTranscriptionService(new NullStatusReporter(), paths, ParakeetModel.Unified, 4);
+        using var service = new ParakeetTranscriptionService(new NullStatusReporter(), paths, ParakeetModel.Cpu, 4);
         await service.WarmUpAsync().WaitAsync(Timeout, TestContext.Current.CancellationToken);
         service.IsReady.Should().BeTrue();
 
@@ -51,18 +51,35 @@ public sealed class ParakeetRealModelTests : IDisposable
         (await service.TranscribeAsync(clip)).Should().Contain("NuGet");
     }
 
-    private AppPaths LinkInstalledModel()
+    [Fact]
+    public async Task GpuModel_TranscribesOnCuda_WithAndWithoutTheGlossary()
+    {
+        Assert.SkipUnless(GpuRuntime.IsInstalled, "The GPU runtime isn't beside the test exe.");
+        AppPaths paths = LinkInstalledModel(ParakeetModel.Gpu);
+        byte[] clip = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Assets", "nuget-roslyn.wav"));
+        using var service = new ParakeetTranscriptionService(new NullStatusReporter(), paths, ParakeetModel.Gpu, 4);
+        await service.WarmUpAsync().WaitAsync(Timeout, TestContext.Current.CancellationToken);
+
+        service.IsReady.Should().BeTrue();
+        (await service.BackendDescription).Should().Be("NVIDIA GPU (CUDA)");
+        (await service.TranscribeAsync(clip)).Should().NotBeNullOrWhiteSpace();
+
+        (await service.SetGlossaryAsync(["NuGet", "Roslyn"]).WaitAsync(Timeout, TestContext.Current.CancellationToken)).Should().BeTrue();
+        (await service.TranscribeAsync(clip)).Should().Contain("NuGet").And.Contain("Roslyn");
+    }
+
+    private AppPaths LinkInstalledModel(ParakeetModel model)
     {
         AppPaths installed = AppPaths.CreateDefault();
-        string source = ParakeetTranscriptionService.ResolveModelDirectory(installed, ParakeetModel.Unified);
+        string source = ParakeetTranscriptionService.ResolveModelDirectory(installed, model);
         Assert.SkipUnless(
-            ModelFiles.All(f => File.Exists(Path.Combine(source, f))),
-            $"The Parakeet model isn't downloaded at {source}; run the app once to fetch it.");
+            ParakeetTranscriptionService.IsDownloaded(source, model),
+            $"The {model.Id} model isn't downloaded at {source}; run the app once to fetch it.");
 
         var paths = new AppPaths(_root, _root);
-        string target = ParakeetTranscriptionService.ResolveModelDirectory(paths, ParakeetModel.Unified);
+        string target = ParakeetTranscriptionService.ResolveModelDirectory(paths, model);
         Directory.CreateDirectory(target);
-        foreach (string file in ModelFiles)
+        foreach (string file in model.Files.Select(f => f.Name))
         {
             bool linked = CreateHardLink(Path.Combine(target, file), Path.Combine(source, file), IntPtr.Zero);
             Assert.SkipUnless(linked, $"Couldn't hard-link {file} into the temp folder (another volume?).");

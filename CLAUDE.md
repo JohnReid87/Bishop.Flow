@@ -1,7 +1,7 @@
 # Bishop Flow
 
-Local push-to-talk dictation for Windows (.NET 10 WPF tray app; Parakeet via sherpa-onnx by
-default, Whisper optional).
+Local push-to-talk dictation for Windows (.NET 10 WPF tray app; Parakeet via sherpa-onnx,
+on the CPU or an NVIDIA GPU).
 
 - **Read [CONTEXT.md](./CONTEXT.md) first.** It covers priorities, architecture, the build/test
   loop, conventions and gotchas. [README.md](./README.md) covers user-facing behaviour and every

@@ -74,7 +74,7 @@ internal sealed class DictationPipeline : IDisposable
 
     // The last fire-and-forget transcription, tracked so Dispose can drain it before returning: once
     // Dispose returns, App.OnExit disposes the transcription service, and disposing it while native
-    // Whisper inference is still in flight risks an AccessViolation/ObjectDisposedException (most
+    // inference is still in flight risks an AccessViolation/ObjectDisposedException (most
     // likely on a fast GPU that finishes capture and starts inference right as the user exits).
     // Guarded by its own lock because OnCaptureCompleted runs on the capture thread and Dispose on
     // the UI thread.
@@ -169,7 +169,7 @@ internal sealed class DictationPipeline : IDisposable
     }
 
     // Event handlers can't be awaited, so we fire the pipeline and observe its Task rather than
-    // letting it run as async void — an unobserved fault on this path (native Whisper crash, OOM)
+    // letting it run as async void — an unobserved fault on this path (native inference crash, OOM)
     // would otherwise reach the Dispatcher and terminate the process with no log. This is the
     // hottest path in the app: it runs on every key release.
     private void OnCaptureCompleted(object? sender, byte[] wav)
