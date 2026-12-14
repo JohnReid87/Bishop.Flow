@@ -22,3 +22,6 @@ StrykerOutput/
 # Transient WPF temp project emitted during build
 *_wpftmp.csproj
 .slopwatch/
+
+# Recreated by the Bishop app while this repo is still registered with it
+.bishop/
