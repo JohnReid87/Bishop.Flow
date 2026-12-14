@@ -37,6 +37,7 @@ internal sealed class SettingsViewModel
         _savedTerms = savedTerms ?? [];
 
         PttKey = settings.PushToTalkKey;
+        PasteHotkey = settings.PasteLastTranscriptChord;
         MouseButton = settings.PushToTalkTrigger.MouseButton;
         _discordModeEnabled = settings.DiscordModeEnabled;
     }
@@ -82,6 +83,54 @@ internal sealed class SettingsViewModel
     /// in-memory copies. Mirrors the event the window forwards to the host.
     /// </summary>
     public event EventHandler<SettingsSavedEventArgs>? SettingsSaved;
+
+    /// <summary>The "paste last transcript" chord, or <c>null</c> when none is bound.</summary>
+    public HotkeyChord? PasteHotkey { get; private set; }
+
+    /// <summary>Whether the paste-hotkey button is waiting for a chord.</summary>
+    public bool IsCapturingPasteHotkey { get; private set; }
+
+    /// <summary>The paste-hotkey button's label: a prompt while capturing, else the chord or "None".</summary>
+    public string PasteHotkeyButtonLabel =>
+        IsCapturingPasteHotkey ? "Press a key combination…" : PasteHotkey?.ToString() ?? "None";
+
+    /// <summary>Enters capture mode so the next full chord rebinds the paste hotkey.</summary>
+    public void BeginPasteHotkeyCapture() => IsCapturingPasteHotkey = true;
+
+    /// <summary>
+    /// Feeds a key press into the paste-hotkey capture. Returns <c>false</c> when no capture is in
+    /// progress. Escape cancels; Backspace or Delete (without modifiers) clears the binding; a lone
+    /// modifier, or a key without one, keeps waiting for a full chord.
+    /// </summary>
+    public bool CapturePasteHotkey(Key key, Key systemKey, ModifierKeys modifiers)
+    {
+        if (!IsCapturingPasteHotkey)
+        {
+            return false;
+        }
+
+        Key effective = key == Key.System ? systemKey : key;
+        if (effective == Key.Escape)
+        {
+            IsCapturingPasteHotkey = false;
+            return true;
+        }
+
+        if (effective is Key.Back or Key.Delete && modifiers == ModifierKeys.None)
+        {
+            PasteHotkey = null;
+            IsCapturingPasteHotkey = false;
+            return true;
+        }
+
+        if (HotkeyChord.FromKeyPress(effective, modifiers) is { } chord)
+        {
+            PasteHotkey = chord;
+            IsCapturingPasteHotkey = false;
+        }
+
+        return true;
+    }
 
     /// <summary>The bind button's label: a prompt while capturing, otherwise the bound key's name.</summary>
     public string HotkeyButtonLabel =>
@@ -163,7 +212,7 @@ internal sealed class SettingsViewModel
     private AppSettings BuildSettings() =>
         SettingsFormLogic.BuildSettings(
             PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText, Backend,
-            MouseButton, BeamSearch);
+            MouseButton, BeamSearch, PasteHotkey, pasteHotkeyCleared: PasteHotkey is null);
 
     /// <summary>
     /// The log-friendly label for a chosen audio device: the empty string (system default) reads as

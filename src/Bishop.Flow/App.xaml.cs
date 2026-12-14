@@ -41,6 +41,12 @@ internal partial class App : Application
     private GlossaryStore? _glossaryStore;
     private Glossary _glossary = new();
     private SettingsWindow? _settingsWindow;
+
+    // The global "paste last transcript" chord and the injector it re-pastes through. The chord is
+    // the one registered at startup; a changed chord applies on the restart that saving it triggers.
+    private GlobalHotkey? _pasteHotkey;
+    private HotkeyChord? _pasteChord;
+    private ITextInjector? _injector;
     private TrayIconController? _tray;
     private RecordingIndicatorWindow? _recordingIndicator;
     private IPushToTalkHook? _pttHook;
@@ -133,6 +139,7 @@ internal partial class App : Application
         BuildRecordingIndicator();
         BuildDictationServices(paths);
         InstallPushToTalk();
+        InstallPasteLastTranscriptHotkey();
     }
 
     /// <summary>
@@ -189,6 +196,7 @@ internal partial class App : Application
     private void BuildDictationServices(AppPaths paths)
     {
         var injector = new TextInjector(Dispatcher);
+        _injector = injector;
         _services = AppBootstrapper.Build(
             TrayState,
             paths,
@@ -218,6 +226,61 @@ internal partial class App : Application
         _pipeline = _services.Pipeline;
         // Ungrey the tray's "Copy last transcription" item once a transcript exists to recall.
         _pipeline.LastTranscriptionUpdated += OnLastTranscriptionUpdated;
+    }
+
+    /// <summary>
+    /// Registers the global "paste last transcript" chord, if one is set. A chord another app already
+    /// owns can't be registered; a balloon says so rather than leaving the shortcut silently dead.
+    /// </summary>
+    private void InstallPasteLastTranscriptHotkey()
+    {
+        if (_settings.PasteLastTranscriptChord is not { } chord)
+        {
+            return;
+        }
+
+        _pasteChord = chord;
+        _pasteHotkey = new GlobalHotkey();
+        _pasteHotkey.Pressed += OnPasteLastTranscriptPressed;
+        if (!_pasteHotkey.Register(chord))
+        {
+            _tray?.ShowBalloon(
+                "Bishop Flow",
+                $"{chord} is already used by another app, so it can't paste your last transcript. Choose another shortcut in Settings.");
+        }
+    }
+
+    /// <summary>
+    /// Pastes the last transcript into the focused app, the same way dictation does. Waits for the
+    /// chord's modifiers to be released first so the synthesised Ctrl+V isn't merged with a held Alt or
+    /// Win. Nothing happens before the first dictation of the session.
+    /// </summary>
+    private async void OnPasteLastTranscriptPressed(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (_pipeline?.LastTranscription is not { } transcript || _injector is null)
+            {
+                Log.Information("Paste-last hotkey pressed with no transcript yet");
+                return;
+            }
+
+            ModifierRelease.MaskMenuActivation();
+            if (!await ModifierRelease.WaitAsync(
+                    ModifierRelease.IsPhysicallyDown, TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(15)))
+            {
+                Log.Information("Paste-last hotkey skipped: modifier keys still held after 3 s");
+                return;
+            }
+
+            Log.Information("Pasting last transcript via hotkey");
+            _injector.Inject(transcript);
+        }
+        catch (Exception ex)
+        {
+            // async void: an escaping exception would crash the app, so log it instead.
+            Log.Error(ex, "Paste-last hotkey failed");
+        }
     }
 
     /// <summary>
@@ -363,7 +426,17 @@ internal partial class App : Application
         Task<string> backendResolved =
             _transcription?.BackendDescription ?? new TaskCompletionSource<string>().Task;
         _settingsWindow = new SettingsWindow(_settings, _settingsStore, _glossary, _glossaryStore, backendResolved);
-        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        // Release the paste chord while Settings is open so its capture box can receive that chord,
+        // and take it back when the window closes.
+        _pasteHotkey?.Unregister();
+        _settingsWindow.Closed += (_, _) =>
+        {
+            _settingsWindow = null;
+            if (_pasteChord is not null)
+            {
+                _pasteHotkey?.Register(_pasteChord);
+            }
+        };
         _settingsWindow.RestartRequested += (_, _) => RequestRestart();
         // Keep our cached copies current so reopening the window reflects the just-saved values,
         // even without a restart. The settings still only take effect live on the next launch.
@@ -428,6 +501,7 @@ internal partial class App : Application
         Log.Information("Bishop Flow exiting");
         _pipeline?.Dispose();
         _pttHook?.Dispose();
+        _pasteHotkey?.Dispose();
         _audioCapture?.Dispose();
         _transcription?.Dispose();
         _recordingIndicator?.Close();

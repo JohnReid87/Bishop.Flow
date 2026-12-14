@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Input;
 using Bishop.Flow.Audio;
 using Bishop.Flow.Infrastructure;
+using Bishop.Flow.Input;
 using Bishop.Flow.Settings;
 using Bishop.Flow.Transcription;
 
@@ -185,6 +186,79 @@ public class SettingsViewModelTests : IDisposable
     [InlineData("Headset Microphone", "Headset Microphone")]
     public void DescribeAudioDevice_ReturnsDeviceNameOrDefaultLabel(string device, string expected)
         => SettingsViewModel.DescribeAudioDevice(device).Should().Be(expected);
+
+    [Fact]
+    public void PasteHotkey_StartsAtTheSavedChord()
+    {
+        var vm = new SettingsViewModel(Settings() with { PasteLastTranscriptHotkey = "Ctrl+Shift+F9" }, _store, _glossaryStore);
+
+        vm.PasteHotkeyButtonLabel.Should().Be("Ctrl+Shift+F9");
+    }
+
+    [Fact]
+    public void CapturePasteHotkey_NotCapturing_LeavesTheEventAlone()
+    {
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+
+        vm.CapturePasteHotkey(Key.V, Key.None, ModifierKeys.Control).Should().BeFalse();
+        vm.PasteHotkey.Should().Be(HotkeyChord.DefaultPasteLastTranscript);
+    }
+
+    [Fact]
+    public void CapturePasteHotkey_WaitsThroughModifiers_ThenBindsTheChord()
+    {
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+        vm.BeginPasteHotkeyCapture();
+        vm.PasteHotkeyButtonLabel.Should().Be("Press a key combination…");
+
+        vm.CapturePasteHotkey(Key.LeftCtrl, Key.None, ModifierKeys.Control).Should().BeTrue();
+        vm.IsCapturingPasteHotkey.Should().BeTrue();
+
+        vm.CapturePasteHotkey(Key.System, Key.F9, ModifierKeys.Control | ModifierKeys.Alt).Should().BeTrue();
+
+        vm.IsCapturingPasteHotkey.Should().BeFalse();
+        vm.PasteHotkeyButtonLabel.Should().Be("Ctrl+Alt+F9");
+    }
+
+    [Fact]
+    public void CapturePasteHotkey_KeyWithoutModifier_KeepsWaiting()
+    {
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+        vm.BeginPasteHotkeyCapture();
+
+        vm.CapturePasteHotkey(Key.V, Key.None, ModifierKeys.None).Should().BeTrue();
+
+        vm.IsCapturingPasteHotkey.Should().BeTrue();
+        vm.PasteHotkey.Should().Be(HotkeyChord.DefaultPasteLastTranscript);
+    }
+
+    [Fact]
+    public void CapturePasteHotkey_Escape_KeepsThePriorChord()
+    {
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+        vm.BeginPasteHotkeyCapture();
+
+        vm.CapturePasteHotkey(Key.Escape, Key.None, ModifierKeys.None).Should().BeTrue();
+
+        vm.IsCapturingPasteHotkey.Should().BeFalse();
+        vm.PasteHotkey.Should().Be(HotkeyChord.DefaultPasteLastTranscript);
+    }
+
+    [Theory]
+    [InlineData(Key.Back)]
+    [InlineData(Key.Delete)]
+    public void CapturePasteHotkey_BackspaceOrDelete_ClearsIt_AndSavesNone(Key key)
+    {
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+        vm.BeginPasteHotkeyCapture();
+
+        vm.CapturePasteHotkey(key, Key.None, ModifierKeys.None);
+
+        vm.PasteHotkeyButtonLabel.Should().Be("None");
+        vm.RequiresRestart().Should().BeTrue();
+        vm.TrySave().Should().BeTrue();
+        _store.Load().Value.PasteLastTranscriptHotkey.Should().BeEmpty();
+    }
 
     [Fact]
     public void RequiresRestart_UntouchedForm_IsFalse()

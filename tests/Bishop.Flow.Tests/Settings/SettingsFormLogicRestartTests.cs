@@ -28,6 +28,7 @@ public class SettingsFormLogicRestartTests
     [InlineData("backend")]
     [InlineData("beam")]
     [InlineData("indicator")]
+    [InlineData("paste hotkey")]
     public void RequiresRestart_StartupBoundSetting_IsTrue(string change)
     {
         AppSettings edited = change switch
@@ -40,6 +41,7 @@ public class SettingsFormLogicRestartTests
             "backend" => Saved with { InferenceBackend = "cpu" },
             "beam" => Saved with { BeamSearchEnabled = true },
             "indicator" => Saved with { ShowRecordingIndicator = false },
+            "paste hotkey" => Saved with { PasteLastTranscriptHotkey = "Ctrl+Shift+F9" },
             _ => throw new ArgumentException(change),
         };
 

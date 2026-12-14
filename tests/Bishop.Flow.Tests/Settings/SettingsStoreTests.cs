@@ -75,6 +75,27 @@ public class SettingsStoreTests : IDisposable
         result.Value.AudioDevice.Should().Be("Microphone (Headset)");
     }
 
+    [Theory]
+    [InlineData("Ctrl+Shift+F9")]
+    [InlineData("")]
+    public void SaveThenLoad_RoundTripsThePasteHotkey(string hotkey)
+    {
+        _store.Save(new AppSettings { PasteLastTranscriptHotkey = hotkey });
+
+        _store.Load().Value.PasteLastTranscriptHotkey.Should().Be(hotkey);
+    }
+
+    [Fact]
+    public void Load_FileWrittenBeforeThePasteHotkeyExisted_GetsTheDefaultChord()
+    {
+        File.WriteAllText(_store.FilePath, """{ "PushToTalkKey": 65 }""");
+
+        AppSettings loaded = _store.Load().Value;
+
+        loaded.PasteLastTranscriptHotkey.Should().Be("Win+Alt+V");
+        loaded.PasteLastTranscriptChord.Should().NotBeNull();
+    }
+
     [Fact]
     public void Save_WritesHumanReadableIndentedJson()
     {

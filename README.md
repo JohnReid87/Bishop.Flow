@@ -93,6 +93,7 @@ microphone applies live — when a change needs a restart, the Save button reads
 |---|---|---|
 | `PushToTalkKey` | `0x5C` (Right Windows key) | Virtual-key code of the hold-to-talk key |
 | `MinimumClipDurationMs` | `300` | Clips shorter than this (ms) are ignored |
+| `PasteLastTranscriptHotkey` | `Win+Alt+V` | Global shortcut that pastes the last transcript again into the focused app, e.g. after a paste landed in the wrong window. Needs at least one of Ctrl, Alt, Shift or Win; empty turns it off. If another app already owns the combination, a tray balloon says so |
 | `Model` | `parakeet-unified` | Speech model (the model decides the engine) — see the [Models](#models) table below |
 | `CpuInferenceThreads` | `0` (auto) | Threads CPU inference uses (Parakeet always; Whisper when on the CPU). `0` auto-detects the performance-core count on hybrid CPUs (falling back to the logical-processor count); a positive value overrides it. Ignored when transcription runs on the GPU. |
 | `AudioDevice` | _empty_ (system default) | Input device to capture from. Empty follows the Windows default; otherwise the chosen device's name. Persisted by name, so it survives reconnects — if the saved device is absent it falls back to the default mic, and reselects automatically once reconnected. Applies on the next push-to-talk, no restart needed. |

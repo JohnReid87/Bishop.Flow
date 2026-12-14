@@ -70,6 +70,7 @@ internal partial class SettingsWindow : Window
         _ = ShowBackendAsync(backendResolved);
 
         UpdateHotkeyButton();
+        UpdatePasteHotkeyButton();
 
         (List<PttTriggerOption> triggerOptions, PttTriggerOption selectedTrigger) =
             SettingsFormLogic.ResolveTriggerSelection(settings.PushToTalkTrigger.MouseButton);
@@ -217,6 +218,12 @@ internal partial class SettingsWindow : Window
         UpdateHotkeyButton();
     }
 
+    private void PasteHotkeyButton_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.BeginPasteHotkeyCapture();
+        UpdatePasteHotkeyButton();
+    }
+
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (_vm.CaptureHotkey(e.Key, e.SystemKey))
@@ -225,9 +232,17 @@ internal partial class SettingsWindow : Window
             Refresh();
             e.Handled = true;
         }
+        else if (_vm.CapturePasteHotkey(e.Key, e.SystemKey, Keyboard.Modifiers))
+        {
+            UpdatePasteHotkeyButton();
+            Refresh();
+            e.Handled = true;
+        }
     }
 
     private void UpdateHotkeyButton() => HotkeyButton.Content = _vm.HotkeyButtonLabel;
+
+    private void UpdatePasteHotkeyButton() => PasteHotkeyButton.Content = _vm.PasteHotkeyButtonLabel;
 
     /// <summary>
     /// Saves, then either relaunches the app (when a change needs it — see

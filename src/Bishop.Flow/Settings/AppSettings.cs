@@ -23,6 +23,9 @@ internal sealed record AppSettings
     /// <summary>Default minimum clip duration in milliseconds; shorter clips are treated as taps.</summary>
     public const int DefaultMinimumClipDurationMs = 300;
 
+    /// <summary>Default <see cref="PasteLastTranscriptHotkey"/>.</summary>
+    public static readonly string DefaultPasteLastTranscriptHotkey = HotkeyChord.DefaultPasteLastTranscript.ToString();
+
     /// <summary>
     /// Default speech model id — Parakeet Unified, which beat every Whisper model on CPU and matched or
     /// beat large-v3-turbo on a GPU in the Dec 2026 benchmark.
@@ -74,6 +77,16 @@ internal sealed record AppSettings
         PttMouseButton.FromId(PushToTalkMouseButton) is { } button
             ? PttTrigger.Mouse(button)
             : PttTrigger.Keyboard(PushToTalkKey);
+
+    /// <summary>
+    /// The global chord that pastes the last transcript again, as display text (e.g. <c>Win+Alt+V</c>),
+    /// or empty for none. Unparseable text also means none; see <see cref="PasteLastTranscriptChord"/>.
+    /// </summary>
+    public string PasteLastTranscriptHotkey { get; init; } = DefaultPasteLastTranscriptHotkey;
+
+    /// <summary>The parsed <see cref="PasteLastTranscriptHotkey"/>, or <c>null</c> when none is bound.</summary>
+    [JsonIgnore]
+    public HotkeyChord? PasteLastTranscriptChord => HotkeyChord.Parse(PasteLastTranscriptHotkey);
 
     /// <summary>Captures shorter than this (in ms) are discarded as accidental taps.</summary>
     public int MinimumClipDurationMs { get; init; } = DefaultMinimumClipDurationMs;

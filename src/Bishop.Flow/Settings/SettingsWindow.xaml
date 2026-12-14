@@ -154,6 +154,20 @@
                           ToolTip="The microphone dictation captures from. Applies straight away." />
             </Grid>
 
+            <Grid Style="{StaticResource Row}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource FieldLabel}" Text="Paste last" />
+                <Button Grid.Column="1"
+                        x:Name="PasteHotkeyButton"
+                        HorizontalContentAlignment="Left"
+                        Padding="8,4"
+                        Click="PasteHotkeyButton_Click"
+                        ToolTip="A shortcut that pastes your last transcript again, anywhere. Click, then press a combination with Ctrl, Alt, Shift or Win. Backspace removes it; Escape cancels." />
+            </Grid>
+
             <CheckBox x:Name="ShowIndicatorCheck"
                       Content="Show recording indicator near the pointer"
                       Margin="0,4,0,0"
