@@ -1,6 +1,6 @@
 # Bishop.Flow
 
-Local, offline push-to-talk dictation for Windows. Hold a key, speak, and your
+Local, offline push-to-talk dictation for Windows. Hold a key or mouse button, speak, and your
 words are transcribed on-device and pasted into whatever app has focus. It runs
 windowless in the system tray and starts with Windows.
 
@@ -28,9 +28,9 @@ Bishop.Flow is installed from source with a single script.
 
 - Windows
 - The [.NET SDK](https://dotnet.microsoft.com/download) (targets `net10.0`)
-- An NVIDIA GPU is **optional** — `install.ps1` auto-downloads the pinned CUDA
-  13 redist DLLs on NVIDIA machines, and CPU is the guaranteed fallback
-  everywhere else.
+- A GPU is **not** needed — the default Parakeet engine runs on the CPU. An
+  NVIDIA GPU only helps the optional Whisper model; on NVIDIA machines
+  `install.ps1` downloads the pinned CUDA 13 redist DLLs it needs.
 
 **Steps**
 
@@ -50,17 +50,16 @@ confirmation) deletes the app data.
 On startup the app logs the engine's backend — `Parakeet inference backend: CPU (sherpa-onnx, …)`,
 or for a Whisper model `Whisper inference backend: GPU (CUDA)` or `... CPU`. For Whisper, a
 silent CPU fallback on a machine with an NVIDIA GPU almost always means the CUDA
-redist DLLs are missing — re-run `install.ps1`. See
-[`CONTEXT.md`](./CONTEXT.md) and the GPU notes in
-[`CLAUDE.md`](./CLAUDE.md) for the details.
+redist DLLs are missing — re-run `install.ps1`. See the GPU notes in
+[`CONTEXT.md`](./CONTEXT.md) for the details.
 
 > Building by hand instead of using the script: `dotnet publish src/Bishop.Flow`
 > with a self-contained `win-x64` profile. The script is the supported path.
 
 ## How it works
 
-1. **Hold** the push-to-talk key (Right Windows key by default). A low-level
-   keyboard hook detects the press.
+1. **Hold** the push-to-talk key (Right Windows key by default) or a mouse button
+   (Mouse Button 4/5 or middle). A low-level keyboard or mouse hook detects the press.
 2. **Capture** — NAudio records the clip while the key is held, from the system
    default microphone or a specific input device chosen in Settings.
 3. **Transcribe** — a local model converts the audio to text. The default, NVIDIA
@@ -73,7 +72,12 @@ redist DLLs are missing — re-run `install.ps1`. See
    Whisper is primed with them as a prompt.
 5. **Inject** — the transcribed text is placed on the clipboard and a synthesized
    Ctrl+V pastes it into the focused app; the previous clipboard contents are
-   restored a moment later.
+   restored a moment later. Terminals (Windows Terminal, the classic console) don't
+   paste on Ctrl+V, so there the text is typed as keystrokes instead.
+
+If a paste lands in the wrong window, **Win+Alt+V** pastes the last transcript
+again wherever the focus now is (configurable in Settings), and the tray's **Copy
+last transcription** puts it on the clipboard.
 
 Clips shorter than the minimum duration are ignored, so a stray tap of the key
 does nothing. Leading and trailing silence is trimmed from each clip, then it is
@@ -92,10 +96,15 @@ microphone applies live — when a change needs a restart, the Save button reads
 | Setting | Default | What it does |
 |---|---|---|
 | `PushToTalkKey` | `0x5C` (Right Windows key) | Virtual-key code of the hold-to-talk key |
+| `PushToTalkMouseButton` | _null_ (use the key) | `x1` (Mouse Button 4), `x2` (Mouse Button 5) or `middle` to hold a mouse button instead of the key |
 | `MinimumClipDurationMs` | `300` | Clips shorter than this (ms) are ignored |
 | `PasteLastTranscriptHotkey` | `Win+Alt+V` | Global shortcut that pastes the last transcript again into the focused app, e.g. after a paste landed in the wrong window. Needs at least one of Ctrl, Alt, Shift or Win; empty turns it off. If another app already owns the combination, a tray balloon says so |
 | `Model` | `parakeet-unified` | Speech model (the model decides the engine) — see the [Models](#models) table below |
 | `CpuInferenceThreads` | `0` (auto) | Threads CPU inference uses (Parakeet always; Whisper when on the CPU). `0` auto-detects the performance-core count on hybrid CPUs (falling back to the logical-processor count); a positive value overrides it. Ignored when transcription runs on the GPU. |
+| `ShowRecordingIndicator` | `true` | Shows a pulsing dot beside the pointer while recording and transcribing |
+| `DiscordModeEnabled` | `false` | The tray's Discord Mode toggle (see [Discord Mode](#discord-mode)) |
+| `InferenceBackend` | `auto` | Whisper only: `auto` (CUDA → Vulkan → CPU), or pin `cuda`, `vulkan` or `cpu` to sidestep a broken GPU driver |
+| `BeamSearchEnabled` | `false` | Whisper only: beam search instead of greedy decoding. Slower and, in benchmarks, no more accurate |
 | `AudioDevice` | _empty_ (system default) | Input device to capture from. Empty follows the Windows default; otherwise the chosen device's name. Persisted by name, so it survives reconnects — if the saved device is absent it falls back to the default mic, and reselects automatically once reconnected. Applies on the next push-to-talk, no restart needed. |
 
 ### Models
@@ -134,9 +143,10 @@ Settings window; editing it restarts the app. It is stored at
 
 Discord is a lowercase, punctuation-light place — typing perfectly cased,
 fully-punctuated sentences there reads stiff. **Discord Mode** rewrites each
-dictation to that casual style: everything is lowercased and `.`/`,` are
-stripped (a decimal point or thousands separator between digits, like `3.5` or
-`1,000`, is kept, and `?`/`!` are left alone since they carry tone).
+dictation to that casual style: everything is lowercased and a single full stop
+at the very end is dropped. Punctuation inside the message is kept, so
+multi-sentence dictation stays readable and numbers like `3.5` survive, and `?`/`!`
+are left alone since they carry tone.
 
 Toggle it from the tray icon's menu. It's **window-aware** — the transform only
 fires while a Discord client (stable, Canary, or PTB) is the foreground window,
@@ -151,13 +161,17 @@ desktop client's process name).
 
 Everything is driven from the tray icon's right-click menu:
 
-- **Settings** — open the settings window.
-- **Copy last transcription** — put the most recent injected transcript back on
-  the clipboard. Greyed out until the first dictation of the session produces
-  text.
-- **Verbose Logs** — toggle debug-level logging at runtime, without a restart.
+- **Settings…** — open the settings window.
+- **Copy last transcription** — put the most recent transcript back on the
+  clipboard. Greyed out until the first dictation of the session produces text.
+  (Win+Alt+V pastes it directly instead.)
 - **Discord Mode** — toggle the casual-style rewrite (see above).
-- **Exit** — quit the app.
+- **Verbose Logs** — toggle debug-level logging at runtime, without a restart.
+  Debug logs include transcript text; normal logs never do.
+- **Quit** — exit the app.
+
+The icon itself shows the state: idle, recording, transcribing, or downloading a
+model (with progress in its tooltip).
 
 ### On-disk locations
 
@@ -166,19 +180,25 @@ Everything is driven from the tray icon's right-click menu:
 | Settings | `%APPDATA%\Bishop\Flow\settings\settings.json` |
 | Glossary | `%APPDATA%\Bishop\Flow\glossary\glossary.json` |
 | Speech models (cache) | `%LOCALAPPDATA%\Bishop\Flow\models\` |
+| Logs (daily, 14 days kept) | `%LOCALAPPDATA%\Bishop\Flow\logs\` |
 
 ## Development
 
 The solution is `Bishop.Flow.slnx` with two projects:
 
-- `src/Bishop.Flow/` — the app, organised by domain (`Audio`, `Input`,
-  `Transcription`, `Injection`, `Settings`, `Tray`, `Infrastructure`)
-- `tests/Bishop.Flow.Tests/` — xUnit tests
+- `src/Bishop.Flow/` — the app, organised by domain (`Audio`, `Input`, `Pipeline`,
+  `Transcription`, `Injection`, `Settings`, `Tray`, `Overlay`, `Startup`,
+  `Infrastructure`)
+- `tests/Bishop.Flow.Tests/` — xUnit tests, mirroring those folders
 
 ```powershell
+dotnet tool restore
 dotnet build
 dotnet test
+dotnet tool run slopwatch -- analyze
 ```
+
+See [`CONTEXT.md`](./CONTEXT.md) for the architecture, workflow and conventions.
 
 ## License
 

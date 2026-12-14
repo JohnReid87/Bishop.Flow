@@ -1,9 +1,134 @@
-# Bishop Flow
+# Bishop Flow — engineering context
 
 A Windows tray app for local push-to-talk dictation: hold a key or mouse button, speak, and the
 transcript is pasted into the focused app. Speech recognition runs entirely on-device — NVIDIA
-Parakeet through sherpa-onnx by default, with Whisper as an option. .NET 10 WPF; tests are xUnit v3
-with AwesomeAssertions, and `dotnet tool run slopwatch -- analyze` runs as a quality check.
+Parakeet through sherpa-onnx by default, with Whisper as an option. User-facing behaviour, settings
+and file locations are in [README.md](./README.md); this file is how the code is put together and
+how to work on it.
+
+## Priorities
+
+- **It's a daily-driver tool for its author**, used all day for dictating into IDEs, terminals,
+  chat and docs. Dictation latency and accuracy matter more than anything else; a regression in
+  either is a real bug.
+- **It must work well on two kinds of machine:** a desktop with an NVIDIA GPU, and a CPU-only
+  machine with a modern hybrid Intel CPU (performance + efficiency cores, no discrete GPU). Each
+  can be tuned differently through settings, but defaults should be good on both. Parakeet on the
+  CPU is the default precisely because it is the best option on both.
+- **Nothing leaves the machine.** No network calls on the dictation path; the only downloads are
+  the speech models (pinned, hash-verified) and, at install, the CUDA redist.
+- **Proprietary, view-only source** (see LICENSE). There are no outside contributors.
+
+## Architecture
+
+`App.xaml.cs` is the WPF host: it loads settings, builds the tray, and owns lifetimes.
+`Startup/AppBootstrapper.cs` is the manual composition root (no DI container): it picks the speech
+engine from the configured model and wires capture → transcription → injection into
+`Pipeline/DictationPipeline`.
+
+One dictation, end to end:
+
+1. **Input** (`Input/`) — a low-level keyboard hook (`PushToTalkHook`) or mouse hook
+   (`MousePushToTalkHook`) raises press/release on the UI thread. The hook handler only enqueues;
+   the pipeline's background worker does the real work, because a slow hook callback makes Windows
+   time the hook out and leaves the PTT key logically stuck (see `DictationPipeline` remarks).
+   The foreground process is snapshotted at press, for Discord mode.
+2. **Audio** (`Audio/`) — NAudio records 16 kHz mono while held. `CaptureClip` drops clips under
+   the minimum duration, trims silence, peak-normalises (capped gain) and pads 200 ms of silence
+   either side.
+3. **Transcription** (`Transcription/`) — `ILocalTranscriptionService`, implemented by
+   `ParakeetTranscriptionService` (sherpa-onnx, CPU) and `WhisperTranscriptionService`
+   (Whisper.net). Each downloads its model on first use, warms it at startup and serialises decodes.
+   `TranscriptText` cleans the output; `DiscordModeFormatter` restyles it when Discord is focused.
+4. **Injection** (`Injection/`) — `TextInjector` pastes via clipboard + synthesised Ctrl+V and
+   restores the clipboard; terminals (Windows Terminal, conhost) get the text typed as Unicode
+   keystrokes instead, since they don't bind Ctrl+V.
+
+Around it: `Tray/` (icon state machine, menu, balloons), `Overlay/` (the pulsing recording dot at
+the cursor), `Settings/` (JSON-persisted settings + glossary, the settings window and its
+view-model), `Infrastructure/` (paths, Serilog, single-instance mutex, fatal-exception handler,
+P-core detection), and `Input/GlobalHotkey` (the Win+Alt+V "paste last transcript" chord).
+
+Settings are read once at startup — only the microphone is read live. Changing anything else saves
+and relaunches the app (`Startup/RelaunchCoordinator`); the settings window's Save button turns
+into "Save & restart" when a change needs it (`SettingsFormLogic.RequiresRestart`).
+
+Code style: classes keep logic out of WPF/Win32 glue behind small seams (`ITextInjectionPlatform`,
+`IStatusReporter`, `ITrayIconSurface`, `ICaptureDevice`, …) so it is unit-testable; the remaining
+glue is marked `[ExcludeFromCodeCoverage]`. Pure form logic lives in static `*FormLogic` classes.
+Comments explain *why*, including the measurement or incident behind a decision — keep that up when
+changing behaviour.
+
+## Working on it
+
+```powershell
+dotnet tool restore                      # slopwatch + Stryker (once per clone)
+dotnet build
+dotnet test                              # ~650 tests, a few seconds
+dotnet tool run slopwatch -- analyze     # must report 0 issues
+pwsh install.ps1                         # publish + install + launch, to try a change for real
+```
+
+- **Run every check before calling work done:** build, the full test suite, and slopwatch.
+- **`dotnet test` hides failure details.** To see why a test failed, run the test exe directly:
+  `tests/Bishop.Flow.Tests/bin/Debug/net10.0-windows/Bishop.Flow.Tests.exe --filter-method "*Name"`
+  (add `--show-live-output on` for test output).
+- **Trying a change means reinstalling.** The app is single-instance: a `dotnet run` copy exits at
+  once (with an "already running" balloon) while the installed app is running. `install.ps1` stops
+  the running app, wipes `bin`/`obj`, republishes and relaunches it.
+- **Logs** are in `%LOCALAPPDATA%\Bishop\Flow\logs\flow-<date>.log` (14 days kept). Tray →
+  Verbose Logs turns on debug logging, which includes transcript text; Information level never logs
+  transcripts.
+- **Coverage and mutation testing:** `pwsh coverage.ps1` (needs the global
+  `dotnet-reportgenerator-globaltool`) writes `TestResults/coverage-summary.json` and an HTML
+  report; `pwsh mutation.ps1` runs Stryker.NET and writes `TestResults/mutation-summary.json`. Both
+  are occasional health checks, not part of the everyday loop.
+- **Benchmarking speech engines:** the `spike/asr-models` branch holds `spikes/AsrBench`, a console
+  harness that scores engines for word-error rate and latency on synthetic clips, with the results
+  that led to Parakeet in `FINDINGS.md`. Reuse it before changing models or decoding settings.
+
+### Tests
+
+- xUnit v3 on the Microsoft Testing Platform, with AwesomeAssertions (`.Should()`). Tests mirror
+  the source folders. Production types are `internal`, visible to the tests via
+  `InternalsVisibleTo`.
+- Test classes are `public`, so internal types can't appear in a test method's signature (CS0051):
+  pass ids/strings to `[Theory]` data and resolve inside the test.
+- Tests must not touch the real machine: no real hooks, keystrokes, audio devices or model loads.
+  Use the seams. Temp files go under `Path.GetTempPath()` and are cleaned up in `Dispose`.
+- No test creates a WPF window. To check a layout change without reinstalling, a throwaway test
+  can render the window off-screen: on an STA thread, `new App().InitializeComponent()`, point the
+  private static `Application._resourceAssembly` at the app assembly (for `pack://` resources),
+  show the window off-screen and save it with `RenderTargetBitmap`. Delete the test afterwards.
+
+### Conventions
+
+- Work on `master`; the GitHub remote is named `Bishop.Flow` (`git push Bishop.Flow master`).
+  Commit or push only when asked.
+- Conventional-commit subjects (`feat:`, `fix:`, `chore:`, `docs:`, `test:`) in the imperative,
+  with a body explaining why for anything non-trivial.
+- When a setting, tray item or user-visible behaviour changes, update README.md's tables in the
+  same change; when architecture or workflow changes, update this file.
+- No task board: work is tracked in conversation. (The repo was once managed with a tool called
+  Bishop; old commits mention "card N" — ignore them.)
+
+### Gotchas
+
+- The default push-to-talk key is **Right Windows**, swallowed by the keyboard hook — so global
+  chords must be pressed with the left Windows key.
+- Whisper's CUDA backend needs the CUDA 13 redist DLLs beside the exe (see below); a CPU fallback on
+  an NVIDIA box almost always means they're missing.
+- sherpa-onnx hotwords have a narrow safe band: `ParakeetHotwords.Score` 3–4 works, 5+ starts
+  inserting glossary terms into ordinary speech. Benchmark before changing it.
+- Source files use CRLF; git warnings about LF→CRLF on commit are harmless.
+
+## Open threads
+
+- If Parakeet keeps holding up in daily use, remove Whisper entirely: `WhisperTranscriptionService`,
+  the GPU backend and beam-search settings, the CUDA/Vulkan runtimes and the install-time redist
+  download.
+- An opt-in "save my clips" setting, to build a test set of real dictation and score engines and
+  decoding settings on it rather than on synthetic speech.
 
 ## Install & autostart
 
