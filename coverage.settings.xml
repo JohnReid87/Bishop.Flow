@@ -22,7 +22,7 @@
   KNOWN DRIFT: coverlet's SkipAutoProps has no MS-coverage equivalent, so a handful of
   auto-property-only POCOs/records that coverlet dropped now surface in the summary
   (AppSettings, AudioDeviceOption, JsonFileLoadResult<T>, TrayIconImageFactory.StateProfile).
-  All are fully covered with complexity 1, so /bish-coverage never flags them.
+  All are fully covered with complexity 1, so they are never flagged as gaps.
 -->
 <Configuration>
   <CodeCoverage>

@@ -1,30 +1,29 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-  Runs Stryker.NET mutation testing over Bishop.Flow and emits the canonical
-  summary consumed by the /bish-tests skill.
+  Runs Stryker.NET mutation testing over Bishop.Flow and emits a normalized
+  per-class summary of surviving mutants.
 
 .DESCRIPTION
   1. Runs `dotnet stryker` from the test project directory (config lives in
      tests/Bishop.Flow.Tests/stryker-config.json), producing the standard
      mutation-testing-elements JSON report under StrykerOutput/.
   2. Parses that report and writes the normalized per-class summary at
-     TestResults/mutation-summary.json (schemaVersion 1) that the skill reads:
+     TestResults/mutation-summary.json (schemaVersion 1):
      per module a mutationScore (based on covered code), the covered-mutant
      count, and the list of survived mutants with their quoted original ->
      replacement text.
 
   Coverage tells you WHETHER a line ran; mutation score tells you whether the
-  tests would actually CATCH a bug on that line. /bish-tests targets the
-  intersection — well-covered classes whose mutants nonetheless survive.
+  tests would actually CATCH a bug on that line. The useful targets are
+  the intersection — well-covered classes whose mutants nonetheless survive.
 
   Stryker's `break` threshold is pinned to 0 in the config so a weak score
-  never fails this script: we always want the summary written so the skill has
-  something to read.
+  never fails this script: we always want the summary written.
 #>
 [CmdletBinding()]
 param(
-    # Mutation-score gate (percent) stamped into the summary; the skill defaults to 60.
+    # Mutation-score gate (percent) stamped into the summary; defaults to 60.
     [int]$Threshold = 60
 )
 

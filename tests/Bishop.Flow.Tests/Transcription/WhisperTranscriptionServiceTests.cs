@@ -22,7 +22,7 @@ public class WhisperTranscriptionServiceTests
     public async Task WarmUpAsync_CorruptModelFile_RaisesModelLoadFailedAndStaysNotReady()
     {
         // A truncated/corrupt model on disk must surface as a logged failure + event rather than a
-        // silently faulted warm-up task that leaves PTT inert (card 36).
+        // silently faulted warm-up task that leaves PTT inert.
         string root = Path.Combine(Path.GetTempPath(), "bishop-flow-tests", Guid.NewGuid().ToString("N"));
         var paths = new AppPaths(root, root);
         paths.EnsureDirectoriesExist();
@@ -31,7 +31,7 @@ public class WhisperTranscriptionServiceTests
             new byte[] { 0x00, 0x01, 0x02, 0x03 }); // not a valid GGML model — FromPath throws.
 
         // The warm-up path is exercised through the narrow IStatusReporter seam — no TrayIconStateMachine
-        // (or any tray machinery) needs constructing to test the service (card 68).
+        // (or any tray machinery) needs constructing to test the service.
         var status = new RecordingStatusReporter();
         var service = new WhisperTranscriptionService(status, paths, TestModel);
         bool loadFailed = false;

@@ -54,7 +54,7 @@ internal partial class App : Application
     /// <summary>
     /// Whether Discord mode (lowercase, punctuation-light output while Discord is foreground) is on.
     /// Loaded from settings at startup and persisted on every tray toggle: the transform is a no-op
-    /// outside Discord, so leaving it on is safe and convenient. See cards 60 and 62.
+    /// outside Discord, so leaving it on is safe and convenient.
     /// </summary>
     private bool _discordMode;
 
@@ -65,7 +65,7 @@ internal partial class App : Application
     /// </summary>
     private string? _downloadingModelId;
 
-    /// <summary>The tray state machine. Later cards drive transitions through this.</summary>
+    /// <summary>The tray state machine; the dictation lifecycle drives transitions through this.</summary>
     private TrayIconStateMachine TrayState { get; } = new();
 
     protected override void OnStartup(StartupEventArgs e)
@@ -103,8 +103,8 @@ internal partial class App : Application
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnAppDomainUnhandledException;
 
-        // OnStartup ran unguarded before card 130: a throw while standing up settings, the tray, or
-        // the dictation graph would kill the app with no trace. Route any such failure through the
+        // Unguarded, a throw while standing up settings, the tray, or the dictation graph would kill
+        // the app with no trace. Route any such failure through the
         // same handler so it is logged, flushed, and surfaced before we exit.
         try
         {

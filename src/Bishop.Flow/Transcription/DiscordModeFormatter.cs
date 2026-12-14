@@ -9,8 +9,8 @@ namespace Bishop.Flow.Transcription;
 /// </summary>
 /// <remarks>
 /// A deterministic on-device transform rather than an LLM rewrite: the dictation path today is
-/// <c>Whisper → inject</c> with no model in the loop, and adding one would put network latency, cost,
-/// and privacy on the hot path. See card 60.
+/// <c>transcribe → inject</c> with no LLM in the loop, and adding one would put network latency, cost,
+/// and privacy on the hot path.
 /// </remarks>
 internal static class DiscordModeFormatter
 {

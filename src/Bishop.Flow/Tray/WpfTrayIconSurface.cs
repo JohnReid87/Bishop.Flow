@@ -45,8 +45,8 @@ internal sealed class WpfTrayIconSurface : ITrayIconSurface
     }
 
     // ToolTipText renders the native OS notification-area tooltip, so it matches the position and
-    // look of every other tray icon (card 25's dark element spawned below the icon and looked out
-    // of place).
+    // look of every other tray icon (an earlier custom dark tooltip spawned below the icon and looked
+    // out of place).
     public string ToolTipText { set => _icon.ToolTipText = value; }
 
     public ImageSource Icon { set => _icon.IconSource = value; }

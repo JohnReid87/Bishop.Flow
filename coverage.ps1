@@ -1,8 +1,8 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-  Runs the Bishop.Flow test suite under coverage and emits the canonical summary
-  consumed by the /bish-coverage skill.
+  Runs the Bishop.Flow test suite under coverage and emits a normalized per-class
+  summary for finding untested code.
 
 .DESCRIPTION
   1. Runs `dotnet test` under the Microsoft Testing Platform with its native code
@@ -11,13 +11,13 @@
   2. Runs ReportGenerator to produce the human report
      (TestResults/coverage-report/index.html) and Summary.json.
   3. Parses the Cobertura XML and writes the normalized per-class summary at
-     TestResults/coverage-summary.json (schemaVersion 1) that the skill reads.
+     TestResults/coverage-summary.json (schemaVersion 1).
 
   Exits non-zero if the test run fails — a red suite invalidates any gap list.
 #>
 [CmdletBinding()]
 param(
-    # Line-coverage gate (percent) stamped into the summary; the skill defaults to 80.
+    # Line-coverage gate (percent) stamped into the summary; defaults to 80.
     [int]$Threshold = 80
 )
 

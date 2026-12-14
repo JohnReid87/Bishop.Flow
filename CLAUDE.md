@@ -1,3 +1,4 @@
-# bishop.flow
+# Bishop Flow
 
-> See [.bishop/BISHOP_CONTEXT.md](./.bishop/BISHOP_CONTEXT.md) — Bishop CLI reference and live workspace state for LLM agents.
+See [CONTEXT.md](./CONTEXT.md) for the architecture and conventions, and [README.md](./README.md) for
+features, settings and install.

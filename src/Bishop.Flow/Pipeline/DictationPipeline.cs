@@ -93,7 +93,7 @@ internal sealed class DictationPipeline : IDisposable
         _injector = injector;
         // Getters rather than captured bools so both the tray's live toggle and the current foreground
         // window are read at injection time, matching how the device provider closes over the current
-        // settings (card 40). The formatter only fires when Discord mode is on AND Discord is foreground.
+        // settings. The formatter only fires when Discord mode is on AND Discord is foreground.
         _isDiscordModeEnabled = isDiscordModeEnabled;
         _isDiscordForeground = isDiscordForeground;
         _capture.CaptureCompleted += OnCaptureCompleted;

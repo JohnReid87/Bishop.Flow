@@ -1,9 +1,9 @@
-# bishop.flow
+# Bishop Flow
 
-> See [.bishop/BISHOP_CONTEXT.md](./.bishop/BISHOP_CONTEXT.md) — Bishop CLI reference and live workspace state for LLM agents.
-
-<!-- Add a description of this workspace here: what it is, who uses it, and
-     the conventions a contributor (human or LLM) needs to know. -->
+A Windows tray app for local push-to-talk dictation: hold a key or mouse button, speak, and the
+transcript is pasted into the focused app. Speech recognition runs entirely on-device — NVIDIA
+Parakeet through sherpa-onnx by default, with Whisper as an option. .NET 10 WPF; tests are xUnit v3
+with AwesomeAssertions, and `dotnet tool run slopwatch -- analyze` runs as a quality check.
 
 ## Install & autostart
 

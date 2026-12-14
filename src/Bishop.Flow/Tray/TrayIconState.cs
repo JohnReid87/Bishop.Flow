@@ -1,8 +1,7 @@
 namespace Bishop.Flow.Tray;
 
 /// <summary>
-/// The visual states the tray icon can show. Transitions are driven by later
-/// cards; this card only stands up the state machine and its idle default.
+/// The visual states the tray icon can show, driven by <see cref="TrayIconStateMachine"/>.
 /// </summary>
 /// <remarks>
 /// Stays <c>public</c> (unlike its siblings, which are <c>internal</c>): it is a
