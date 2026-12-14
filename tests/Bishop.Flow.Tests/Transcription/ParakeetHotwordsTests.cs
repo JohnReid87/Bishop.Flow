@@ -26,6 +26,34 @@ public sealed class ParakeetHotwordsTests : IDisposable
         ParakeetHotwords.FormatTerms([term]).Should().Equal(expected);
     }
 
+    [Theory]
+    [InlineData("I asked Claude Claude Claude Claude to review it.", "I asked Claude to review it.")]
+    [InlineData("Claude Claude wrote the tests.", "Claude wrote the tests.")]
+    [InlineData("Deploy to Azure, Azure, azure after lunch.", "Deploy to Azure after lunch.")]
+    [InlineData("The Risk Risk is low.", "The Risk is low.")]
+    [InlineData("Use EF Core EF Core here.", "Use EF Core here.")]           // multi-word term
+    [InlineData("Target .NET .NET 10.", "Target .NET 10.")]                  // term starting with punctuation
+    public void CollapseRepeats_CollapsesBackToBackGlossaryTerms(string text, string expected)
+    {
+        ParakeetHotwords.CollapseRepeats(text, ["Claude", "Azure", "Risk", "EF Core", ".NET"]).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("Claude and Claude again.")]          // not back to back
+    [InlineData("Claudette Claude spoke.")]           // a different word that merely contains the term
+    [InlineData("Claude Claudes are fine.")]
+    [InlineData("the the cat")]                       // repeats of non-glossary words are left alone
+    public void CollapseRepeats_LeavesOtherTextAlone(string text)
+    {
+        ParakeetHotwords.CollapseRepeats(text, ["Claude"]).Should().Be(text);
+    }
+
+    [Fact]
+    public void CollapseRepeats_NoGlossary_IsANoOp()
+    {
+        ParakeetHotwords.CollapseRepeats("Claude Claude", []).Should().Be("Claude Claude");
+    }
+
     [Fact]
     public void BuildBpeVocab_TurnsTokenIdsIntoNegatedScores()
     {

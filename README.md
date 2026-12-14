@@ -139,7 +139,9 @@ without it. Glossary edits saved in Settings also apply without a restart.
 
 - **Parakeet** boosts each term as a sherpa-onnx *hotword* during beam-search decoding, at a fixed
   strength (`ParakeetHotwords.Score`). In testing, stronger boosts started forcing glossary terms
-  into ordinary speech, so it isn't configurable. Hotwords cost roughly 0.4 s a clip, so with an
+  into ordinary speech, so it isn't configurable. Boosting can make the decoder repeat a term it
+  already hears easily ("Claude Claude Claude"), so a glossary term repeated back to back is
+  collapsed to one. Hotwords cost roughly 0.4 s a clip, so with an
   empty glossary Parakeet keeps the faster greedy decoder. Terms the model's tokenizer can't spell
   (e.g. `C#`, accented or non-Latin text) are skipped.
 - **Whisper** is primed with the terms as a decoder prompt, which has a token budget; Settings

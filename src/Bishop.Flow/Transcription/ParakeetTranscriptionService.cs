@@ -33,6 +33,10 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     private readonly int _inferenceThreads;
     // The glossary boosted as hotwords. Replaced by SetGlossaryAsync; read only under _reloadLock.
     private IReadOnlyList<string> _glossaryTerms;
+
+    // The hotwords the loaded recognizer was built with, swapped together with it under the
+    // transcribe lock, so repeat-collapsing always matches the recognizer that produced the text.
+    private IReadOnlyList<string> _activeHotwords = [];
     private readonly HttpClient _http;
 
     // The recognizer is not documented as safe for concurrent decodes; serialize like the Whisper path.
@@ -146,6 +150,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             {
                 IReadOnlyList<string> terms = _glossaryTerms;
                 _recognizer = await Task.Run(() => LoadRecognizer(directory, terms));
+                _activeHotwords = ParakeetHotwords.FormatTerms(terms);
             }
             finally
             {
@@ -216,6 +221,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
                     {
                         old = _recognizer;
                         _recognizer = fresh;
+                        _activeHotwords = ParakeetHotwords.FormatTerms(terms);
                         fresh = null;
                     }
                 }
@@ -323,7 +329,8 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             stream.AcceptWaveform(16000, samples);
             _recognizer.Decode(stream);
 
-            string transcript = TranscriptText.EnsureTerminalPunctuation(TranscriptText.Clean(stream.Result.Text));
+            string transcript = TranscriptText.EnsureTerminalPunctuation(TranscriptText.Clean(
+                ParakeetHotwords.CollapseRepeats(stream.Result.Text, _activeHotwords)));
 
             // As on the Whisper path: length and duration only at Information (the text can carry
             // passwords/PII and the file sink is unencrypted — CWE-532); raw text at Debug.

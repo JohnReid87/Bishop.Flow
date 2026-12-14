@@ -122,8 +122,11 @@ pwsh install.ps1                         # publish + install + launch, to try a 
   chords must be pressed with the left Windows key.
 - Whisper's CUDA backend needs the CUDA 13 redist DLLs beside the exe (see below); a CPU fallback on
   an NVIDIA box almost always means they're missing.
-- sherpa-onnx hotwords have a narrow safe band: `ParakeetHotwords.Score` 3–4 works, 5+ starts
-  inserting glossary terms into ordinary speech. Benchmark before changing it.
+- sherpa-onnx hotwords have a narrow safe band. The bonus is per word piece, so a term the model
+  already hears well (Claude, Azure, Risk) can be repeated: a real 24-term glossary at 3.5 gave
+  "Claude Claude Claude Claude". `ParakeetHotwords.Score` is 3.0, and `CollapseRepeats` removes
+  back-to-back repeats of a glossary term after decoding. 5+ floods ordinary speech with glossary
+  terms. Benchmark with names and plain sentences, not just jargon, before changing it.
 - Source files use CRLF; git warnings about LF→CRLF on commit are harmless.
 
 ## Open threads

@@ -11,17 +11,30 @@ namespace Bishop.Flow.Transcription;
 /// uses to split each term into the model's word pieces.
 /// </summary>
 /// <remarks>
-/// Benchmarked on Parakeet Unified with a 19-term .NET glossary (Dec 2026): a boost of 3–4 fixed most
-/// misheard terms with no false insertions in control sentences ("mediator", "polish", "parrot" stayed
-/// put); 5 began repeating terms ("Blazor Blazor Blazor") and 6+ flooded plain speech with glossary
-/// terms. Hence a fixed <see cref="Score"/> mid-way in the safe band, not a user setting. Terms
-/// sherpa-onnx can't encode (e.g. <c>C#</c>, accented or non-Latin text) are skipped with a native
-/// log line rather than failing the load.
+/// <para>
+/// The boost is added per word piece, so a glossary term the model already hears correctly (a common
+/// word like "Claude", "Azure" or "Risk") earns a big bonus — and repeating it earns the bonus again,
+/// which can outweigh the acoustics: at 3.5 a real 24-term glossary produced "Claude Claude Claude
+/// Claude" and "Azure Azure Azure". Two defences: a moderate <see cref="Score"/>, and
+/// <see cref="CollapseRepeats"/> on the output.
+/// </para>
+/// <para>
+/// Benchmarked on 25 synthetic clips (jargon, names, plain sentences) with a 29-term glossary
+/// (Dec 2026), word errors with repeat-collapsing: no glossary 9.0%; boost 2.0 6.8%; 2.5 6.0%;
+/// 3.0 5.6%; 3.5 5.1%. But in real dictation 3.5 also inserted a glossary term after an ordinary
+/// word ("Michael" became "Michael Claude"), and insertions grow with the boost, so 3.0 keeps some
+/// margin. 5+ floods plain speech with glossary terms. Benchmark with real names and plain
+/// sentences before changing it.
+/// </para>
+/// <para>
+/// Terms sherpa-onnx can't encode (e.g. <c>C#</c>, accented or non-Latin text) are skipped with a
+/// native log line rather than failing the load.
+/// </para>
 /// </remarks>
 internal static partial class ParakeetHotwords
 {
     /// <summary>The boost applied to every glossary term. See the remarks before changing it.</summary>
-    public const float Score = 3.5f;
+    public const float Score = 3.0f;
 
     /// <summary>File name of the generated hotword list, written beside the model.</summary>
     public const string HotwordsFileName = "hotwords.txt";
@@ -78,6 +91,27 @@ internal static partial class ParakeetHotwords
         string hotwordsFile = Path.Combine(directory, HotwordsFileName);
         File.WriteAllLines(hotwordsFile, lines);
         return hotwordsFile;
+    }
+
+    /// <summary>
+    /// Collapses a glossary term repeated back to back ("Claude Claude Claude", "Azure, Azure") to a
+    /// single occurrence, keeping the first one's spelling. Hotword boosting makes exactly this
+    /// repetition likely, while saying a glossary term twice in a row on purpose is rare. Matching is
+    /// case-insensitive and whole-word; other text is untouched.
+    /// </summary>
+    internal static string CollapseRepeats(string text, IReadOnlyList<string> terms)
+    {
+        foreach (string term in terms.OrderByDescending(t => t.Length))
+        {
+            string escaped = Regex.Escape(term);
+            text = Regex.Replace(
+                text,
+                $@"(?<!\w)({escaped})(?:[\s,]+{escaped})+(?!\w)",
+                "$1",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        }
+
+        return text;
     }
 
     [GeneratedRegex(@"\s+")]
