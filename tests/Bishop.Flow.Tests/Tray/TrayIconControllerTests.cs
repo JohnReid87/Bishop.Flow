@@ -54,7 +54,7 @@ public class TrayIconControllerTests
     // ---- Menu model ----------------------------------------------------------------------------
 
     [Fact]
-    public void BuildMenuModel_HasSettingsCopyDiscordGlossaryVerboseSeparatorQuitInOrder()
+    public void BuildMenuModel_HasSettingsCopyDiscordGlossaryVerboseLogsFolderSeparatorQuitInOrder()
     {
         IReadOnlyList<TrayMenuItem> items = TrayIconController.BuildMenuModel(discordModeEnabled: false);
 
@@ -64,6 +64,7 @@ public class TrayIconControllerTests
             i => AssertCommand(i, "Discord Mode", TrayCommand.DiscordMode, isCheckable: true),
             i => AssertCommand(i, "Use Glossary", TrayCommand.Glossary, isCheckable: true),
             i => AssertCommand(i, "Verbose Logs", TrayCommand.VerboseLogging, isCheckable: true),
+            i => AssertCommand(i, "Open logs folder", TrayCommand.OpenLogsFolder),
             i => Assert.Equal(TrayMenuItemKind.Separator, i.Kind),
             i => AssertCommand(i, "Quit", TrayCommand.Quit));
     }
@@ -112,7 +113,7 @@ public class TrayIconControllerTests
         using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: true, surface);
 
         surface.Menu.Should().NotBeNull();
-        surface.Menu!.Count.Should().Be(7);
+        surface.Menu!.Count.Should().Be(8);
         surface.Menu.Single(i => i.Command == TrayCommand.DiscordMode && i.Kind == TrayMenuItemKind.Command).IsChecked.Should().BeTrue();
     }
 
@@ -127,6 +128,19 @@ public class TrayIconControllerTests
         controller.SettingsRequested += (_, _) => raised = true;
 
         surface.Click(TrayCommand.Settings);
+
+        raised.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Click_OpenLogsFolder_RaisesOpenLogsFolderRequested()
+    {
+        var surface = new FakeTrayIconSurface();
+        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        bool raised = false;
+        controller.OpenLogsFolderRequested += (_, _) => raised = true;
+
+        surface.Click(TrayCommand.OpenLogsFolder);
 
         raised.Should().BeTrue();
     }

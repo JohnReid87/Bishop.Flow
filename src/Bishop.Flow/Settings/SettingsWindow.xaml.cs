@@ -92,6 +92,7 @@ internal partial class SettingsWindow : Window
         CpuThreadsCombo.SelectedItem = selectedThreads;
 
         ShowIndicatorCheck.IsChecked = settings.ShowRecordingIndicator;
+        PlaySoundsCheck.IsChecked = settings.PlaySounds;
 
         // The glossary edits as plain text, one term per line — no extra collection plumbing.
         GlossaryBox.Text = string.Join(Environment.NewLine, glossary.Terms);
@@ -201,6 +202,7 @@ internal partial class SettingsWindow : Window
         _vm.MinClipText = MinClipBox.Text;
         _vm.CpuThreadsText = (CpuThreadsCombo.SelectedItem as CpuThreadsOption)?.Value.ToString() ?? "0";
         _vm.ShowIndicator = ShowIndicatorCheck.IsChecked;
+        _vm.PlaySounds = PlaySoundsCheck.IsChecked;
         _vm.AudioDevice = AudioDeviceCombo.SelectedItem as AudioDeviceOption;
         _vm.GlossaryText = GlossaryBox.Text;
     }

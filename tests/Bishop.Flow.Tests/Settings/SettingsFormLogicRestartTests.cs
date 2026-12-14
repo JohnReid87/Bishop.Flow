@@ -19,6 +19,12 @@ public class SettingsFormLogicRestartTests
         SettingsFormLogic.RequiresRestart(Saved, Saved with { AudioDevice = "Headset" }).Should().BeFalse();
     }
 
+    [Fact]
+    public void RequiresRestart_SoundsAreLive_IsFalse()
+    {
+        SettingsFormLogic.RequiresRestart(Saved, Saved with { PlaySounds = false }).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData("model")]
     [InlineData("key")]

@@ -42,15 +42,22 @@ One dictation, end to end:
    `TranscriptText` cleans the output; `DiscordModeFormatter` restyles it when Discord is focused.
 4. **Injection** (`Injection/`) — `TextInjector` pastes via clipboard + synthesised Ctrl+V and
    restores the clipboard; terminals (Windows Terminal, conhost) get the text typed as Unicode
-   keystrokes instead, since they don't bind Ctrl+V.
+   keystrokes instead, since they don't bind Ctrl+V. Clipboard writes carry the
+   `ExcludeClipboardContentFromMonitorProcessing` / `CanIncludeInClipboardHistory` /
+   `CanUploadToCloudClipboard` formats so transcripts stay out of Win+V history and cloud sync.
+   `DictationSpacing` prefixes a space when a dictation continues the last one (same window,
+   within 60 s, no other key or click — the PTT hook's `OtherInput` event resets it).
 
-Around it: `Tray/` (icon state machine, menu, balloons), `Overlay/` (the pulsing recording dot at
+Around it: `Tray/` (icon state machine, menu, balloons — each service reports through its own
+`TrayIconStateMachine.CreateSource()` and the highest-priority state wins, so an overlapping
+recording isn't hidden by a transcription going idle), `Overlay/` (the pulsing recording dot at
 the cursor), `Settings/` (JSON-persisted settings + glossary, the settings window and its
 view-model), `Infrastructure/` (paths, Serilog, single-instance mutex, fatal-exception handler,
 P-core detection), and `Input/GlobalHotkey` (the Win+Alt+V "paste last transcript" chord).
 
-Settings are read once at startup, with two live exceptions: the microphone (read on each press)
-and the glossary, which `ILocalTranscriptionService.SetGlossaryAsync` swaps into the running model
+Settings are read once at startup, with three live exceptions: the microphone (read on each press),
+the start/stop sounds (`Audio/RecordingCues`, which follows the tray's Recording state and plays
+`%WINDIR%\Media\Speech On/Off.wav` through `WindowsCuePlayer`), and the glossary, which `ILocalTranscriptionService.SetGlossaryAsync` swaps into the running model
 (Whisper rebuilds its processor instantly; Parakeet builds a new recognizer in ~2.5 s and swaps it
 in while the old one keeps serving). The tray's Use Glossary toggle and glossary edits in Settings
 both use it. Changing anything else saves and relaunches the app (`Startup/RelaunchCoordinator`);
@@ -68,7 +75,7 @@ changing behaviour.
 ```powershell
 dotnet tool restore                      # slopwatch + Stryker (once per clone)
 dotnet build
-dotnet test                              # ~650 tests, a few seconds (+~11 s for the real-model test)
+dotnet test                              # ~700 tests, a few seconds (+~11 s for the real-model test)
 dotnet tool run slopwatch -- analyze     # must report 0 issues
 pwsh install.ps1                         # publish + install + launch, to try a change for real
 ```
@@ -138,6 +145,15 @@ pwsh install.ps1                         # publish + install + launch, to try a 
   warning. `install.ps1` clears the old `runtimes` folder before publishing and stops if any of
   the native files it lists in `RequiredNativeFiles` is missing afterwards.
 - Source files use CRLF; git warnings about LF→CRLF on commit are harmless.
+
+- The push-to-talk press handler runs inside the low-level hook callback. Keep anything it calls
+  cheap: the Discord foreground check is skipped unless Discord mode is on, and resolves the process
+  with `QueryFullProcessImageName` (not `Process.ProcessName`, which snapshots every process).
+- A UI-thread exception no longer exits the app: `FatalExceptionHandler.HandleRecoverable` logs it
+  and carries on, unless more than 3 arrive within a minute. Startup and background-thread failures
+  are still fatal.
+- If the Parakeet model fails to load, its files are hash-checked; damaged ones are deleted and
+  re-downloaded once (`RemoveDamagedFiles`). Launch only checks sizes, to keep startup fast.
 
 ## Open threads
 

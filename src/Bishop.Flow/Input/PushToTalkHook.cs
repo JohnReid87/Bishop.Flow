@@ -26,6 +26,8 @@ internal sealed class PushToTalkHook : IPushToTalkHook
 {
     private const int HC_ACTION = 0;
     private const int VK_RWIN = 0x5C;
+    private const int WM_KEYDOWN = 0x0100;
+    private const int WM_SYSKEYDOWN = 0x0104;
 
     // KBDLLHOOKSTRUCT.flags bit set when the event was synthesised (e.g. our own SendInput releases)
     // rather than typed on a physical keyboard. Set for both our own and foreign injected input, so on
@@ -77,6 +79,9 @@ internal sealed class PushToTalkHook : IPushToTalkHook
 
     /// <summary>Raised once when Right Windows is released after a press.</summary>
     public event EventHandler? PttReleased;
+
+    /// <inheritdoc />
+    public event EventHandler? OtherInput;
 
     /// <summary>
     /// Creates a hook bound to <paramref name="pushToTalkKey"/> (a virtual-key code). Defaults to
@@ -191,6 +196,11 @@ internal sealed class PushToTalkHook : IPushToTalkHook
                 return true;
 
             default:
+                if (!isSelfInjected && vkCode != _pushToTalkKey && message is WM_KEYDOWN or WM_SYSKEYDOWN)
+                {
+                    OtherInput?.Invoke(this, EventArgs.Empty);
+                }
+
                 return false;
         }
     }

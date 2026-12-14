@@ -36,13 +36,22 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     /// <summary>Default minimum clip duration; captures shorter than this are treated as taps.</summary>
     internal static readonly TimeSpan MinimumClipDuration = TimeSpan.FromMilliseconds(300);
 
+    /// <summary>
+    /// The longest a single recording runs before it is stopped and transcribed. A guard against a
+    /// stuck key or button (or a dictation left running): the buffer would otherwise grow by ~115 MB an
+    /// hour, and one huge clip would tie up the transcriber for a long time.
+    /// </summary>
+    internal static readonly TimeSpan MaximumClipDuration = TimeSpan.FromMinutes(5);
+
     private readonly IStatusReporter _status;
     private readonly ICaptureDeviceFactory _deviceFactory;
     private readonly TimeSpan _minimumClipDuration;
     private readonly Func<string>? _audioDeviceProvider;
+    private readonly long _maximumClipBytes;
 
     private ICaptureDevice? _device;
     private MemoryStream? _buffer;
+    private bool _limitReached;
     private bool _disposed;
 
     /// <summary>Raised on release with an in-memory WAV (capture-format header) ready to transcribe.</summary>
@@ -50,6 +59,12 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 
     /// <summary>Raised when no microphone is available — a blocking failure for capture.</summary>
     public event EventHandler? MicrophoneUnavailable;
+
+    /// <summary>
+    /// Raised, on the capture thread, when a recording hits <see cref="MaximumClipDuration"/> and is
+    /// stopped. What was captured is still transcribed.
+    /// </summary>
+    public event EventHandler? MaximumDurationReached;
 
     /// <summary>
     /// Creates the capture service. <paramref name="minimumClipDuration"/> overrides the
@@ -69,18 +84,22 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     /// <summary>
     /// Test seam: as the public constructor, but with the capture device behind
     /// <paramref name="deviceFactory"/> so the start/stop/finalize orchestration runs against a fake
-    /// device with no real microphone.
+    /// device with no real microphone. <paramref name="maximumClipDuration"/> overrides
+    /// <see cref="MaximumClipDuration"/> so tests needn't stream minutes of audio.
     /// </summary>
     internal AudioCaptureService(
         IStatusReporter status,
         ICaptureDeviceFactory deviceFactory,
         TimeSpan? minimumClipDuration = null,
-        Func<string>? audioDeviceProvider = null)
+        Func<string>? audioDeviceProvider = null,
+        TimeSpan? maximumClipDuration = null)
     {
         _status = status;
         _deviceFactory = deviceFactory;
         _minimumClipDuration = minimumClipDuration ?? MinimumClipDuration;
         _audioDeviceProvider = audioDeviceProvider;
+        _maximumClipBytes = (long)((maximumClipDuration ?? MaximumClipDuration).TotalSeconds
+            * CaptureFormat.AverageBytesPerSecond);
     }
 
     /// <summary>
@@ -107,6 +126,7 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
             _audioDeviceProvider, _deviceFactory.DeviceNames());
 
         _buffer = new MemoryStream();
+        _limitReached = false;
         _device = _deviceFactory.Create(deviceNumber);
         _device.DataAvailable += OnDataAvailable;
         _device.RecordingStopped += OnRecordingStopped;
@@ -135,7 +155,31 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     /// </summary>
     public void Stop() => _device?.Stop();
 
-    private void OnDataAvailable(byte[] chunk) => _buffer?.Write(chunk, 0, chunk.Length);
+    private void OnDataAvailable(byte[] chunk)
+    {
+        if (_buffer is not { } buffer || _limitReached)
+        {
+            return;
+        }
+
+        buffer.Write(chunk, 0, chunk.Length);
+        if (buffer.Length < _maximumClipBytes)
+        {
+            return;
+        }
+
+        // Stop here, on the capture thread: the push-to-talk release may never come (a stuck key).
+        // The device flushes and raises RecordingStopped, which transcribes what was captured; the
+        // eventual release finds no recorder and is a no-op.
+        _limitReached = true;
+        Log.Warning(
+            "Recording reached the {Minutes:F0}-minute limit; stopping and transcribing it",
+            DurationOf(buffer.Length).TotalMinutes);
+        MaximumDurationReached?.Invoke(this, EventArgs.Empty);
+        _device?.Stop();
+    }
+
+    private static TimeSpan DurationOf(long bytes) => CaptureClip.DurationOf(bytes);
 
     private void OnRecordingStopped(Exception? error)
     {

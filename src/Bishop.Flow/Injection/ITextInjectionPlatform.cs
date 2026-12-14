@@ -18,12 +18,21 @@ internal interface ITextInjectionPlatform
     string ForegroundWindowClass();
 
     /// <summary>
+    /// The current foreground window's handle, or <see cref="IntPtr.Zero"/> when there is none. Used
+    /// to tell whether a dictation continues the previous one (see <see cref="DictationSpacing"/>).
+    /// </summary>
+    IntPtr ForegroundWindowHandle();
+
+    /// <summary>
     /// A detached snapshot of the current clipboard contents, or <c>null</c> when the clipboard is
     /// empty or unreadable (callers treat <c>null</c> as "nothing to restore").
     /// </summary>
     DataObject? SnapshotClipboard();
 
-    /// <summary>Sets the clipboard to the given plain text.</summary>
+    /// <summary>
+    /// Sets the clipboard to the given plain text, flagged so Windows clipboard history, cloud
+    /// clipboard sync and clipboard managers skip it (see <see cref="TextInjector.ExcludeFromClipboardHistory"/>).
+    /// </summary>
     void SetClipboardText(string text);
 
     /// <summary>Synthesises the Ctrl+V paste chord, clearing any held Win key first.</summary>

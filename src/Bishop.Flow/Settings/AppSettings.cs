@@ -35,6 +35,9 @@ internal sealed record AppSettings
     /// <summary>The recording indicator overlay is shown by default.</summary>
     public const bool DefaultShowRecordingIndicator = true;
 
+    /// <summary>The start/stop sounds play by default.</summary>
+    public const bool DefaultPlaySounds = true;
+
     /// <summary>An empty audio-device name means "follow the system default" — the fresh-install default.</summary>
     public const string DefaultAudioDevice = "";
 
@@ -94,6 +97,12 @@ internal sealed record AppSettings
 
     /// <summary>Whether to show the cursor-anchored pulsing dot while recording and transcribing.</summary>
     public bool ShowRecordingIndicator { get; init; } = DefaultShowRecordingIndicator;
+
+    /// <summary>
+    /// Whether to play Windows' speech-on/off sounds when recording starts and stops. Applies live,
+    /// with no restart.
+    /// </summary>
+    public bool PlaySounds { get; init; } = DefaultPlaySounds;
 
     /// <summary>
     /// Name of the input device to capture from (e.g. a headset's product name). Empty follows the

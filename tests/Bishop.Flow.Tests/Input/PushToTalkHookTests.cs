@@ -432,4 +432,59 @@ public class PushToTalkHookTests
         releaser.Releases.Should().ContainSingle();
         hookSeam.UninstallCount.Should().Be(1);
     }
+
+    [Theory]
+    [InlineData(WM_KEYDOWN)]
+    [InlineData(WM_SYSKEYDOWN)]
+    public void ProcessKey_OtherKeyDown_RaisesOtherInputAndPassesThrough(int message)
+    {
+        var hook = CreateHook(new RecordingKeyReleaser());
+        int otherInput = 0;
+        hook.OtherInput += (_, _) => otherInput++;
+
+        bool swallowed = hook.ProcessKey(message, VK_A);
+
+        swallowed.Should().BeFalse();
+        otherInput.Should().Be(1);
+    }
+
+    [Fact]
+    public void ProcessKey_OtherKeyUp_DoesNotRaiseOtherInput()
+    {
+        var hook = CreateHook(new RecordingKeyReleaser());
+        int otherInput = 0;
+        hook.OtherInput += (_, _) => otherInput++;
+
+        hook.ProcessKey(WM_KEYUP, VK_A);
+
+        otherInput.Should().Be(0);
+    }
+
+    [Fact]
+    public void ProcessKey_SelfInjectedKeyDown_DoesNotRaiseOtherInput()
+    {
+        var hook = CreateHook(new RecordingKeyReleaser());
+        int otherInput = 0;
+        hook.OtherInput += (_, _) => otherInput++;
+
+        // The app's own Ctrl+V and typed transcript must not break the continuation they create.
+        hook.ProcessKey(WM_KEYDOWN, VK_A, isSelfInjected: true);
+
+        otherInput.Should().Be(0);
+    }
+
+    [Fact]
+    public void ProcessKey_PttKeyDownAndUp_DoesNotRaiseOtherInput()
+    {
+        var hook = CreateHook(new RecordingKeyReleaser());
+        int otherInput = 0;
+        hook.OtherInput += (_, _) => otherInput++;
+
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+        hook.ProcessKey(WM_KEYUP, VK_RWIN);
+
+        otherInput.Should().Be(0);
+    }
+
 }

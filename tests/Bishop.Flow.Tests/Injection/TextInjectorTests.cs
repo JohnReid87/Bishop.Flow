@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using Bishop.Flow.Injection;
@@ -13,6 +14,52 @@ public class TextInjectorTests
 
     private static TextInjector NewInjector(FakeTextInjectionPlatform platform) =>
         new(Dispatcher.CurrentDispatcher, platform);
+
+    [Fact]
+    public void ExcludeFromClipboardHistory_AddsEachPrivacyFormatAsZeroDword()
+    {
+        var data = new DataObject();
+        data.SetText("transcript");
+
+        DataObject marked = TextInjector.ExcludeFromClipboardHistory(data);
+
+        marked.Should().BeSameAs(data);
+        marked.GetText().Should().Be("transcript");
+        foreach (string format in new[]
+                 {
+                     "ExcludeClipboardContentFromMonitorProcessing",
+                     "CanIncludeInClipboardHistory",
+                     "CanUploadToCloudClipboard",
+                 })
+        {
+            var stream = marked.GetData(format).Should().BeOfType<MemoryStream>().Subject;
+            stream.ToArray().Should().Equal(0, 0, 0, 0);
+        }
+    }
+
+    [Fact]
+    public void Inject_BackToBackIntoSameWindow_SpacesTheSecondTranscript()
+    {
+        var platform = new FakeTextInjectionPlatform { WindowClass = "Notepad" };
+        var injector = NewInjector(platform);
+
+        injector.Inject("First sentence.");
+        injector.Inject("Second sentence.");
+
+        platform.ClipboardText.Should().Equal("First sentence.", " Second sentence.");
+    }
+
+    [Fact]
+    public void Inject_BackToBackIntoTerminal_SpacesTheTypedTranscript()
+    {
+        var platform = new FakeTextInjectionPlatform { WindowClass = "CASCADIA_HOSTING_WINDOW_CLASS" };
+        var injector = NewInjector(platform);
+
+        injector.Inject("one.");
+        injector.Inject("two.");
+
+        platform.UnicodeSent.Should().Equal("one.", " two.");
+    }
 
     [Fact]
     public void Inject_NullOrWhitespace_DoesNothing()
@@ -319,6 +366,10 @@ public class TextInjectorTests
             ForegroundWindowClassCalls++;
             return WindowClass;
         }
+
+        public IntPtr WindowHandle { get; set; } = new(0x1234);
+
+        public IntPtr ForegroundWindowHandle() => WindowHandle;
 
         public DataObject? SnapshotClipboard() => Snapshot;
 

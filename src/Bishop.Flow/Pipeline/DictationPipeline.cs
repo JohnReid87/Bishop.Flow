@@ -133,8 +133,10 @@ internal sealed class DictationPipeline : IDisposable
         if (_transcription.IsReady)
         {
             // Snapshot the foreground target now, at capture-start, so the Discord-mode decision made
-            // after transcription can't be swayed by a focus change during the transcription gap.
-            _discordForegroundAtCaptureStart = _isDiscordForeground();
+            // after transcription can't be swayed by a focus change during the transcription gap. This
+            // runs inside the keyboard-hook callback, so the foreground lookup is skipped entirely
+            // while Discord mode is off: the hook must return in well under Windows' timeout.
+            _discordForegroundAtCaptureStart = _isDiscordModeEnabled() && _isDiscordForeground();
             _signals.Writer.TryWrite(PttSignal.Start);
         }
     }

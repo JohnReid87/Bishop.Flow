@@ -8,6 +8,7 @@ internal enum TrayCommand
     DiscordMode,
     Glossary,
     VerboseLogging,
+    OpenLogsFolder,
     Quit,
 }
 

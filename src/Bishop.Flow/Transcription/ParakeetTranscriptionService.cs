@@ -120,6 +120,18 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             return;
         }
 
+        await WarmUpCoreAsync(allowRepair: true);
+    }
+
+    /// <summary>
+    /// Downloads any missing files, then loads the recognizer. When the load fails and
+    /// <paramref name="allowRepair"/> is set, the model files are hash-checked: the startup check only
+    /// compares sizes, so a damaged file of the right size would otherwise fail every launch (and
+    /// survive a reinstall, which never touches the models folder). Damaged files are deleted and the
+    /// warm-up runs once more, downloading them again.
+    /// </summary>
+    private async Task WarmUpCoreAsync(bool allowRepair)
+    {
         string directory = ResolveModelDirectory(_paths, _model);
 
         if (!IsDownloaded(directory, _model))
@@ -160,6 +172,20 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         catch (Exception ex)
         {
             Log.Error(ex, "Parakeet model load failed ({Model})", _model.Id);
+
+            if (allowRepair && !_disposed)
+            {
+                IReadOnlyList<string> removed = await Task.Run(() => RemoveDamagedFiles(directory, _model));
+                if (removed.Count > 0)
+                {
+                    Log.Warning(
+                        "Removed damaged Parakeet model files ({Files}); downloading them again",
+                        string.Join(", ", removed));
+                    await WarmUpCoreAsync(allowRepair: false);
+                    return;
+                }
+            }
+
             _status.Report(TrayIconState.Idle);
             _backendResolved.TrySetException(ex);
             ModelLoadFailed?.Invoke(this, EventArgs.Empty);
@@ -174,6 +200,55 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         _status.Report(TrayIconState.Idle);
         Log.Information("Parakeet model ready ({Model})", _model.Id);
         ModelReady?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Deletes every model file in <paramref name="directory"/> whose size or SHA-256 doesn't match the
+    /// pinned values, and returns their names. Files without a pinned hash are checked by size only;
+    /// missing files are skipped (the download step fetches them). Hashing the ~650 MB encoder takes a
+    /// few seconds, so this runs only after a failed load, never on a normal start.
+    /// </summary>
+    internal static IReadOnlyList<string> RemoveDamagedFiles(string directory, ParakeetModel model)
+    {
+        var removed = new List<string>();
+        foreach (ParakeetModelFile file in model.Files)
+        {
+            string path = Path.Combine(directory, file.Name);
+            var info = new FileInfo(path);
+            if (!info.Exists)
+            {
+                continue;
+            }
+
+            bool intact = info.Length == file.SizeBytes
+                && (file.Sha256 is not { } expected || string.Equals(expected, HashFile(path), StringComparison.OrdinalIgnoreCase));
+            if (intact)
+            {
+                continue;
+            }
+
+            try
+            {
+                File.Delete(path);
+                removed.Add(file.Name);
+            }
+            catch (IOException ex)
+            {
+                Log.Warning(ex, "Could not remove damaged model file {Path}", path);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                Log.Warning(ex, "Could not remove damaged model file {Path}", path);
+            }
+        }
+
+        return removed;
+    }
+
+    private static string HashFile(string path)
+    {
+        using FileStream stream = File.OpenRead(path);
+        return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 
     /// <summary>

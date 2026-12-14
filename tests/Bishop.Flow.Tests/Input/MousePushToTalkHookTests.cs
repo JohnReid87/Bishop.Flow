@@ -327,4 +327,50 @@ public class MousePushToTalkHookTests
 
         hookSeam.UninstallCount.Should().Be(1);
     }
+
+    [Theory]
+    [InlineData(WM_LBUTTONDOWN, 0)]
+    [InlineData(0x0204, 0)] // WM_RBUTTONDOWN
+    [InlineData(0x0207, 0)] // WM_MBUTTONDOWN
+    [InlineData(WM_XBUTTONDOWN, Mb5MouseData)] // the other thumb button
+    public void ProcessMouse_OtherButtonDown_RaisesOtherInputAndPassesThrough(int message, int mouseData)
+    {
+        var hook = CreateHook();
+        int otherInput = 0;
+        hook.OtherInput += (_, _) => otherInput++;
+
+        bool swallowed = hook.ProcessMouse(message, mouseData);
+
+        swallowed.Should().BeFalse();
+        otherInput.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(0x0200, 0)] // WM_MOUSEMOVE
+    [InlineData(0x020A, 0)] // WM_MOUSEWHEEL
+    [InlineData(0x0202, 0)] // WM_LBUTTONUP
+    public void ProcessMouse_MoveWheelOrButtonUp_DoesNotRaiseOtherInput(int message, int mouseData)
+    {
+        var hook = CreateHook();
+        int otherInput = 0;
+        hook.OtherInput += (_, _) => otherInput++;
+
+        hook.ProcessMouse(message, mouseData);
+
+        otherInput.Should().Be(0);
+    }
+
+    [Fact]
+    public void ProcessMouse_PttButton_DoesNotRaiseOtherInput()
+    {
+        var hook = CreateHook();
+        int otherInput = 0;
+        hook.OtherInput += (_, _) => otherInput++;
+
+        hook.ProcessMouse(WM_XBUTTONDOWN, Mb4MouseData);
+        hook.ProcessMouse(WM_XBUTTONUP, Mb4MouseData);
+
+        otherInput.Should().Be(0);
+    }
+
 }

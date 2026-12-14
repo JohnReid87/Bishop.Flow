@@ -47,6 +47,9 @@ internal sealed class TrayIconController : IDisposable
     /// a session-only diagnostic and is never persisted.</summary>
     public event EventHandler<bool>? VerboseLoggingToggled;
 
+    /// <summary>Raised when the user clicks <c>Open logs folder</c>, so the host can open it in Explorer.</summary>
+    public event EventHandler? OpenLogsFolderRequested;
+
     // Pure WPF bootstrap: wires the live tray surface and delegates to the testable constructor.
     // Excluded from coverage like the app's other WPF shell entry points (App.xaml.cs).
     [ExcludeFromCodeCoverage]
@@ -83,6 +86,7 @@ internal sealed class TrayIconController : IDisposable
         TrayMenuItem.Checkable("Discord Mode", TrayCommand.DiscordMode, discordModeEnabled),
         TrayMenuItem.Checkable("Use Glossary", TrayCommand.Glossary, glossaryEnabled),
         TrayMenuItem.Checkable("Verbose Logs", TrayCommand.VerboseLogging, false),
+        TrayMenuItem.Action("Open logs folder", TrayCommand.OpenLogsFolder),
         TrayMenuItem.Separator,
         TrayMenuItem.Action("Quit", TrayCommand.Quit),
     ];
@@ -154,6 +158,9 @@ internal sealed class TrayIconController : IDisposable
                 break;
             case TrayCommand.VerboseLogging:
                 VerboseLoggingToggled?.Invoke(this, command.IsChecked);
+                break;
+            case TrayCommand.OpenLogsFolder:
+                OpenLogsFolderRequested?.Invoke(this, EventArgs.Empty);
                 break;
             case TrayCommand.Quit:
                 QuitRequested?.Invoke(this, EventArgs.Empty);

@@ -51,6 +51,9 @@ internal sealed class WindowsTextInjectionPlatform : ITextInjectionPlatform
     }
 
     /// <inheritdoc />
+    public IntPtr ForegroundWindowHandle() => GetForegroundWindow();
+
+    /// <inheritdoc />
     public DataObject? SnapshotClipboard()
     {
         try
@@ -65,7 +68,12 @@ internal sealed class WindowsTextInjectionPlatform : ITextInjectionPlatform
     }
 
     /// <inheritdoc />
-    public void SetClipboardText(string text) => Clipboard.SetText(text);
+    public void SetClipboardText(string text)
+    {
+        var data = new DataObject();
+        data.SetText(text, TextDataFormat.UnicodeText);
+        Clipboard.SetDataObject(TextInjector.ExcludeFromClipboardHistory(data), copy: true);
+    }
 
     /// <inheritdoc />
     public void SendCtrlV()
@@ -126,7 +134,7 @@ internal sealed class WindowsTextInjectionPlatform : ITextInjectionPlatform
             timer.Stop();
             try
             {
-                Clipboard.SetDataObject(snapshot, copy: true);
+                Clipboard.SetDataObject(TextInjector.ExcludeFromClipboardHistory(snapshot), copy: true);
                 Log.Debug("Restored clipboard contents after injection");
             }
             catch (Exception ex)

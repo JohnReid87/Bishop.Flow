@@ -73,15 +73,24 @@ redist DLLs are missing — re-run `install.ps1`. See the GPU notes in
    Whisper is primed with them as a prompt.
 5. **Inject** — the transcribed text is placed on the clipboard and a synthesized
    Ctrl+V pastes it into the focused app; the previous clipboard contents are
-   restored a moment later. Terminals (Windows Terminal, the classic console) don't
-   paste on Ctrl+V, so there the text is typed as keystrokes instead.
+   restored a moment later. The transcript is flagged so Windows clipboard history
+   (Win+V), cloud clipboard sync and clipboard managers don't keep it. Terminals
+   (Windows Terminal, the classic console) don't paste on Ctrl+V, so there the text
+   is typed as keystrokes instead.
+
+Dictating again into the same window within a minute, without typing or clicking in
+between, continues the previous dictation: a space is added so the sentences don't
+run together. Pressing a key (Enter included) or clicking breaks the continuation. Only
+the hook for your trigger is installed, so with a keyboard trigger a click isn't seen,
+and with a mouse-button trigger a keystroke isn't.
 
 If a paste lands in the wrong window, **Win+Alt+V** pastes the last transcript
 again wherever the focus now is (configurable in Settings), and the tray's **Copy
 last transcription** puts it on the clipboard.
 
 Clips shorter than the minimum duration are ignored, so a stray tap of the key
-does nothing. Leading and trailing silence is trimmed from each clip, then it is
+does nothing. A recording stops by itself at 5 minutes (a stuck key or button can't
+record forever); what was captured is still transcribed, and a balloon says so. Leading and trailing silence is trimmed from each clip, then it is
 padded with 200 ms of clean silence either side and quiet speech is normalised,
 before it reaches the model.
 
@@ -89,7 +98,7 @@ before it reaches the model.
 
 Open **Settings** from the tray icon's menu to configure the app. The window is
 grouped into Dictation, Speech model, Glossary and a collapsed Advanced section.
-The microphone and the glossary apply live; for anything else the Save button
+The microphone, the glossary and the sounds apply live; for anything else the Save button
 reads **Save & restart** and relaunches the app. The Status line shows what the
 running model loaded on, and warns if Whisper ended up on the CPU. Settings are persisted to
 `%APPDATA%\Bishop\Flow\settings\settings.json`.
@@ -103,6 +112,7 @@ running model loaded on, and warns if Whisper ended up on the CPU. Settings are 
 | `Model` | `parakeet-unified` | Speech model (the model decides the engine) — see the [Models](#models) table below |
 | `CpuInferenceThreads` | `0` (auto) | Threads CPU inference uses (Parakeet always; Whisper when on the CPU). `0` auto-detects the performance-core count on hybrid CPUs (falling back to the logical-processor count); a positive value overrides it. Ignored when transcription runs on the GPU. |
 | `ShowRecordingIndicator` | `true` | Shows a pulsing dot beside the pointer while recording and transcribing |
+| `PlaySounds` | `true` | Plays Windows' own *Speech On* / *Speech Off* sounds (from `%WINDIR%\Media`) when recording starts and stops. The start sound plays alongside recording rather than delaying it; on speakers the mic may catch it. Applies live |
 | `DiscordModeEnabled` | `false` | The tray's Discord Mode toggle (see [Discord Mode](#discord-mode)) |
 | `GlossaryEnabled` | `true` | The tray's **Use Glossary** toggle (see [Glossary](#glossary)) |
 | `AudioDevice` | _empty_ (system default) | Input device to capture from. Empty follows the Windows default; otherwise the chosen device's name. Persisted by name, so it survives reconnects — if the saved device is absent it falls back to the default mic, and reselects automatically once reconnected. Applies on the next push-to-talk, no restart needed. |
@@ -178,6 +188,7 @@ Everything is driven from the tray icon's right-click menu:
 - **Use Glossary** — switch the glossary on or off, live (see [Glossary](#glossary)).
 - **Verbose Logs** — toggle debug-level logging at runtime, without a restart.
   Debug logs include transcript text; normal logs never do.
+- **Open logs folder** — open the logs folder in Explorer.
 - **Quit** — exit the app.
 
 The icon itself shows the state: idle, recording, transcribing, or downloading a

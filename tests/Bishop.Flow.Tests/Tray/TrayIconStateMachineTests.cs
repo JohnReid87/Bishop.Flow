@@ -79,4 +79,62 @@ public class TrayIconStateMachineTests
             raised[i].Should().NotBe(raised[i - 1]);
         }
     }
+
+    [Fact]
+    public void Sources_RecordingStartedDuringTranscription_SurvivesTranscriptionGoingIdle()
+    {
+        var machine = new TrayIconStateMachine();
+        var capture = machine.CreateSource();
+        var transcription = machine.CreateSource();
+
+        transcription.Report(TrayIconState.Processing);
+        capture.Report(TrayIconState.Recording);
+        transcription.Report(TrayIconState.Idle);
+
+        machine.Current.Should().Be(TrayIconState.Recording);
+
+        capture.Report(TrayIconState.Idle);
+
+        machine.Current.Should().Be(TrayIconState.Idle);
+    }
+
+    [Fact]
+    public void Sources_ShowHighestPriorityState()
+    {
+        var machine = new TrayIconStateMachine();
+        var raised = new List<TrayIconState>();
+        machine.StateChanged += (_, state) => raised.Add(state);
+        var capture = machine.CreateSource();
+        var transcription = machine.CreateSource();
+
+        transcription.Report(TrayIconState.Downloading);
+        capture.Report(TrayIconState.Recording);
+        capture.Report(TrayIconState.Idle);
+        transcription.Report(TrayIconState.Processing);
+        transcription.Report(TrayIconState.Idle);
+
+        raised.Should().Equal(
+            TrayIconState.Downloading,
+            TrayIconState.Recording,
+            TrayIconState.Downloading,
+            TrayIconState.Processing,
+            TrayIconState.Idle);
+    }
+
+    [Fact]
+    public void Sources_ReportThatDoesNotChangeShownState_DoesNotRaise()
+    {
+        var machine = new TrayIconStateMachine();
+        var raisedCount = 0;
+        var capture = machine.CreateSource();
+        var transcription = machine.CreateSource();
+        capture.Report(TrayIconState.Recording);
+        machine.StateChanged += (_, _) => raisedCount++;
+
+        transcription.Report(TrayIconState.Processing);
+        transcription.Report(TrayIconState.Idle);
+
+        raisedCount.Should().Be(0);
+        machine.Current.Should().Be(TrayIconState.Recording);
+    }
 }

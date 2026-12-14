@@ -24,7 +24,8 @@ public class FatalExceptionHandlerTests
         }
     }
 
-    private static (FatalExceptionHandler Handler, CapturingSink Sink, List<string> Order, List<(string Title, string Message)> Balloons) Build()
+    private static (FatalExceptionHandler Handler, CapturingSink Sink, List<string> Order, List<(string Title, string Message)> Balloons) Build(
+        TimeProvider? clock = null)
     {
         var order = new List<string>();
         var sink = new CapturingSink(order);
@@ -38,7 +39,8 @@ public class FatalExceptionHandlerTests
             {
                 order.Add("balloon");
                 balloons.Add((title, message));
-            });
+            },
+            clock);
 
         return (handler, sink, order, balloons);
     }
@@ -79,5 +81,62 @@ public class FatalExceptionHandlerTests
         (string title, string message) = balloons.Should().ContainSingle().Which;
         title.Should().Be("Bishop Flow");
         message.Should().Contain("fatal error");
+    }
+
+    [Fact]
+    public void HandleRecoverable_LogsShowsStillRunningBalloon_AndNeverFlushes()
+    {
+        (FatalExceptionHandler handler, CapturingSink sink, List<string> order, var balloons) = Build();
+
+        bool keepRunning = handler.HandleRecoverable(new InvalidOperationException("boom"), "dispatcher");
+
+        keepRunning.Should().BeTrue();
+        // Flushing is Log.CloseAndFlush in production, which would end logging for the rest of the run.
+        order.Should().Equal("log", "balloon");
+        sink.Events.Should().ContainSingle().Which.Level.Should().Be(LogEventLevel.Error);
+        balloons.Should().ContainSingle().Which.Message.Should().Contain("still running");
+    }
+
+    [Fact]
+    public void HandleRecoverable_TooManyWithinTheWindow_TreatsTheNextAsFatal()
+    {
+        var clock = new ManualClock();
+        (FatalExceptionHandler handler, _, List<string> order, var balloons) = Build(clock);
+
+        for (int i = 0; i < FatalExceptionHandler.MaxRecoverablePerWindow; i++)
+        {
+            handler.HandleRecoverable(new InvalidOperationException("boom"), "dispatcher").Should().BeTrue();
+            clock.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        handler.HandleRecoverable(new InvalidOperationException("boom"), "dispatcher").Should().BeFalse();
+
+        order.Should().EndWith(["log", "flush", "balloon"]);
+        balloons[^1].Message.Should().Contain("will close");
+    }
+
+    [Fact]
+    public void HandleRecoverable_OldErrorsAgeOutOfTheWindow()
+    {
+        var clock = new ManualClock();
+        (FatalExceptionHandler handler, _, _, _) = Build(clock);
+
+        for (int i = 0; i < FatalExceptionHandler.MaxRecoverablePerWindow; i++)
+        {
+            handler.HandleRecoverable(new InvalidOperationException("boom"), "dispatcher");
+        }
+
+        clock.Advance(FatalExceptionHandler.RecoverableWindow + TimeSpan.FromSeconds(1));
+
+        handler.HandleRecoverable(new InvalidOperationException("boom"), "dispatcher").Should().BeTrue();
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        private DateTimeOffset _now = new(2026, 12, 14, 12, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan by) => _now += by;
     }
 }

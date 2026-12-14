@@ -261,13 +261,83 @@ public class AudioCaptureServiceTests
         public void Report(TrayIconState state) => Reported.Add(state);
     }
 
+    [Fact]
+    public void DataAvailable_ReachingMaximumDuration_StopsDeviceAndRaisesOnce()
+    {
+        var device = new FakeCaptureDevice();
+        // 100 ms at 16 kHz 16-bit mono = 3,200 bytes.
+        using var service = new AudioCaptureService(
+            new RecordingStatusReporter(),
+            new FakeCaptureDeviceFactory(device),
+            maximumClipDuration: TimeSpan.FromMilliseconds(100));
+        int reached = 0;
+        service.MaximumDurationReached += (_, _) => reached++;
+        service.Start();
+
+        device.EmitData(new byte[3_000]);
+        device.Stopped.Should().BeFalse();
+
+        device.EmitData(new byte[3_000]);
+        device.EmitData(new byte[3_000]);
+
+        device.Stopped.Should().BeTrue();
+        reached.Should().Be(1);
+    }
+
+    [Fact]
+    public void MaximumDuration_CapturedAudioIsStillTranscribed_AndLaterChunksAreDropped()
+    {
+        var device = new FakeCaptureDevice();
+        using var service = new AudioCaptureService(
+            new RecordingStatusReporter(),
+            new FakeCaptureDeviceFactory(device),
+            minimumClipDuration: TimeSpan.Zero,
+            maximumClipDuration: TimeSpan.FromMilliseconds(100));
+        byte[]? wav = null;
+        service.CaptureCompleted += (_, w) => wav = w;
+        service.Start();
+
+        // Loud enough to be speech, so the silence trim leaves it whole.
+        byte[] speech = Enumerable.Range(0, 4_000).Select(i => (byte)(i % 2 == 0 ? 0x00 : 0x40)).ToArray();
+        device.EmitData(speech);
+        device.EmitData(speech); // arrives after the stop request; must not be buffered
+        device.CompleteRecording();
+
+        wav.Should().NotBeNull();
+        // The first chunk only, plus the 200 ms of padding either side (6,400 bytes each).
+        using var reader = new NAudio.Wave.WaveFileReader(new MemoryStream(wav!));
+        reader.Length.Should().Be(4_000 + (2 * 6_400));
+    }
+
+    [Fact]
+    public void MaximumDuration_ResetsForTheNextRecording()
+    {
+        var device = new FakeCaptureDevice();
+        var factory = new FakeCaptureDeviceFactory(device);
+        using var service = new AudioCaptureService(
+            new RecordingStatusReporter(), factory, maximumClipDuration: TimeSpan.FromMilliseconds(100));
+        int reached = 0;
+        service.MaximumDurationReached += (_, _) => reached++;
+
+        service.Start();
+        device.EmitData(new byte[4_000]);
+        device.CompleteRecording();
+
+        device.Stopped = false;
+        service.Start();
+        device.EmitData(new byte[4_000]);
+
+        reached.Should().Be(2);
+        device.Stopped.Should().BeTrue();
+    }
+
     private sealed class FakeCaptureDevice : ICaptureDevice
     {
         public event Action<byte[]>? DataAvailable;
         public event Action<Exception?>? RecordingStopped;
 
         public bool Started { get; private set; }
-        public bool Stopped { get; private set; }
+        public bool Stopped { get; set; }
         public bool Disposed { get; private set; }
 
         /// <summary>When set, <see cref="Start"/> throws it — mirrors a device that won't open.</summary>

@@ -37,6 +37,7 @@ internal partial class App : Application
     // — it always starts at Information and is never persisted to settings.json.
     private LoggingLevelSwitch? _logLevelSwitch;
     private SettingsStore? _settingsStore;
+    private AppPaths? _paths;
     private AppSettings _settings = new();
     private GlossaryStore? _glossaryStore;
     private Glossary _glossary = new();
@@ -49,8 +50,12 @@ internal partial class App : Application
     private ITextInjector? _injector;
     private TrayIconController? _tray;
     private RecordingIndicatorWindow? _recordingIndicator;
+    private RecordingCues? _recordingCues;
     private IPushToTalkHook? _pttHook;
     private readonly KeyReleaser _keyReleaser = new();
+
+    // Adds the space between back-to-back dictations; the push-to-talk hook resets it on other input.
+    private readonly DictationSpacing _spacing = new();
     private AudioCaptureService? _audioCapture;
     private ILocalTranscriptionService? _transcription;
     private DictationPipeline? _pipeline;
@@ -125,6 +130,7 @@ internal partial class App : Application
 
     private void StartServices(AppPaths paths)
     {
+        _paths = paths;
         _instanceGuard!.SecondInstanceAttempted += OnSecondInstanceAttempted;
 
         JsonFileLoadStatus settingsStatus = LoadSettingsAndGlossary(paths);
@@ -137,6 +143,8 @@ internal partial class App : Application
         }
 
         BuildRecordingIndicator();
+        // Read live, so the Settings toggle applies on the next recording without a restart.
+        _recordingCues = new RecordingCues(TrayState, new WindowsCuePlayer(), () => _settings.PlaySounds);
         BuildDictationServices(paths);
         InstallPushToTalk();
         InstallPasteLastTranscriptHotkey();
@@ -171,6 +179,7 @@ internal partial class App : Application
         _tray.DiscordModeToggled += OnDiscordModeToggled;
         _tray.GlossaryToggled += OnGlossaryToggled;
         _tray.VerboseLoggingToggled += OnVerboseLoggingToggled;
+        _tray.OpenLogsFolderRequested += OnOpenLogsFolderRequested;
         _tray.CopyLastTranscriptionRequested += OnCopyLastTranscriptionRequested;
     }
 
@@ -196,7 +205,7 @@ internal partial class App : Application
     /// </summary>
     private void BuildDictationServices(AppPaths paths)
     {
-        var injector = new TextInjector(Dispatcher);
+        var injector = new TextInjector(Dispatcher, _spacing);
         _injector = injector;
         _services = AppBootstrapper.Build(
             TrayState,
@@ -210,6 +219,7 @@ internal partial class App : Application
 
         _audioCapture = _services.Capture;
         _audioCapture.MicrophoneUnavailable += OnMicrophoneUnavailable;
+        _audioCapture.MaximumDurationReached += OnMaximumDurationReached;
 
         _transcription = _services.Transcription;
         _transcription.DownloadStarted += OnDownloadStarted;
@@ -297,6 +307,7 @@ internal partial class App : Application
             ? new MousePushToTalkHook(mouseButton)
             : new PushToTalkHook(trigger.KeyboardKey, _keyReleaser);
         _pipeline!.Attach(_pttHook);
+        _pttHook.OtherInput += (_, _) => _spacing.Reset();
         _pttHook.Install();
     }
 
@@ -307,9 +318,13 @@ internal partial class App : Application
     /// </summary>
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        _fatalHandler?.Handle(e.Exception, "dispatcher");
+        // Dictation runs off the UI thread, so a throw from a UI handler needn't end the app; only a
+        // run of them (something stuck failing) does.
         e.Handled = true;
-        Shutdown();
+        if (_fatalHandler?.HandleRecoverable(e.Exception, "dispatcher") != true)
+        {
+            Shutdown();
+        }
     }
 
     /// <summary>
@@ -393,12 +408,18 @@ internal partial class App : Application
     {
         _downloadingModelId = null;
         _tray?.ClearDownloadProgress();
-        _tray?.ShowBalloon("Bishop Flow", "Model failed to load — it may be corrupt; reinstall to re-download");
+        _tray?.ShowBalloon("Bishop Flow", "Model failed to load — see the log for details");
     }
 
     private void OnMicrophoneUnavailable(object? sender, EventArgs e) =>
         // Raised from the capture worker thread now, so marshal the tray balloon back to the UI thread.
         Dispatcher.Invoke(() => _tray?.ShowBalloon("Bishop Flow", "No microphone found — cannot capture audio"));
+
+    private void OnMaximumDurationReached(object? sender, EventArgs e) =>
+        // Raised on the capture thread; BeginInvoke so it never waits on the UI thread.
+        Dispatcher.BeginInvoke(() => _tray?.ShowBalloon(
+            "Bishop Flow",
+            $"Recording stopped at {AudioCaptureService.MaximumClipDuration.TotalMinutes:F0} minutes — transcribing what was captured"));
 
     private void OnSecondInstanceAttempted(object? sender, EventArgs e) =>
         Dispatcher.Invoke(() =>
@@ -519,6 +540,28 @@ internal partial class App : Application
         _tray?.ShowBalloon("Bishop Flow", $"Verbose logging {(enabled ? "on" : "off")}");
     }
 
+    /// <summary>Opens the logs folder in Explorer, for checking what happened after a failure.</summary>
+    private void OnOpenLogsFolderRequested(object? sender, EventArgs e)
+    {
+        if (_paths is null)
+        {
+            return;
+        }
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = _paths.LogsDirectory,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not open the logs folder {Path}", _paths.LogsDirectory);
+        }
+    }
+
     /// <summary>Enables the tray's <c>Copy last transcription</c> item the moment a transcript exists to
     /// recall. Fires from the transcription thread; the controller marshals to the UI thread itself.</summary>
     private void OnLastTranscriptionUpdated(object? sender, EventArgs e) =>
@@ -546,6 +589,7 @@ internal partial class App : Application
         _audioCapture?.Dispose();
         _transcription?.Dispose();
         _recordingIndicator?.Close();
+        _recordingCues?.Dispose();
         _tray?.Dispose();
         _instanceGuard?.Dispose();
         _logger?.Dispose();

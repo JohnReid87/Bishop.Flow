@@ -119,7 +119,7 @@ internal static class SettingsFormLogic
     /// every other setting binds at startup.
     /// </summary>
     internal static bool RequiresRestart(AppSettings saved, AppSettings edited) =>
-        saved with { AudioDevice = edited.AudioDevice } != edited;
+        saved with { AudioDevice = edited.AudioDevice, PlaySounds = edited.PlaySounds } != edited;
 
     /// <summary>Renders a virtual-key code as a readable label for the bind button.</summary>
     internal static string DescribeKey(int vk) => vk switch
@@ -144,7 +144,7 @@ internal static class SettingsFormLogic
         int pttKey, ISpeechModel? model, string minClipText, bool? showIndicator,
         AudioDeviceOption? audioDevice, bool discordModeEnabled, string cpuThreadsText,
         PttMouseButton? mouseButton = null, HotkeyChord? pasteHotkey = null, bool pasteHotkeyCleared = false,
-        bool glossaryEnabled = AppSettings.DefaultGlossaryEnabled)
+        bool glossaryEnabled = AppSettings.DefaultGlossaryEnabled, bool? playSounds = null)
     {
         int minClipMs = int.TryParse(minClipText, out int parsed) && parsed >= 0
             ? parsed
@@ -162,6 +162,7 @@ internal static class SettingsFormLogic
             MinimumClipDurationMs = minClipMs,
             Model = (model ?? SpeechModels.Default).Id,
             ShowRecordingIndicator = showIndicator ?? AppSettings.DefaultShowRecordingIndicator,
+            PlaySounds = playSounds ?? AppSettings.DefaultPlaySounds,
             AudioDevice = audioDevice?.DeviceName ?? AppSettings.DefaultAudioDevice,
             DiscordModeEnabled = discordModeEnabled,
             CpuInferenceThreads = cpuThreads,

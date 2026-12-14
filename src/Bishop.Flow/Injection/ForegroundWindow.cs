@@ -1,5 +1,6 @@
-using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Bishop.Flow.Injection;
 
@@ -23,11 +24,7 @@ internal static class ForegroundWindow
                 _ = GetWindowThreadProcessId(hwnd, out uint processId);
                 return processId;
             },
-            static processId =>
-            {
-                using Process process = Process.GetProcessById((int)processId);
-                return process.ProcessName;
-            });
+            ImageNameOf);
 
     /// <summary>
     /// The native-seamed core of <see cref="ProcessName()"/>: resolves the foreground window to its
@@ -80,6 +77,47 @@ internal static class ForegroundWindow
     public static bool IsDiscord(string? processName) =>
         !string.IsNullOrEmpty(processName)
         && processName.StartsWith("Discord", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The executable name (without extension) of <paramref name="processId"/>, or the empty string when
+    /// the process can't be opened. Uses <c>QueryFullProcessImageName</c> on a limited-query handle rather
+    /// than <see cref="System.Diagnostics.Process.ProcessName"/>, which snapshots every process on the
+    /// machine: this runs inside the push-to-talk hook callback, which must return within Windows'
+    /// low-level hook timeout or the key leaks through un-swallowed.
+    /// </summary>
+    private static string ImageNameOf(uint processId)
+    {
+        IntPtr handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+        if (handle == IntPtr.Zero)
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            var buffer = new StringBuilder(1024);
+            int size = buffer.Capacity;
+            return QueryFullProcessImageName(handle, 0, buffer, ref size)
+                ? Path.GetFileNameWithoutExtension(buffer.ToString(0, size))
+                : string.Empty;
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
+    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool QueryFullProcessImageName(
+        IntPtr hProcess, uint dwFlags, StringBuilder lpExeName, ref int lpdwSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();

@@ -147,6 +147,63 @@ public sealed class ParakeetTranscriptionServiceTests : IDisposable
     }
 
     [Fact]
+    public void RemoveDamagedFiles_IntactModel_RemovesNothing()
+    {
+        var (model, files) = FakeModel();
+        string directory = WriteModelFiles(model, files);
+
+        ParakeetTranscriptionService.RemoveDamagedFiles(directory, model).Should().BeEmpty();
+
+        ParakeetTranscriptionService.IsDownloaded(directory, model).Should().BeTrue();
+    }
+
+    [Fact]
+    public void RemoveDamagedFiles_SameSizeWrongHash_DeletesOnlyThatFile()
+    {
+        var (model, files) = FakeModel();
+        string directory = WriteModelFiles(model, files);
+        // Same length as "encoder-bytes", so the startup size check can't see the damage.
+        File.WriteAllText(Path.Combine(directory, "encoder.int8.onnx"), "encoder-bytez");
+
+        ParakeetTranscriptionService.RemoveDamagedFiles(directory, model).Should().Equal("encoder.int8.onnx");
+
+        File.Exists(Path.Combine(directory, "encoder.int8.onnx")).Should().BeFalse();
+        File.Exists(Path.Combine(directory, "tokens.txt")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void RemoveDamagedFiles_WrongSizeUnhashedFile_IsDeleted()
+    {
+        var (model, files) = FakeModel();
+        string directory = WriteModelFiles(model, files);
+        File.WriteAllText(Path.Combine(directory, "tokens.txt"), "truncated");
+
+        ParakeetTranscriptionService.RemoveDamagedFiles(directory, model).Should().Equal("tokens.txt");
+    }
+
+    [Fact]
+    public void RemoveDamagedFiles_MissingFiles_AreSkipped()
+    {
+        var (model, _) = FakeModel();
+        string directory = ParakeetTranscriptionService.ResolveModelDirectory(_paths, model);
+        Directory.CreateDirectory(directory);
+
+        ParakeetTranscriptionService.RemoveDamagedFiles(directory, model).Should().BeEmpty();
+    }
+
+    private string WriteModelFiles(ParakeetModel model, Dictionary<string, string> files)
+    {
+        string directory = ParakeetTranscriptionService.ResolveModelDirectory(_paths, model);
+        Directory.CreateDirectory(directory);
+        foreach (var (name, content) in files)
+        {
+            File.WriteAllText(Path.Combine(directory, name), content);
+        }
+
+        return directory;
+    }
+
+    [Fact]
     public async Task SetGlossaryAsync_CalledRepeatedly_NeverDeadlocks()
     {
         // Each change takes the reload lock; one that failed to release it would hang the next

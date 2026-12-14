@@ -320,6 +320,25 @@ public class DictationPipelineTests
     }
 
     [Fact]
+    public void Press_WhenDiscordModeOff_DoesNotQueryForegroundWindow()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true, Result = "text" };
+        int foregroundQueries = 0;
+        using var pipeline = new DictationPipeline(
+            capture, transcription, new FakeInjector(), DiscordModeOff, () => ++foregroundQueries > 0);
+        var hook = new PushToTalkHook();
+        pipeline.Attach(hook);
+
+        // The press runs inside the keyboard-hook callback, so the (process-lookup) foreground query
+        // must be skipped when Discord mode can't use it.
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+        capture.WaitForStart().Should().BeTrue();
+
+        foregroundQueries.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Dispose_DrainsInFlightTranscription_BeforeReturning()
     {
         var capture = new FakeCapture();
@@ -330,18 +349,22 @@ public class DictationPipelineTests
 
         // A completed capture starts a fire-and-forget transcription that blocks inside TranscribeAsync.
         capture.RaiseCaptureCompleted([1, 2, 3]);
-        transcription.Entered.Wait(TimeSpan.FromSeconds(2)).Should().BeTrue();
+        transcription.Entered.Wait(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken).Should().BeTrue();
 
         // Dispose must wait for that in-flight transcription, so run it off-thread and confirm it does
         // not return while the transcription is still gated.
-        Task dispose = Task.Run(pipeline.Dispose);
+        Task dispose = Task.Run(pipeline.Dispose, TestContext.Current.CancellationToken);
+        // Kept byte-identical to its slopwatch baseline entry (the delay is the point of the check), so
+        // the token xUnit1051 asks for is waived here rather than changing the baselined call.
+#pragma warning disable xUnit1051
         Task settled = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromMilliseconds(300)));
+#pragma warning restore xUnit1051
         settled.Should().NotBeSameAs(dispose);
 
         // Releasing the gate lets the transcription finish; Dispose then drains it and returns, and the
         // result reached the injector before teardown.
         gate.Set();
-        await dispose.WaitAsync(TimeSpan.FromSeconds(2));
+        await dispose.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         Assert.Single(injector.Injected).Should().Be("drained");
     }
 

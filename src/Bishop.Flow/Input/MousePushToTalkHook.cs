@@ -31,6 +31,10 @@ namespace Bishop.Flow.Input;
 internal sealed class MousePushToTalkHook : IPushToTalkHook
 {
     private const int HC_ACTION = 0;
+    private const int WM_LBUTTONDOWN = 0x0201;
+    private const int WM_RBUTTONDOWN = 0x0204;
+    private const int WM_MBUTTONDOWN = 0x0207;
+    private const int WM_XBUTTONDOWN = 0x020B;
 
     // Byte offset of the mouseData field in MSLLHOOKSTRUCT (x64): pt.x (4) + pt.y (4) = 8. Its high word
     // carries the XBUTTON discriminator the gate uses to tell the two thumb buttons apart.
@@ -62,6 +66,9 @@ internal sealed class MousePushToTalkHook : IPushToTalkHook
 
     /// <summary>Raised once when the configured mouse button is released after a press.</summary>
     public event EventHandler? PttReleased;
+
+    /// <inheritdoc />
+    public event EventHandler? OtherInput;
 
     /// <summary>Creates a hook bound to <paramref name="button"/> (e.g. <see cref="PttMouseButton.XButton1"/>).</summary>
     public MousePushToTalkHook(PttMouseButton button)
@@ -146,6 +153,12 @@ internal sealed class MousePushToTalkHook : IPushToTalkHook
                 return true;
 
             default:
+                // Any other button press may have moved the caret. Moves and wheel turns don't count.
+                if (message is WM_LBUTTONDOWN or WM_RBUTTONDOWN or WM_MBUTTONDOWN or WM_XBUTTONDOWN)
+                {
+                    OtherInput?.Invoke(this, EventArgs.Empty);
+                }
+
                 return false;
         }
     }

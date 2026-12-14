@@ -40,7 +40,7 @@ public class SingleInstanceGuardTests
             later.SignalFirstInstance();
         }
 
-        fired.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+        fired.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken).Should().BeTrue();
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public class SingleInstanceGuardTests
         using var fired = new ManualResetEventSlim(initialState: false);
         owner.SecondInstanceAttempted += (_, _) => fired.Set();
 
-        fired.Wait(TimeSpan.FromMilliseconds(200)).Should().BeFalse();
+        fired.Wait(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken).Should().BeFalse();
     }
 
     [Fact]
@@ -103,14 +103,14 @@ public class SingleInstanceGuardTests
         {
             later.SignalFirstInstance();
         }
-        gate.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+        gate.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken).Should().BeTrue();
         gate.Reset();
 
         using (var later = new SingleInstanceGuard(name))
         {
             later.SignalFirstInstance();
         }
-        gate.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+        gate.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken).Should().BeTrue();
 
         fireCount.Should().Be(2);
     }

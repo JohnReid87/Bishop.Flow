@@ -15,6 +15,14 @@ internal interface IPushToTalkHook : IDisposable
     event EventHandler? PttReleased;
 
     /// <summary>
+    /// Raised for any other physical key-down (keyboard hook) or mouse-button press (mouse hook) the
+    /// hook sees: input that may have moved the caret or sent a message, so the next dictation no
+    /// longer continues the last one (see <see cref="Injection.DictationSpacing"/>). The app's own
+    /// synthesised keystrokes never raise it. Fires inside the hook callback, so handlers must be trivial.
+    /// </summary>
+    event EventHandler? OtherInput;
+
+    /// <summary>
     /// Installs the system-wide hook. Must be called on a thread with a running message pump (the WPF
     /// UI thread); low-level hooks are dispatched through that pump.
     /// </summary>

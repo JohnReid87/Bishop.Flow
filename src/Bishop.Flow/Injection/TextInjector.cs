@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using Serilog;
@@ -43,20 +44,28 @@ internal sealed class TextInjector : ITextInjector
 
     private readonly Dispatcher _dispatcher;
     private readonly ITextInjectionPlatform _platform;
+    private readonly DictationSpacing _spacing;
 
-    public TextInjector(Dispatcher dispatcher)
-        : this(dispatcher, new WindowsTextInjectionPlatform(dispatcher))
+    /// <param name="dispatcher">The WPF UI (STA) dispatcher the clipboard work runs on.</param>
+    /// <param name="spacing">
+    /// Adds the space between back-to-back dictations. Owned by the host so the push-to-talk hook can
+    /// reset it on other input.
+    /// </param>
+    public TextInjector(Dispatcher dispatcher, DictationSpacing spacing)
+        : this(dispatcher, new WindowsTextInjectionPlatform(dispatcher), spacing)
     {
     }
 
-    internal TextInjector(Dispatcher dispatcher, ITextInjectionPlatform platform)
+    internal TextInjector(Dispatcher dispatcher, ITextInjectionPlatform platform, DictationSpacing? spacing = null)
     {
         _dispatcher = dispatcher;
         _platform = platform;
+        _spacing = spacing ?? new DictationSpacing();
     }
 
     /// <summary>
-    /// Injects <paramref name="text"/> into the focused field. The path is chosen by the foreground
+    /// Injects <paramref name="text"/> into the focused field, with a leading space when it continues
+    /// the previous dictation (see <see cref="DictationSpacing"/>). The path is chosen by the foreground
     /// window's class: recognised terminals are typed as Unicode keystrokes (leaving the clipboard
     /// untouched); every other window gets clipboard + Ctrl+V with snapshot/restore. Null, empty, or
     /// whitespace-only text is ignored. Runs on the STA UI thread because the clipboard path needs it.
@@ -73,13 +82,14 @@ internal sealed class TextInjector : ITextInjector
             try
             {
                 string windowClass = _platform.ForegroundWindowClass();
+                string spaced = _spacing.Apply(text, _platform.ForegroundWindowHandle());
                 if (IsTerminalWindowClass(windowClass))
                 {
-                    InjectAsUnicode(text, windowClass);
+                    InjectAsUnicode(spaced, windowClass);
                 }
                 else
                 {
-                    InjectViaClipboard(text, windowClass);
+                    InjectViaClipboard(spaced, windowClass);
                 }
             }
             catch (Exception ex)
@@ -158,6 +168,36 @@ internal sealed class TextInjector : ITextInjector
         }
 
         return any ? copy : null;
+    }
+
+    /// <summary>
+    /// Clipboard formats that tell Windows and well-behaved clipboard tools to leave our writes alone:
+    /// <c>ExcludeClipboardContentFromMonitorProcessing</c> (clipboard managers and history skip it) and
+    /// the DWORD-0 <c>CanIncludeInClipboardHistory</c> / <c>CanUploadToCloudClipboard</c> pair (Win+V
+    /// history and cross-device cloud sync). Every transcript is pasted through the clipboard, so
+    /// without these each one would be kept in history and, with cloud clipboard on, synced off the
+    /// machine.
+    /// </summary>
+    internal static readonly IReadOnlyList<string> PrivateClipboardFormats =
+    [
+        "ExcludeClipboardContentFromMonitorProcessing",
+        "CanIncludeInClipboardHistory",
+        "CanUploadToCloudClipboard",
+    ];
+
+    /// <summary>
+    /// Marks <paramref name="data"/> with <see cref="PrivateClipboardFormats"/>, each a DWORD of zero,
+    /// and returns it. Applied to the transcript and to the restored prior clipboard (which is already
+    /// in the user's history from when they copied it, so restoring it must not add a duplicate).
+    /// </summary>
+    internal static DataObject ExcludeFromClipboardHistory(DataObject data)
+    {
+        foreach (string format in PrivateClipboardFormats)
+        {
+            data.SetData(format, new MemoryStream(new byte[sizeof(uint)]));
+        }
+
+        return data;
     }
 
     /// <summary>
