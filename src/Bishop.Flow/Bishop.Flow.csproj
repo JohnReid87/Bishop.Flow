@@ -37,4 +37,18 @@
     <Resource Include="Assets\icon-dictation.ico" />
   </ItemGroup>
 
+  <!-- Whisper.net's runtime packages declare their native DLLs as copy-to-output None items
+       (TargetPath runtimes/<variant>/<rid>/...) without saying how to publish them. With
+       IncludeNativeLibrariesForSelfExtract=false, the .NET 11 SDK's single-file publish then drops
+       them altogether (warning NETSDK1236), so a clean install has no Whisper runtime. Mark them
+       to be published beside the exe, outside the bundle, where CUDA can find its redist DLLs. -->
+  <Target Name="PublishWhisperNativesBesideExe" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <_WhisperNative Include="@(None)"
+                      Condition="$([System.String]::Copy('%(None.FullPath)').ToLowerInvariant().Contains('whisper.net.runtime'))" />
+      <None Remove="@(_WhisperNative)" />
+      <None Include="@(_WhisperNative)" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
+
 </Project>

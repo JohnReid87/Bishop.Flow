@@ -127,6 +127,11 @@ pwsh install.ps1                         # publish + install + launch, to try a 
   "Claude Claude Claude Claude". `ParakeetHotwords.Score` is 3.0, and `CollapseRepeats` removes
   back-to-back repeats of a glossary term after decoding. 5+ floods ordinary speech with glossary
   terms. Benchmark with names and plain sentences, not just jargon, before changing it.
+- Whisper's native DLLs are published by the `PublishWhisperNativesBesideExe` target in the csproj.
+  Without it, the .NET 11 SDK's single-file publish silently drops them (warning NETSDK1236), and
+  only a machine with leftovers from an older install still runs Whisper. Don't suppress that
+  warning; check `runtimes\cuda\win-x64` and `runtimesulkan\win-x64` exist in the publish
+  output. `install.ps1` overwrites but never deletes, so an old install folder can hide this.
 - Source files use CRLF; git warnings about LF→CRLF on commit are harmless.
 
 ## Open threads
