@@ -80,6 +80,53 @@ public class ClipLibraryTests : IDisposable
     }
 
     [Fact]
+    public void List_ReturnsClipsOldestFirst_AndSkipsOnesWithUnreadableDetails()
+    {
+        var library = new ClipLibrary(_dir);
+        library.Save([1], Clip(Start.AddSeconds(1), transcript: "second"));
+        library.Save([2], Clip(Start, transcript: "first"));
+        library.Save([3], Clip(Start.AddSeconds(2), transcript: "damaged"));
+        File.WriteAllText(Path.Combine(_dir, "20261214-213002-000.json"), "{ not json");
+
+        IReadOnlyList<(string Id, SavedClip Clip)> clips = library.List();
+
+        clips.Select(c => c.Id).Should().Equal("20261214-213000-000", "20261214-213001-000");
+        clips.Select(c => c.Clip.Transcript).Should().Equal("first", "second");
+        library.ReadAudio("20261214-213000-000").Should().Equal(2);
+    }
+
+    [Fact]
+    public void SetReference_MarksTheClipReviewed_AndKeepsItsOtherDetails()
+    {
+        var library = new ClipLibrary(_dir);
+        library.Save([1], Clip(Start, transcript: "hello wold"));
+
+        library.SetReference("20261214-213000-000", "hello world");
+
+        SavedClip clip = library.List().Single().Clip;
+        clip.Reference.Should().Be("hello world");
+        clip.Transcript.Should().Be("hello wold");
+    }
+
+    [Fact]
+    public void Delete_RemovesJustThatClip()
+    {
+        var library = new ClipLibrary(_dir);
+        library.Save([1], Clip(Start));
+        library.Save([2], Clip(Start.AddSeconds(1)));
+
+        library.Delete("20261214-213000-000");
+
+        library.List().Select(c => c.Id).Should().Equal("20261214-213001-000");
+    }
+
+    [Fact]
+    public void List_BeforeAnySave_IsEmpty()
+    {
+        new ClipLibrary(_dir).List().Should().BeEmpty();
+    }
+
+    [Fact]
     public void DeleteAll_BeforeAnySave_IsANoOp()
     {
         new ClipLibrary(_dir).DeleteAll().Should().Be(0);

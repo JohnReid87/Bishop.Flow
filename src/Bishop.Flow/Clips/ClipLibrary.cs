@@ -50,6 +50,56 @@ internal sealed class ClipLibrary
         }
     }
 
+    /// <summary>
+    /// Every saved clip, oldest first, as its id (the file name without extension) and details. A clip
+    /// whose details are missing or unreadable is skipped.
+    /// </summary>
+    public IReadOnlyList<(string Id, SavedClip Clip)> List()
+    {
+        lock (_lock)
+        {
+            if (!Directory.Exists(DirectoryPath))
+            {
+                return [];
+            }
+
+            var clips = new List<(string, SavedClip)>();
+            foreach (string wav in Directory.GetFiles(DirectoryPath, "*.wav").Order(StringComparer.Ordinal))
+            {
+                if (ReadDetails(Path.ChangeExtension(wav, ".json")) is { } clip)
+                {
+                    clips.Add((Path.GetFileNameWithoutExtension(wav), clip));
+                }
+            }
+
+            return clips;
+        }
+    }
+
+    /// <summary>The saved audio of clip <paramref name="id"/>.</summary>
+    public byte[] ReadAudio(string id) => File.ReadAllBytes(Path.Combine(DirectoryPath, id + ".wav"));
+
+    /// <summary>Records the corrected text for clip <paramref name="id"/>, marking it reviewed.</summary>
+    public void SetReference(string id, string reference)
+    {
+        lock (_lock)
+        {
+            string json = Path.Combine(DirectoryPath, id + ".json");
+            SavedClip clip = ReadDetails(json) ?? throw new FileNotFoundException("No details for that clip", json);
+            File.WriteAllText(json, JsonSerializer.Serialize(clip with { Reference = reference }, Json));
+        }
+    }
+
+    /// <summary>Deletes one clip.</summary>
+    public void Delete(string id)
+    {
+        lock (_lock)
+        {
+            File.Delete(Path.Combine(DirectoryPath, id + ".wav"));
+            File.Delete(Path.Combine(DirectoryPath, id + ".json"));
+        }
+    }
+
     /// <summary>How many clips are saved and how much space they take, audio and details together.</summary>
     public (int Clips, long Bytes) Measure()
     {
@@ -131,16 +181,19 @@ internal sealed class ClipLibrary
     }
 
     // A clip whose details can't be read is treated as unreviewed, so a damaged file can't pin space.
-    private static bool IsReviewed(string jsonPath)
+    private static bool IsReviewed(string jsonPath) => ReadDetails(jsonPath)?.Reference is not null;
+
+    private static SavedClip? ReadDetails(string jsonPath)
     {
         try
         {
             return File.Exists(jsonPath)
-                && JsonSerializer.Deserialize<SavedClip>(File.ReadAllText(jsonPath), Json)?.Reference is not null;
+                ? JsonSerializer.Deserialize<SavedClip>(File.ReadAllText(jsonPath), Json)
+                : null;
         }
         catch (JsonException)
         {
-            return false;
+            return null;
         }
     }
 

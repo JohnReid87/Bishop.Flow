@@ -204,12 +204,13 @@ dark on a light taskbar and light on a dark one. Recording, transcribing and dow
 
 ## Development
 
-The solution is `Bishop.Flow.slnx` with two projects:
+The solution is `Bishop.Flow.slnx` with three projects:
 
 - `src/Bishop.Flow/` — the app, organised by domain (`Audio`, `Input`, `Pipeline`,
   `Transcription`, `Injection`, `Settings`, `Tray`, `Overlay`, `Startup`,
   `Infrastructure`)
 - `tests/Bishop.Flow.Tests/` — xUnit tests, mirroring those folders
+- `tools/Bishop.Flow.Bench/` — the speech benchmark (see below)
 
 ```powershell
 dotnet tool restore
@@ -219,6 +220,25 @@ dotnet tool run slopwatch -- analyze
 ```
 
 See [`CONTEXT.md`](./CONTEXT.md) for the architecture, workflow and conventions.
+
+### Benchmarking on your own dictation
+
+With **Save my dictation clips for benchmarking** on, every dictation is kept as a test clip.
+`bench.ps1` measures speech models on them, using the app's own transcription code:
+
+```powershell
+pwsh bench.ps1 clips              # how many clips are saved and reviewed
+pwsh bench.ps1 review             # play each new clip; Enter if its text is right, or type the correction
+pwsh bench.ps1 run --label before # transcribe every clip with the model the app would pick
+pwsh bench.ps1 run --model parakeet-unified --glossary --label cpu-glossary
+pwsh bench.ps1 results            # every run so far, side by side
+```
+
+A run reports speed (median, 95th percentile and slowest transcription, and the real-time factor)
+over all clips, and the word error rate over the reviewed ones; the text you typed in `review` is
+the right answer. Case, punctuation, filler words and digits versus number words don't count as
+errors. Runs are saved to `%LOCALAPPDATA%\Bishop\Flow\bench\`. If the GPU runtime is installed,
+`bench.ps1` copies it from the installed app so `--model parakeet-unified-gpu` works too.
 
 ## License
 

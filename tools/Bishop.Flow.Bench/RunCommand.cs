@@ -1,0 +1,92 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Bishop.Flow.Clips;
+using Bishop.Flow.Infrastructure;
+using Bishop.Flow.Settings;
+using Bishop.Flow.Transcription;
+using Bishop.Flow.Tray;
+
+namespace Bishop.Flow.Bench;
+
+/// <summary>
+/// <c>run</c>: transcribes every saved clip with the app's own <see cref="ParakeetTranscriptionService"/>
+/// (so the result reflects the code as shipped), then reports speed over all clips and accuracy over
+/// the reviewed ones, and saves the report to the results folder.
+/// </summary>
+internal static class RunCommand
+{
+    internal static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    public static async Task<int> RunAsync(ClipLibrary library, AppPaths paths, string resultsFolder, BenchOptions options)
+    {
+        IReadOnlyList<(string Id, SavedClip Clip)> clips = library.List();
+        if (clips.Count == 0)
+        {
+            Console.WriteLine($"No clips in {library.DirectoryPath}.");
+            return 1;
+        }
+
+        ParakeetModel model = options.Model is null
+            ? SpeechModels.Default
+            : SpeechModels.Find(options.Model)
+              ?? throw new BenchUsageException(
+                  $"No model '{options.Model}' on this machine. Offered: {string.Join(", ", SpeechModels.All.Select(m => m.Id))}");
+        int threads = ParakeetTranscriptionService.ResolveInferenceThreads(options.Threads, ProcessorTopology.PerformanceCoreCount());
+        IReadOnlyList<string> glossary = options.Glossary ? new GlossaryStore(paths).Load().Terms : [];
+
+        using var service = new ParakeetTranscriptionService(new NoStatus(), paths, model, threads, glossary);
+        Console.WriteLine($"Loading {model.Id}{(options.Glossary ? $" with the glossary ({glossary.Count} terms)" : "")}…");
+        await service.WarmUpAsync();
+        if (!service.IsReady)
+        {
+            Console.Error.WriteLine("The model didn't load; see the messages above.");
+            return 1;
+        }
+
+        string backend = await service.BackendDescription;
+        Console.WriteLine($"Running on {backend}, {clips.Count} clips.");
+
+        // One untimed pass first: the first transcription pays one-off start-up costs (on the GPU, kernel
+        // selection) that a dictation in the running app never sees.
+        await service.TranscribeAsync(library.ReadAudio(clips[0].Id));
+
+        var results = new List<ClipResult>();
+        foreach ((string id, SavedClip clip) in clips)
+        {
+            byte[] audio = library.ReadAudio(id);
+            long started = Stopwatch.GetTimestamp();
+            string? text = await service.TranscribeAsync(audio);
+            double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+
+            (int errors, int words) = clip.Reference is null ? (0, 0) : WordErrors.Count(clip.Reference, text ?? "");
+            results.Add(new ClipResult(id, clip.AudioSeconds, ms, text, clip.Reference, errors, words));
+            Console.WriteLine(
+                $"  {id}  {clip.AudioSeconds,5:F1} s  {ms,7:F0} ms" +
+                (clip.Reference is null ? "" : $"  {errors}/{words} wrong"));
+        }
+
+        var report = new RunReport(
+            DateTimeOffset.Now, model.Id, backend, options.Glossary, threads, options.Label,
+            RunSummary.From(results), results);
+        Directory.CreateDirectory(resultsFolder);
+        string path = Path.Combine(resultsFolder, $"{report.RanAt:yyyyMMdd-HHmmss}-{model.Id}.json");
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(report, Json));
+
+        Console.WriteLine();
+        ResultsCommand.PrintTable([report]);
+        Console.WriteLine($"Saved to {path}");
+        return 0;
+    }
+
+    private sealed class NoStatus : IStatusReporter
+    {
+        public void Report(TrayIconState state)
+        {
+            // The bench has no tray to update.
+        }
+    }
+}

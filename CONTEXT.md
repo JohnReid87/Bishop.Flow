@@ -80,7 +80,7 @@ changing behaviour.
 ```powershell
 dotnet tool restore                      # slopwatch + Stryker (once per clone)
 dotnet build
-dotnet test                              # ~640 tests, a few seconds (+~11 s for the real-model test; the GPU one skips without the GPU runtime)
+dotnet test                              # ~680 tests, a few seconds (+~11 s for the real-model test; the GPU one skips without the GPU runtime)
 dotnet tool run slopwatch -- analyze     # must report 0 issues
 pwsh install.ps1                         # publish + install + launch, to try a change for real
 ```
@@ -104,9 +104,13 @@ pwsh install.ps1                         # publish + install + launch, to try a 
   glossary swaps, on the synthetic clip in `tests/Bishop.Flow.Tests/Assets`. It hard-links the
   installed model files into a temp folder (never writing to the real one), and is skipped when the
   model hasn't been downloaded.
-- **Benchmarking speech engines:** the `spike/asr-models` branch holds `spikes/AsrBench`, a console
-  harness that scores engines for word-error rate and latency on synthetic clips, with the results
-  that led to Parakeet in `FINDINGS.md`. Reuse it before changing models or decoding settings.
+- **Benchmarking:** `pwsh bench.ps1` (README → Benchmarking) runs `tools/Bishop.Flow.Bench` on
+  the clips saved by the `SaveClips` setting, through the app's own `ParakeetTranscriptionService`,
+  so a change to transcription is measured as it ships. Measure before and after any change to
+  models, decoding or chunking. The bench runs from `tools/Bishop.Flow.Bench/run` (gitignored),
+  where `bench.ps1` copies the build plus the installed app's GPU runtime; the build output itself
+  only has the CPU-only natives. For comparing other engines, the `spike/asr-models` branch holds
+  `spikes/AsrBench` and `FINDINGS.md` (LibriSpeech results that led to Parakeet).
 
 ### Tests
 
@@ -173,9 +177,9 @@ pwsh install.ps1                         # publish + install + launch, to try a 
   `arena_extend_strategy=kSameAsRequested` (in `CudaOptions`) reduced it but didn't remove it; no
   spike was seen at 60 s. Splitting long clips into ≤60 s chunks would bound it, and would speed up
   the CPU model too.
-- Saved clips (the `SaveClips` setting) are the start of a test set of real dictation. Still to
-  come: a benchmark tool in this repo that reviews clips (fills in `reference`) and scores models and
-  decoding settings on them, as `spikes/AsrBench` did on LibriSpeech.
+- Saved clips plus `bench.ps1` give a test set of real dictation. Next on it: split long
+  dictations at pauses to keep GPU memory down, and a cheaper GPU glossary, each measured with the
+  bench before and after.
 
 ## Install & autostart
 

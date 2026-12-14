@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Bishop.Flow\Bishop.Flow.csproj" />
+    <ProjectReference Include="..\..\tools\Bishop.Flow.Bench\Bishop.Flow.Bench.csproj" />
   </ItemGroup>
 
 </Project>
