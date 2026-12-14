@@ -2,24 +2,24 @@ namespace Bishop.Flow.Transcription;
 
 /// <summary>
 /// The speech models this machine can run, as the settings dropdown shows them: Parakeet on the CPU
-/// always, and Parakeet on the GPU when <c>install.ps1</c> has put the CUDA runtime beside the exe.
+/// always, and Parakeet on the GPU when the GPU runtime is active (see <see cref="GpuRuntime"/>).
 /// </summary>
 internal static class SpeechModels
 {
     /// <summary>The models offered on this machine.</summary>
-    public static IReadOnlyList<ParakeetModel> All => For(GpuRuntime.IsInstalled);
+    public static IReadOnlyList<ParakeetModel> All => For(GpuRuntime.IsAvailable);
 
     /// <summary>
     /// The model used on a fresh install, or when the configured id is unknown or can't run here: the
     /// GPU model when its runtime is installed, otherwise the CPU model.
     /// </summary>
-    public static ParakeetModel Default => DefaultFor(GpuRuntime.IsInstalled);
+    public static ParakeetModel Default => DefaultFor(GpuRuntime.IsAvailable);
 
     /// <summary>Resolves a persisted id on this machine (see <see cref="FromId(string?, bool)"/>).</summary>
-    public static ParakeetModel FromId(string? id) => FromId(id, GpuRuntime.IsInstalled);
+    public static ParakeetModel FromId(string? id) => FromId(id, GpuRuntime.IsAvailable);
 
     /// <summary>The offered model with this id, or <c>null</c> when it isn't offered on this machine.</summary>
-    public static ParakeetModel? Find(string? id) => Find(id, GpuRuntime.IsInstalled);
+    public static ParakeetModel? Find(string? id) => Find(id, GpuRuntime.IsAvailable);
 
     /// <summary>The models offered when the GPU runtime is, or isn't, installed.</summary>
     internal static IReadOnlyList<ParakeetModel> For(bool gpuInstalled) =>

@@ -222,6 +222,27 @@
                 </StackPanel>
             </Grid>
 
+            <!-- Shown only on a PC with an NVIDIA card that isn't using it yet. -->
+            <Grid x:Name="GpuRow" Style="{StaticResource Row}" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource FieldLabel}" Text="GPU" />
+                <StackPanel Grid.Column="1">
+                    <TextBlock x:Name="GpuText" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button x:Name="GpuButton" Padding="8,4" Click="GpuButton_Click" />
+                        <ProgressBar x:Name="GpuProgress"
+                                     Width="160" Height="6"
+                                     Margin="10,0,0,0"
+                                     VerticalAlignment="Center"
+                                     Maximum="100"
+                                     Visibility="Collapsed" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+
 
             <!-- GLOSSARY -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="GLOSSARY" />

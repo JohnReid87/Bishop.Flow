@@ -79,6 +79,35 @@ internal static class SettingsFormLogic
     /// <summary>The status line for the running model, e.g. "Ready · NVIDIA GPU (CUDA)".</summary>
     internal static string DescribeRunningStatus(string backend) => $"Ready · {backend}";
 
+    /// <summary>
+    /// What the settings window's GPU row shows for <paramref name="gpu"/>'s state: its text, the
+    /// button's caption, and the download's percentage when one is running. Null when the row is hidden:
+    /// the GPU is already in use, there's no NVIDIA card, or that isn't known yet.
+    /// </summary>
+    internal static GpuRowView? DescribeGpuSupport(
+        GpuSupportState state, long bytesDownloaded, long downloadBytes, string? error) => state switch
+    {
+        GpuSupportState.Available => new(
+            $"Your NVIDIA graphics card can run dictation several times faster. GPU support is a one-off " +
+            $"{FormatDownloadSize(downloadBytes)} download; the GPU speech model " +
+            $"({FormatDownloadSize(ParakeetModel.Gpu.SizeBytes)}) follows after a restart.",
+            "Download GPU support",
+            null),
+        GpuSupportState.Downloading => new(
+            $"Downloading GPU support… {FormatDownloadSize(bytesDownloaded)} of {FormatDownloadSize(downloadBytes)}",
+            "Cancel",
+            downloadBytes == 0 ? 0 : (int)(bytesDownloaded * 100 / downloadBytes)),
+        GpuSupportState.Downloaded => new(
+            "GPU support is ready. Restart to switch to the GPU model.",
+            "Restart now",
+            null),
+        GpuSupportState.Failed => new(
+            $"The GPU support download failed: {error ?? "unknown error"}",
+            "Try again",
+            null),
+        _ => null,
+    };
+
     /// <summary>Formats a byte count as e.g. "660 MB" or "1.6 GB" (decimal units, matching the tray).</summary>
     internal static string FormatDownloadSize(long bytes) =>
         bytes >= 1_000_000_000 ? $"{bytes / 1_000_000_000.0:0.0} GB" : $"{bytes / 1_000_000} MB";
@@ -173,3 +202,6 @@ internal static class SettingsFormLogic
         };
     }
 }
+
+/// <summary>The settings window's GPU row: its text, button caption, and download percentage (if downloading).</summary>
+internal sealed record GpuRowView(string Text, string Button, int? Percent);

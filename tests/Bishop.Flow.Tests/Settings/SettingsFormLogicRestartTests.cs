@@ -25,6 +25,51 @@ public class SettingsFormLogicRestartTests
         SettingsFormLogic.RequiresRestart(Saved, Saved with { PlaySounds = false }).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("Checking")]
+    [InlineData("NoNvidiaGpu")]
+    [InlineData("Active")]
+    public void DescribeGpuSupport_NothingToOffer_HidesTheRow(string state)
+    {
+        SettingsFormLogic.DescribeGpuSupport(Enum.Parse<GpuSupportState>(state), 0, 2_200_000_000, null).Should().BeNull();
+    }
+
+    [Fact]
+    public void DescribeGpuSupport_Available_OffersTheDownloadWithItsSizes()
+    {
+        GpuRowView view = SettingsFormLogic.DescribeGpuSupport(GpuSupportState.Available, 0, 2_200_000_000, null)!;
+
+        view.Text.Should().Contain("2.2 GB download")
+            .And.Contain($"({SettingsFormLogic.FormatDownloadSize(ParakeetModel.Gpu.SizeBytes)})");
+        view.Button.Should().Be("Download GPU support");
+        view.Percent.Should().BeNull();
+    }
+
+    [Fact]
+    public void DescribeGpuSupport_Downloading_ShowsProgress_AndOffersCancel()
+    {
+        GpuRowView view = SettingsFormLogic.DescribeGpuSupport(GpuSupportState.Downloading, 550_000_000, 2_200_000_000, null)!;
+
+        view.Text.Should().Be("Downloading GPU support… 550 MB of 2.2 GB");
+        view.Button.Should().Be("Cancel");
+        view.Percent.Should().Be(25);
+    }
+
+    [Fact]
+    public void DescribeGpuSupport_Downloaded_OffersTheRestart()
+    {
+        SettingsFormLogic.DescribeGpuSupport(GpuSupportState.Downloaded, 0, 1, null)!.Button.Should().Be("Restart now");
+    }
+
+    [Fact]
+    public void DescribeGpuSupport_Failed_SaysWhy_AndOffersARetry()
+    {
+        GpuRowView view = SettingsFormLogic.DescribeGpuSupport(GpuSupportState.Failed, 0, 1, "No connection")!;
+
+        view.Text.Should().EndWith("No connection");
+        view.Button.Should().Be("Try again");
+    }
+
     [Fact]
     public void RequiresRestart_ClipSavingIsLive_IsFalse()
     {

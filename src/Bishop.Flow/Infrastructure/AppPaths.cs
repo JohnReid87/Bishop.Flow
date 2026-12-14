@@ -60,6 +60,12 @@ internal sealed class AppPaths
     public string ClipsDirectory => Path.Combine(LocalRoot, "clips");
 
     /// <summary>
+    /// Holds the downloaded NVIDIA GPU runtime, one folder per build (see
+    /// <see cref="Transcription.GpuRuntime"/>). Outside the install folder, so app updates keep it.
+    /// </summary>
+    public string GpuRuntimeDirectory => Path.Combine(LocalRoot, "gpu-runtime");
+
+    /// <summary>
     /// Creates every directory this instance resolves. Call once at startup before any code
     /// writes into the resolved paths; the directory-returning properties themselves are pure.
     /// </summary>

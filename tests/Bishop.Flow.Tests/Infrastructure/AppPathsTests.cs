@@ -27,6 +27,7 @@ public class AppPathsTests : IDisposable
         _paths.ModelsDirectory.Should().Be(Path.Combine(_paths.LocalRoot, "models"));
         _paths.LogsDirectory.Should().Be(Path.Combine(_paths.LocalRoot, "logs"));
         _paths.ClipsDirectory.Should().Be(Path.Combine(_paths.LocalRoot, "clips"));
+        _paths.GpuRuntimeDirectory.Should().Be(Path.Combine(_paths.LocalRoot, "gpu-runtime"));
     }
 
     [Fact]

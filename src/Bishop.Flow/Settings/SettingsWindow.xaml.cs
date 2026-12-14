@@ -32,6 +32,9 @@ internal partial class SettingsWindow : Window
     // The saved-clips folder, or null when the dictation graph isn't up (the delete row is hidden).
     private readonly ClipLibrary? _clips;
 
+    // GPU acceleration on offer, or null before the app has set it up (the GPU row stays hidden).
+    private readonly GpuSupport? _gpu;
+
     // The model the running app loaded (the open-time setting), so the status line can say when the
     // dropdown has moved to a different model that only loads after a restart.
     private readonly ParakeetModel _runningModel;
@@ -48,6 +51,9 @@ internal partial class SettingsWindow : Window
     /// </summary>
     public event EventHandler? RestartRequested;
 
+    /// <summary>Raised by "Restart now" once GPU support has downloaded: restart onto the GPU model.</summary>
+    public event EventHandler? GpuRestartRequested;
+
     /// <summary>
     /// Raised after any successful save carrying the persisted values, so the host can refresh its
     /// in-memory copies. Without this the host's cached settings go stale and reopening the window
@@ -61,10 +67,12 @@ internal partial class SettingsWindow : Window
         Glossary glossary,
         GlossaryStore glossaryStore,
         Task<string> backendResolved,
-        ClipLibrary? clips)
+        ClipLibrary? clips,
+        GpuSupport? gpu)
     {
         _vm = new SettingsViewModel(settings, store, glossaryStore);
         _clips = clips;
+        _gpu = gpu;
         _runningModel = SpeechModels.FromId(settings.Model);
         _vm.SettingsSaved += (_, e) => SettingsSaved?.Invoke(this, e);
 
@@ -100,6 +108,13 @@ internal partial class SettingsWindow : Window
         PlaySoundsCheck.IsChecked = settings.PlaySounds;
         SaveClipsCheck.IsChecked = settings.SaveClips;
         UpdateClipsSummary();
+
+        if (_gpu is not null)
+        {
+            _gpu.Changed += OnGpuChanged;
+            Closed += (_, _) => _gpu.Changed -= OnGpuChanged;
+            UpdateGpuRow();
+        }
 
         // The glossary edits as plain text, one term per line — no extra collection plumbing.
         GlossaryBox.Text = string.Join(Environment.NewLine, glossary.Terms);
@@ -212,6 +227,43 @@ internal partial class SettingsWindow : Window
         _vm.SaveClips = SaveClipsCheck.IsChecked;
         _vm.AudioDevice = AudioDeviceCombo.SelectedItem as AudioDeviceOption;
         _vm.GlossaryText = GlossaryBox.Text;
+    }
+
+    // GpuSupport raises Changed on a background thread.
+    private void OnGpuChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(UpdateGpuRow);
+
+    private void UpdateGpuRow()
+    {
+        GpuRowView? view = _gpu is null
+            ? null
+            : SettingsFormLogic.DescribeGpuSupport(_gpu.State, _gpu.BytesDownloaded, _gpu.DownloadBytes, _gpu.Error);
+        if (view is null)
+        {
+            GpuRow.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        GpuRow.Visibility = Visibility.Visible;
+        GpuText.Text = view.Text;
+        GpuButton.Content = view.Button;
+        GpuProgress.Visibility = view.Percent is null ? Visibility.Collapsed : Visibility.Visible;
+        GpuProgress.Value = view.Percent ?? 0;
+    }
+
+    private void GpuButton_Click(object sender, RoutedEventArgs e)
+    {
+        switch (_gpu?.State)
+        {
+            case GpuSupportState.Available or GpuSupportState.Failed:
+                _ = _gpu.DownloadAsync();
+                break;
+            case GpuSupportState.Downloading:
+                _gpu.Cancel();
+                break;
+            case GpuSupportState.Downloaded:
+                GpuRestartRequested?.Invoke(this, EventArgs.Empty);
+                break;
+        }
     }
 
     private void UpdateClipsSummary()

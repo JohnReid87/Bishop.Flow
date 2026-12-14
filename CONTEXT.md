@@ -14,9 +14,9 @@ how to work on it.
 - **It must work well on two kinds of machine:** a desktop with an NVIDIA GPU, and a CPU-only
   machine with a modern hybrid Intel CPU (performance + efficiency cores, no discrete GPU). Each
   can be tuned differently through settings, but defaults should be good on both: the GPU model
-  is the default wherever the GPU runtime is installed, the CPU model everywhere else.
+  is the default wherever the GPU runtime is downloaded, the CPU model everywhere else.
 - **Nothing leaves the machine.** No network calls on the dictation path; the only downloads are
-  the speech models (pinned, hash-verified) and, at install, the GPU runtime.
+  the speech models and, when asked for in Settings, the GPU runtime (both pinned, hash-verified).
 - **Proprietary, view-only source** (see LICENSE). There are no outside contributors.
 
 ## Architecture
@@ -80,7 +80,7 @@ changing behaviour.
 ```powershell
 dotnet tool restore                      # slopwatch + Stryker (once per clone)
 dotnet build
-dotnet test                              # ~680 tests, a few seconds (+~11 s for the real-model test; the GPU one skips without the GPU runtime)
+dotnet test                              # ~710 tests, a few seconds (+~11 s for the real-model test; the GPU one skips: the test process doesn't activate the GPU runtime)
 dotnet tool run slopwatch -- analyze     # must report 0 issues
 pwsh install.ps1                         # publish + install + launch, to try a change for real
 ```
@@ -107,9 +107,8 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 - **Benchmarking:** `pwsh bench.ps1` (README → Benchmarking) runs `tools/Bishop.Flow.Bench` on
   the clips saved by the `SaveClips` setting, through the app's own `ParakeetTranscriptionService`,
   so a change to transcription is measured as it ships. Measure before and after any change to
-  models, decoding or chunking. The bench runs from `tools/Bishop.Flow.Bench/run` (gitignored),
-  where `bench.ps1` copies the build plus the installed app's GPU runtime; the build output itself
-  only has the CPU-only natives. For comparing other engines, the `spike/asr-models` branch holds
+  models, decoding or chunking. The bench activates the same GPU runtime as the app (see GPU
+  runtime below), so it can run the GPU model once that's downloaded. For comparing other engines, the `spike/asr-models` branch holds
   `spikes/AsrBench` and `FINDINGS.md` (LibriSpeech results that led to Parakeet).
 
 ### Tests
@@ -141,8 +140,9 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 
 - The default push-to-talk key is **Right Windows**, swallowed by the keyboard hook — so global
   chords must be pressed with the left Windows key.
-- The GPU model is only offered when `GpuRuntime` finds the GPU runtime beside the exe (see below).
-  If it's missing on an NVIDIA box, re-run `install.ps1`.
+- The GPU model is only offered when `GpuRuntime.Activate` loaded the GPU runtime at startup (see
+  below). Without the redirect, the CPU-only natives beside the exe accept a `cuda` provider and
+  silently run on the CPU, so never offer the GPU model on anything but `GpuRuntime.IsAvailable`.
 - Without `cudnn_conv1d_pad_to_nc1d=1` (`ParakeetTranscriptionService.CudaOptions`), the GPU model
   costs ~1.4 s a clip whatever its length: ONNX Runtime's default layout sends Parakeet's 1-D
   depthwise convolutions down a slow cuDNN path. Profile with `ProfilingFilePrefix` in the CUDA
@@ -217,21 +217,31 @@ accuracy (`spikes/AsrBench/FINDINGS.md` on the `spike/asr-models` branch).
 
 ## GPU runtime
 
-The NuGet package's ONNX Runtime is CPU-only. On an NVIDIA machine (gated on `nvidia-smi`),
-`install.ps1` downloads, SHA256-verifies and places **beside the exe**:
+The NuGet package's natives beside the exe are CPU-only. On an NVIDIA machine (`NvidiaGpu`, which
+runs `nvidia-smi`), Settings offers the GPU runtime (`GpuSupport` tracks the offer and download;
+`GpuRuntimeDownloader` does it). It's downloaded from the publishers, each archive checked against
+a pinned size and SHA-256, assembled in a `.partial` folder and moved into place only when
+complete, in `%LOCALAPPDATA%\Bishop\Flow\gpu-runtime\<GpuRuntime.Build>\`:
 
 - the CUDA 13 runtime and cuBLAS (`cudart64_13.dll`, `cublas64_13.dll`, `cublasLt64_13.dll`);
 - cuDNN 9 (`cudnn*64_9.dll`);
 - sherpa-onnx's CUDA build of the **same version** as the NuGet package: `onnxruntime.dll`,
-  `onnxruntime_providers_cuda.dll`, `onnxruntime_providers_shared.dll` and `sherpa-onnx-c-api.dll`,
-  copied over the CPU-only ones the publish just wrote. That build runs the CPU model too. Every
-  publish restores the CPU-only DLLs, so the CUDA ones are cached under `gpu-runtime\` in the
-  install folder rather than downloaded again. Bump `$SherpaCudaVersion` with the package.
+  `onnxruntime_providers_cuda.dll`, `onnxruntime_providers_shared.dll` and `sherpa-onnx-c-api.dll`.
+  That build runs the CPU model too. Bump `GpuRuntime.Build` and the pins in
+  `GpuRuntimeDownloader.Archives` with the package; a new build's download removes the old one.
 
-They must sit beside the exe: `<IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>`
-keeps native DLLs out of the single-file bundle, and cuDNN and cuBLAS are found through the DLL
-search path, which includes the exe's folder. A missing file means `GpuRuntime` doesn't offer the
-GPU model, so there's no silent CPU fallback to diagnose.
+It lives outside the install folder so an app update (which replaces that folder) keeps it.
+`GpuRuntime.Activate`, first thing at startup, loads it: `SetDllDirectory` to the runtime folder,
+`NativeLibrary.Load` of its `sherpa-onnx-c-api.dll` by full path (so its `onnxruntime.dll` resolves
+from the same folder, not the CPU one beside the exe), and a `DllImport` resolver on the sherpa-onnx
+assembly that returns that handle. It must run before anything calls sherpa-onnx: a bound native
+library stays bound for the process. A runtime downloaded mid-run takes effect after the restart
+Settings offers ("Restart now", which also switches the saved model to the GPU one; every save
+stores the chosen model explicitly). If loading fails, the error is logged and the CPU model is used.
+
+`install.ps1` no longer downloads the runtime: it moves one left beside the exe by an older
+install into the new folder once, and removes the copies beside the exe. `<IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>`
+still keeps the CPU natives beside the exe as plain files.
 
 The GPU model is configured with a CUDA options file the app writes beside it
 (`cuda-options.txt`, passed as sherpa-onnx's `cuda:<path>` provider string); see the gotcha about

@@ -27,9 +27,7 @@ Bishop.Flow is installed from source with a single script.
 - Windows
 - The [.NET SDK](https://dotnet.microsoft.com/download) (targets `net10.0`)
 - A GPU is **not** needed — Parakeet runs on the CPU on any machine. On a machine with an
-  NVIDIA GPU, `install.ps1` also downloads the GPU runtime (about 2 GB: the CUDA 13 runtime,
-  cuDNN 9 and sherpa-onnx's CUDA build, all pinned and hash-checked), and the faster GPU model
-  becomes the default.
+  NVIDIA GPU, see [GPU acceleration](#gpu-acceleration) below.
 
 **Steps**
 
@@ -48,8 +46,17 @@ it — stops the app, removes the install folder and both shortcuts, and (with
 confirmation) deletes the app data.
 
 On startup the app logs what the model loaded on — `Parakeet inference backend: CPU (8 threads)` or
-`... NVIDIA GPU (CUDA)`. If the GPU model isn't offered on a machine with an NVIDIA GPU, the GPU
-runtime is missing — re-run `install.ps1`. See the GPU notes in [`CONTEXT.md`](./CONTEXT.md).
+`... NVIDIA GPU (CUDA)`.
+
+### GPU acceleration
+
+On a PC with an NVIDIA graphics card, **Settings → Speech model** offers **Download GPU support**:
+a one-off 2.2 GB download of NVIDIA's CUDA 13 runtime, cuBLAS and cuDNN 9, and sherpa-onnx's CUDA
+build, each fetched from its publisher and checked against a pinned size and SHA-256. It downloads
+in the background (closing Settings doesn't stop it), then **Restart now** switches to the GPU
+model, which downloads its own 2.5 GB on first start. The runtime is kept in
+`%LOCALAPPDATA%\Bishop\Flow\gpu-runtime\`, so reinstalling the app doesn't lose it. If it fails
+to load, the app logs why and runs on the CPU. See the GPU notes in [`CONTEXT.md`](./CONTEXT.md).
 
 > Building by hand instead of using the script: `dotnet publish src/Bishop.Flow`
 > with a self-contained `win-x64` profile. The script is the supported path.
@@ -102,7 +109,7 @@ running model loaded on. Settings are persisted to
 | `PushToTalkMouseButton` | _null_ (use the key) | `x1` (Mouse Button 4), `x2` (Mouse Button 5) or `middle` to hold a mouse button instead of the key |
 | `MinimumClipDurationMs` | `300` | Clips shorter than this (ms) are ignored |
 | `PasteLastTranscriptHotkey` | `Win+Alt+V` | Global shortcut that pastes the last transcript again into the focused app, e.g. after a paste landed in the wrong window. Needs at least one of Ctrl, Alt, Shift or Win; empty turns it off. If another app already owns the combination, a tray balloon says so |
-| `Model` | _empty_ (the GPU model if the GPU runtime is installed, else the CPU model) | Speech model — see the [Models](#models) table below |
+| `Model` | _empty_ (the GPU model if GPU support is downloaded, else the CPU model) | Speech model — see the [Models](#models) table below |
 | `CpuInferenceThreads` | `0` (auto) | Threads CPU inference uses. `0` auto-detects the performance-core count on hybrid CPUs (falling back to the logical-processor count); a positive value overrides it. With the GPU model it only covers the little work the GPU doesn't do. |
 | `ShowRecordingIndicator` | `true` | Shows a pulsing dot beside the pointer while recording and transcribing |
 | `PlaySounds` | `true` | Plays Windows' own *Speech On* / *Speech Off* sounds (from `%WINDIR%\Media`) when recording starts and stops. The start sound plays alongside recording rather than delaying it; on speakers the mic may catch it. Applies live |
@@ -118,7 +125,7 @@ it downloads on first use.
 
 | Model | Runs on | Download | Short clip | 60 s of speech |
 |---|---|---|---|---|
-| `parakeet-unified-gpu` | NVIDIA GPU (offered only when the GPU runtime is installed) | 2.5 GB | ~0.14 s | ~0.6 s |
+| `parakeet-unified-gpu` | NVIDIA GPU (offered once [GPU support](#gpu-acceleration) is downloaded) | 2.5 GB | ~0.14 s | ~0.6 s |
 | `parakeet-unified` | CPU, any machine | 660 MB | ~0.4 s | ~3.8 s |
 
 Times are without the glossary, on an RTX 4080 and 8 CPU threads; accuracy is the same. The GPU
@@ -203,6 +210,7 @@ dark on a light taskbar and light on a dark one. Recording, transcribing and dow
 | Glossary | `%APPDATA%\Bishop\Flow\glossary\glossary.json` |
 | Speech models (cache) | `%LOCALAPPDATA%\Bishop\Flow\models\` |
 | Logs (daily, 14 days kept) | `%LOCALAPPDATA%\Bishop\Flow\logs\` |
+| GPU runtime (only once downloaded) | `%LOCALAPPDATA%\Bishop\Flow\gpu-runtime\` |
 | Saved dictation clips (only with `SaveClips` on) | `%LOCALAPPDATA%\Bishop\Flow\clips\` — `<timestamp>.wav` plus `<timestamp>.json` (model, backend, timings, transcript, and a `reference` for the corrected text once reviewed) |
 
 ## Development
@@ -241,8 +249,8 @@ pwsh bench.ps1 results            # every run so far, side by side
 A run reports speed (median, 95th percentile and slowest transcription, and the real-time factor)
 over all clips, and the word error rate over the reviewed ones; the text you typed in `review` is
 the right answer. Case, punctuation, filler words and digits versus number words don't count as
-errors. Runs are saved to `%LOCALAPPDATA%\Bishop\Flow\bench\`. If the GPU runtime is installed,
-`bench.ps1` copies it from the installed app so `--model parakeet-unified-gpu` works too.
+errors. Runs are saved to `%LOCALAPPDATA%\Bishop\Flow\bench\`. Once the app has downloaded GPU
+support, the bench uses it too, so `--model parakeet-unified-gpu` works.
 
 ## License
 

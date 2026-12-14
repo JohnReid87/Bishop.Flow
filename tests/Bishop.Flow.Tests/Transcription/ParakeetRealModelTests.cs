@@ -54,7 +54,7 @@ public sealed class ParakeetRealModelTests : IDisposable
     [Fact]
     public async Task GpuModel_TranscribesOnCuda_WithAndWithoutTheGlossary()
     {
-        Assert.SkipUnless(GpuRuntime.IsInstalled, "The GPU runtime isn't beside the test exe.");
+        Assert.SkipUnless(GpuRuntime.IsAvailable, "The GPU runtime isn't active in the test process.");
         AppPaths paths = LinkInstalledModel(ParakeetModel.Gpu);
         byte[] clip = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Assets", "nuget-roslyn.wav"));
         using var service = new ParakeetTranscriptionService(new NullStatusReporter(), paths, ParakeetModel.Gpu, 4);

@@ -62,6 +62,9 @@ internal partial class App : Application
     private AppServices? _services;
     private FatalExceptionHandler? _fatalHandler;
 
+    // Offers and downloads the NVIDIA GPU runtime; app-lifetime so a download outlives Settings.
+    private GpuSupport? _gpuSupport;
+
     /// <summary>
     /// Whether Discord mode (lowercase, punctuation-light output while Discord is foreground) is on.
     /// Loaded from settings at startup and persisted on every tray toggle: the transform is a no-op
@@ -106,6 +109,9 @@ internal partial class App : Application
         _logLevelSwitch = logging.LevelSwitch;
         Log.Information("Bishop Flow starting");
 
+        // Before anything touches sherpa-onnx: once its native library is bound, it stays bound.
+        GpuRuntime.Activate(GpuRuntime.DirectoryFor(paths));
+
         // Route otherwise-unhandled failures through one handler that logs, flushes the Serilog sink,
         // and shows a tray balloon before we exit — a throw on the dispatcher or a background thread
         // must not vanish this windowless app silently. The balloon reads _tray live, so an early
@@ -148,6 +154,63 @@ internal partial class App : Application
         BuildDictationServices(paths);
         InstallPushToTalk();
         InstallPasteLastTranscriptHotkey();
+        StartGpuSupport(paths);
+    }
+
+    /// <summary>
+    /// Works out whether to offer GPU acceleration (shown in Settings), and confirms with a balloon when
+    /// a download started there finishes, since the window may have been closed by then.
+    /// </summary>
+    private void StartGpuSupport(AppPaths paths)
+    {
+        var http = new System.Net.Http.HttpClient { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Bishop.Flow");
+        var downloader = new GpuRuntimeDownloader(http);
+        _gpuSupport = new GpuSupport(
+            GpuRuntime.DirectoryFor(paths),
+            () => GpuRuntime.IsAvailable,
+            NvidiaGpu.IsPresent,
+            downloader.InstallAsync,
+            downloader.DownloadBytes);
+
+        GpuSupportState previous = _gpuSupport.State;
+        _gpuSupport.Changed += (_, _) =>
+        {
+            GpuSupportState state = _gpuSupport.State;
+            if (state == previous)
+            {
+                return;
+            }
+
+            if (previous == GpuSupportState.Downloading)
+            {
+                string? message = state switch
+                {
+                    GpuSupportState.Downloaded => "GPU support downloaded — restart from Settings to use it",
+                    GpuSupportState.Failed => "GPU support download failed — see Settings",
+                    _ => null,
+                };
+                if (message is not null)
+                {
+                    Dispatcher.BeginInvoke(() => _tray?.ShowBalloon("Bishop Flow", message));
+                }
+            }
+
+            previous = state;
+        };
+        _ = _gpuSupport.DetectAsync();
+    }
+
+    /// <summary>
+    /// Restarts onto the GPU model after its runtime was downloaded. Every save stores the chosen model,
+    /// so the setting is switched to the GPU model first; if the runtime then fails to load, the saved id
+    /// falls back to the CPU model as usual.
+    /// </summary>
+    private void RestartOntoGpu()
+    {
+        _settings = _settings with { Model = ParakeetModel.Gpu.Id };
+        _settingsStore?.Save(_settings);
+        RequestRestart();
     }
 
     /// <summary>
@@ -458,7 +521,7 @@ internal partial class App : Application
         Task<string> backendResolved =
             _transcription?.BackendDescription ?? new TaskCompletionSource<string>().Task;
         _settingsWindow = new SettingsWindow(
-            _settings, _settingsStore, _glossary, _glossaryStore, backendResolved, _services?.Clips);
+            _settings, _settingsStore, _glossary, _glossaryStore, backendResolved, _services?.Clips, _gpuSupport);
         // Release the paste chord while Settings is open so its capture box can receive that chord,
         // and take it back when the window closes.
         _pasteHotkey?.Unregister();
@@ -471,6 +534,7 @@ internal partial class App : Application
             }
         };
         _settingsWindow.RestartRequested += (_, _) => RequestRestart();
+        _settingsWindow.GpuRestartRequested += (_, _) => RestartOntoGpu();
         // Keep our cached copies current so reopening the window reflects the just-saved values,
         // even without a restart. The settings still only take effect live on the next launch.
         _settingsWindow.SettingsSaved += (_, args) =>

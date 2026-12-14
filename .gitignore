@@ -7,9 +7,6 @@
 [Dd]ebug/
 [Rr]elease/
 
-# The bench's run folder (bench.ps1): the build plus the GPU runtime copied from the installed app
-tools/Bishop.Flow.Bench/run/
-
 # Test / coverage results
 [Tt]est[Rr]esults/
 *.coverage

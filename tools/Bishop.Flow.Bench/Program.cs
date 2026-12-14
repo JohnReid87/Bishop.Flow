@@ -13,6 +13,8 @@ try
 {
     var options = BenchOptions.Parse(args);
     AppPaths paths = AppPaths.CreateDefault();
+    // The same GPU runtime the app uses, if it has been downloaded (Settings > GPU).
+    Bishop.Flow.Transcription.GpuRuntime.Activate(Bishop.Flow.Transcription.GpuRuntime.DirectoryFor(paths));
     var clips = new ClipLibrary(options.ClipsFolder ?? paths.ClipsDirectory);
     string resultsFolder = Path.Combine(paths.LocalRoot, "bench");
 
