@@ -8,7 +8,7 @@ public class BenchOptionsTests
     public void Parse_ReadsTheCommandOptionsAndFlags()
     {
         BenchOptions options = BenchOptions.Parse(
-            ["RUN", "--model", "parakeet-unified", "--glossary", "--threads", "8", "--label", "baseline", "--clips", @"C:\clips"]);
+            ["RUN", "--model", "parakeet-unified", "--glossary", "--threads", "8", "--beam", "2", "--label", "baseline", "--clips", @"C:\clips"]);
 
         options.Should().Be(new BenchOptions
         {
@@ -16,6 +16,7 @@ public class BenchOptionsTests
             Model = "parakeet-unified",
             Glossary = true,
             Threads = 8,
+            Beam = 2,
             Label = "baseline",
             ClipsFolder = @"C:\clips",
         });

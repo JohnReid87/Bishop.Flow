@@ -96,6 +96,24 @@ public sealed class ParakeetHotwordsTests : IDisposable
         biased.HotwordsScore.Should().Be(ParakeetHotwords.Score);
         biased.ModelConfig.ModelingUnit.Should().Be("bpe");
         biased.ModelConfig.BpeVocab.Should().Be(Path.Combine(_dir, ParakeetHotwords.BpeVocabFileName));
+        biased.MaxActivePaths.Should().Be(4);
+    }
+
+    [Fact]
+    public void BuildConfig_OnTheGpu_NarrowsTheBeamTo2()
+    {
+        var config = ParakeetTranscriptionService.BuildConfig(_dir, ParakeetModel.Gpu, 4, Path.Combine(_dir, "hotwords.txt"));
+
+        config.MaxActivePaths.Should().Be(2);
+    }
+
+    [Fact]
+    public void BuildConfig_BeamWidth_SetsTheHypothesesKept()
+    {
+        var config = ParakeetTranscriptionService.BuildConfig(
+            _dir, ParakeetModel.Gpu, 4, Path.Combine(_dir, "hotwords.txt"), beamWidth: 3);
+
+        config.MaxActivePaths.Should().Be(3);
     }
 
     public void Dispose()

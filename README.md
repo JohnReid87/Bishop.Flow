@@ -141,8 +141,9 @@ model reloads in the background (a few seconds), and dictation keeps working mea
 edits saved in Settings also apply without a restart.
 
 The glossary has a speed cost that grows with the length of what you say, and it's far larger on
-the GPU: a 60-second dictation takes ~10 s instead of ~3.8 s on the CPU, and ~28 s instead of
-~0.6 s on the GPU. A sentence at a time it's bearable; for long dictation, turn it off.
+the GPU: a 60-second dictation takes ~11 s instead of ~4 s on the CPU, and ~12 s instead of
+~0.6 s on the GPU. A sentence at a time it's bearable (about 1.5 s for an 8-second sentence on
+either); for long dictation, turn it off.
 
 - **Parakeet** boosts each term as a sherpa-onnx *hotword* during beam-search decoding, at a fixed
   strength (`ParakeetHotwords.Score`). In testing, stronger boosts started forcing glossary terms
@@ -150,7 +151,9 @@ the GPU: a 60-second dictation takes ~10 s instead of ~3.8 s on the CPU, and ~28
   already hears easily ("Claude Claude Claude"), so a glossary term repeated back to back is
   collapsed to one. sherpa-onnx only applies hotwords in beam search, which is where the cost
   comes from: it makes many small decoder calls, and on the GPU each call's overhead outweighs
-  its work. With the glossary off or empty, Parakeet keeps the fast greedy decoder. Terms the
+  its work. So the GPU keeps 2 candidate transcripts at each step rather than the CPU's 4, which
+  halves its cost with no accuracy lost in testing. With the glossary off or empty, Parakeet keeps
+  the fast greedy decoder. Terms the
   model's tokenizer can't spell (e.g. `C#`, accented or non-Latin text) are skipped.
 
 ### Discord Mode
@@ -231,6 +234,7 @@ pwsh bench.ps1 clips              # how many clips are saved and reviewed
 pwsh bench.ps1 review             # play each new clip; Enter if its text is right, or type the correction
 pwsh bench.ps1 run --label before # transcribe every clip with the model the app would pick
 pwsh bench.ps1 run --model parakeet-unified --glossary --label cpu-glossary
+pwsh bench.ps1 run --glossary --beam 4 --label wide-beam   # glossary beam width (the app: 2 on the GPU, 4 on the CPU)
 pwsh bench.ps1 results            # every run so far, side by side
 ```
 

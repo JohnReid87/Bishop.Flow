@@ -16,6 +16,9 @@ internal sealed record BenchOptions
 
     public int Threads { get; init; }
 
+    /// <summary>Beam width for glossary decoding; 0 keeps the app's own.</summary>
+    public int Beam { get; init; }
+
     public string? Label { get; init; }
 
     public bool All { get; init; }
@@ -36,6 +39,7 @@ internal sealed record BenchOptions
                 "--model" => options with { Model = Value(args, ref i) },
                 "--label" => options with { Label = Value(args, ref i) },
                 "--threads" => options with { Threads = Number(Value(args, ref i)) },
+                "--beam" => options with { Beam = Number(Value(args, ref i)) },
                 "--glossary" => options with { Glossary = true },
                 "--all" => options with { All = true },
                 _ => throw new BenchUsageException($"Unknown option: {args[i]}"),

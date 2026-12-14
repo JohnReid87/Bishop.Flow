@@ -169,17 +169,24 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 
 ## Open threads
 
-- The glossary costs far more on the GPU (beam search's many small decoder calls). A cheaper way to
-  apply it — greedy decoding and a text correction afterwards, or the encoder on the GPU with beam
-  search on the CPU — hasn't been tried.
+- The glossary costs far more on the GPU (beam search's many small decoder calls). Dec 2026 bench on
+  8 synthetic clips (2.5–18 s) using the real glossary, median / slowest: GPU greedy 141 / 245 ms,
+  11.2% WER; GPU glossary at beam 4 (today) 3640 / 7854 ms, 5.9%; GPU beam 2 1582 / 3721 ms, 5.9%;
+  GPU beam 1 879 / 2292 ms, 9.9% (loses most of the glossary's gain); CPU glossary beam 4
+  1489 / 3241 ms, 5.9%; CPU beam 2 1014 / 2221 ms, 6.6%. So on a GPU machine the glossary is
+  ~2.4x faster on the CPU model, or at beam 2 on the GPU, with no accuracy lost on this set; at 60 s,
+  GPU beam 4 24.8 s, beam 2 12.4 s, CPU beam 4 11.1 s. **Done:** the GPU now uses beam 2
+  (`ParakeetTranscriptionService.BeamWidthFor`), the CPU keeps 4. Confirm on real clips once some
+  are reviewed (`bench.ps1 run --glossary --beam 4` vs the default). Splitting the model across
+  devices (encoder on the GPU, beam search on the CPU) isn't possible through sherpa-onnx's API.
 - Long clips on the GPU can fill the card's memory: in the benchmark, VRAM hit 15.9 of 16 GB and
   some 120 s clips took 4–10 s instead of ~1 s (300 s clips up to 50 s instead of ~3 s).
   `arena_extend_strategy=kSameAsRequested` (in `CudaOptions`) reduced it but didn't remove it; no
   spike was seen at 60 s. Splitting long clips into ≤60 s chunks would bound it, and would speed up
-  the CPU model too.
-- Saved clips plus `bench.ps1` give a test set of real dictation. Next on it: split long
-  dictations at pauses to keep GPU memory down, and a cheaper GPU glossary, each measured with the
-  bench before and after.
+  the CPU model too. **Shelved (Dec 2026):** with hold-to-talk, dictations rarely pass 20–30 s, and
+  never 60 s in practice. Revisit if the app gains a tap-to-start mode or users who dictate at length.
+- Saved clips plus `bench.ps1` give a test set of real dictation. Use it to measure a cheaper GPU
+  glossary, and any later model or decoding change, before and after.
 
 ## Install & autostart
 
@@ -202,7 +209,8 @@ model, or the GPU model without its runtime) resolves to the default. Model file
 from a Hugging Face repo pinned to an exact commit, each SHA-256-verified before it is moved into
 place. The glossary becomes sherpa-onnx hotwords (`ParakeetHotwords`): a non-empty glossary switches
 decoding to `modified_beam_search` with a generated `hotwords.txt` and a `bpe.vocab` derived from
-`tokens.txt`, written beside the model.
+`tokens.txt`, written beside the model. Beam width is 2 on the GPU and 4 on the CPU
+(`BeamWidthFor`).
 
 Whisper was removed in Dec 2026: Parakeet was faster on both CPU and GPU and matched or beat it for
 accuracy (`spikes/AsrBench/FINDINGS.md` on the `spike/asr-models` branch).

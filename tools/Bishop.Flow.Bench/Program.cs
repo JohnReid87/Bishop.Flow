@@ -44,9 +44,11 @@ static int Usage()
           clips                        How many clips are saved and reviewed.
           review [--all]               Listen to each unreviewed clip and confirm or correct its text.
                                        --all includes clips already reviewed.
-          run [--model <id>] [--glossary] [--threads <n>] [--label <text>]
+          run [--model <id>] [--glossary] [--beam <n>] [--threads <n>] [--label <text>]
                                        Transcribe every clip and report speed, and accuracy on the
                                        reviewed ones. Defaults to the model the app would pick.
+                                       --beam sets the glossary's beam width (the app uses 2 on
+                                       the GPU, 4 on the CPU).
           results                      Compare past runs.
 
         Any command takes --clips <folder> to use another clips folder.

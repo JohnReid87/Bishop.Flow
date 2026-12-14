@@ -6,7 +6,7 @@
     Passes its arguments to the bench. Commands:
         clips                  how many clips are saved and reviewed
         review [--all]         listen to clips and confirm or correct their text
-        run [--model <id>] [--glossary] [--threads <n>] [--label <text>]
+        run [--model <id>] [--glossary] [--beam <n>] [--threads <n>] [--label <text>]
                                transcribe every clip; report speed, and accuracy on reviewed clips
         results                compare past runs
     Clips come from Settings > Advanced > Save my dictation clips for benchmarking.

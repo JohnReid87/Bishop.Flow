@@ -38,8 +38,10 @@ internal static class RunCommand
         int threads = ParakeetTranscriptionService.ResolveInferenceThreads(options.Threads, ProcessorTopology.PerformanceCoreCount());
         IReadOnlyList<string> glossary = options.Glossary ? new GlossaryStore(paths).Load().Terms : [];
 
-        using var service = new ParakeetTranscriptionService(new NoStatus(), paths, model, threads, glossary);
-        Console.WriteLine($"Loading {model.Id}{(options.Glossary ? $" with the glossary ({glossary.Count} terms)" : "")}…");
+        int beam = options.Beam > 0 ? options.Beam : ParakeetTranscriptionService.BeamWidthFor(model);
+        using var service = new ParakeetTranscriptionService(
+            new NoStatus(), paths, model, threads, glossary, beamWidth: beam);
+        Console.WriteLine($"Loading {model.Id}{(options.Glossary ? $" with the glossary ({glossary.Count} terms, beam {beam})" : "")}…");
         await service.WarmUpAsync();
         if (!service.IsReady)
         {

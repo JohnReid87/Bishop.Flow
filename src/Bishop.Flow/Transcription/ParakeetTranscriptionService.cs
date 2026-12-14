@@ -23,12 +23,20 @@ namespace Bishop.Flow.Transcription;
 /// </remarks>
 internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
 {
+    /// <summary>
+    /// Hypotheses beam search keeps at each step when the glossary is on. On the GPU each decoder call
+    /// costs more than its work, so the GPU keeps 2: in a Dec 2026 bench that halved the glossary's time
+    /// with no accuracy lost, while on the CPU narrowing to 2 lost a little and gained less.
+    /// </summary>
+    internal static int BeamWidthFor(ParakeetModel model) => model.UsesGpu ? 2 : 4;
+
     private static readonly HttpClient DefaultHttp = CreateHttpClient();
 
     private readonly IStatusReporter _status;
     private readonly AppPaths _paths;
     private readonly ParakeetModel _model;
     private readonly int _inferenceThreads;
+    private readonly int _beamWidth;
     // The glossary boosted as hotwords. Replaced by SetGlossaryAsync; read only under _reloadLock.
     private IReadOnlyList<string> _glossaryTerms;
 
@@ -60,14 +68,19 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     /// greedy decoder; any terms switch to beam search, which hotwords require.
     /// </param>
     /// <param name="http">Test seam for the model download; production uses a shared client.</param>
+    /// <param name="beamWidth">
+    /// Hypotheses beam search keeps; null uses <see cref="BeamWidthFor"/>. Only the benchmark sets it.
+    /// </param>
     public ParakeetTranscriptionService(
         IStatusReporter status,
         AppPaths paths,
         ParakeetModel model,
         int inferenceThreads,
         IReadOnlyList<string>? glossaryTerms = null,
-        HttpClient? http = null)
+        HttpClient? http = null,
+        int? beamWidth = null)
     {
+        _beamWidth = Math.Max(1, beamWidth ?? BeamWidthFor(model));
         _status = status;
         _paths = paths;
         _model = model;
@@ -297,7 +310,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             File.WriteAllText(Path.Combine(directory, CudaOptionsFileName), CudaOptions);
         }
 
-        var recognizer = new OfflineRecognizer(BuildConfig(directory, _model, _inferenceThreads, hotwordsFile));
+        var recognizer = new OfflineRecognizer(BuildConfig(directory, _model, _inferenceThreads, hotwordsFile, _beamWidth));
         using OfflineStream stream = recognizer.CreateStream();
         stream.AcceptWaveform(16000, new float[16000]);
         recognizer.Decode(stream);
@@ -381,7 +394,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     /// the GPU, where each call's overhead outweighs its work.
     /// </summary>
     internal static OfflineRecognizerConfig BuildConfig(
-        string directory, ParakeetModel model, int threads, string? hotwordsFile = null)
+        string directory, ParakeetModel model, int threads, string? hotwordsFile = null, int? beamWidth = null)
     {
         var config = new OfflineRecognizerConfig();
         config.FeatConfig.SampleRate = 16000;
@@ -401,7 +414,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         if (hotwordsFile is not null)
         {
             config.DecodingMethod = "modified_beam_search";
-            config.MaxActivePaths = 4;
+            config.MaxActivePaths = beamWidth ?? BeamWidthFor(model);
             config.ModelConfig.ModelingUnit = "bpe";
             config.ModelConfig.BpeVocab = Path.Combine(directory, ParakeetHotwords.BpeVocabFileName);
             config.HotwordsFile = hotwordsFile;
