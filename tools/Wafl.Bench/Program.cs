@@ -62,6 +62,8 @@ static int Usage()
                                        replacement suggestions would offer (under 70% in 2+ clips and
                                        in half their uses, by default). With reviewed clips, also how
                                        well low confidence finds real mistakes, and the ones it misses.
+                                       Real words (by the Windows spell checker) and single letters
+                                       are listed apart, as left out.
 
         Any command takes --clips <folder> to use another clips folder.
         """);

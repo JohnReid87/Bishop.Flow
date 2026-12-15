@@ -52,7 +52,22 @@ internal static class UncertainCommand
             $"{scored.Count} clips with speech, {words} words; " +
             $"{scored.Sum(c => c.Words.Count(w => w.Confidence < below))} under {options.Below}% confidence.");
 
-        PrintSuggestions(UncertainWords.Suggest(scored, below, options.MinClips, minShare: 0.5), options);
+        IReadOnlyList<UncertainWord> suggestions = UncertainWords.Suggest(scored, below, options.MinClips, minShare: 0.5);
+        using (WindowsDictionary? dictionary = WindowsDictionary.Open())
+        {
+            if (dictionary is null)
+            {
+                Console.WriteLine("(The Windows spell checker isn't available, so real words aren't left out.)");
+                PrintSuggestions("Would suggest", suggestions, options);
+            }
+            else
+            {
+                (IReadOnlyList<UncertainWord> kept, IReadOnlyList<UncertainWord> leftOut) =
+                    UncertainWords.LeaveOutRealWords(suggestions, dictionary.IsWord);
+                PrintSuggestions("Would suggest", kept, options);
+                PrintSuggestions($"Left out as real words ({dictionary.Language} spell checker) or single letters", leftOut, options);
+            }
+        }
 
         int reviewed = scored.Count(c => c.Wrong is not null);
         if (reviewed == 0)
@@ -67,11 +82,11 @@ internal static class UncertainCommand
         return 0;
     }
 
-    private static void PrintSuggestions(IReadOnlyList<UncertainWord> suggestions, BenchOptions options)
+    private static void PrintSuggestions(string heading, IReadOnlyList<UncertainWord> suggestions, BenchOptions options)
     {
         Console.WriteLine();
         Console.WriteLine(
-            $"Would suggest ({suggestions.Count}): under {options.Below}% in {options.MinClips}+ clips and in half or more of their uses");
+            $"{heading} ({suggestions.Count}): under {options.Below}% in {options.MinClips}+ clips and in half or more of their uses");
         if (suggestions.Count == 0)
         {
             Console.WriteLine("  (none)");

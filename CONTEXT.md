@@ -292,7 +292,17 @@ empty right side deletes, and the result is shown for Enter to save.
   (clawed→Claude 32%, VeloPack 48%, FlowC 51%) and would recur with use. That spike ran the CPU
   model; on the GPU model (154 of the 161 clips were dictated on it) `bench.ps1 uncertain` suggests
   only UberP, realizing and F, so the two models' confidence differs and thresholds should be tuned
-  on the model in use. Limit: confident mistakes
+  on the model in use. Reviewing 65 clips found only 4 real mistakes (the model is very accurate on
+  the owner's speech; made-up and mumbled words were deliberately left uncorrected), and showed most
+  low-confidence words are right (63 under 70%, 3 wrong), so a confidence threshold alone is noise.
+  **Leaving out real words fixes that:** the misses worth a replacement are the model's invented
+  spellings of the user's own jargon and names, so `uncertain` drops suggestions the Windows spell
+  checker (offline, the user's language, `WindowsDictionary`) accepts, and single letters. On 167
+  clips that left UberP alone at the default rule (realizing and F dropped, both right). With
+  `--min-clips 1` it cut 69 one-off candidates to 8, nearly all invented spellings of names and
+  jargon (VeloPack, UberP, an email address, brainstormed product names), with 61 real words left out.
+  Next: build the suggestions with this filter (see the agreed defaults: on by default, one quiet
+  notification per new word, Add/Dismiss on the Words tab). Limit: confident mistakes
   are invisible — "NuGet" heard as "new get" scored ~92%, while "Roslin" (Roslyn) scored 54%; that's
   what Add replacement… is for. Not yet measured: recall against reviewed clips (none were reviewed
   at the time — `bench.ps1 review` some first), and the extra call's cost (it only reads the finished

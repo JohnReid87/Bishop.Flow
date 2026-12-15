@@ -51,6 +51,24 @@ public class UncertainWordsTests
     }
 
     [Fact]
+    public void LeaveOutRealWords_SetsAsideDictionaryWordsAndSingleLetters()
+    {
+        UncertainWord[] suggestions =
+        [
+            Suggestion("uberp", "UberP"),
+            Suggestion("realizing", "realizing"),
+            Suggestion("f", "F"),
+            Suggestion("colour", "colur", "colour"),
+        ];
+
+        (IReadOnlyList<UncertainWord> kept, IReadOnlyList<UncertainWord> leftOut) =
+            UncertainWords.LeaveOutRealWords(suggestions, word => word is "realizing" or "colour");
+
+        kept.Select(s => s.Word).Should().Equal("uberp");
+        leftOut.Select(s => s.Word).Should().Equal("realizing", "f", "colour");
+    }
+
+    [Fact]
     public void Score_ReportsFlaggedAndWrongPerThreshold_OverReviewedClipsOnly()
     {
         ScoredClip[] clips =
@@ -91,6 +109,9 @@ public class UncertainWordsTests
         mistake.Count.Should().Be(2);
         mistake.AverageConfidence.Should().BeApproximately(0.91, 1e-9);
     }
+
+    private static UncertainWord Suggestion(string word, params string[] spellings) =>
+        new(word, spellings, 2, 2, 2, 0.5, 0, 0);
 
     private static ScoredClip Clip(string id, params (string Text, double Confidence)[] words) =>
         Clip(id, null, words);

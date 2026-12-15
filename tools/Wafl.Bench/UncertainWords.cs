@@ -72,6 +72,25 @@ internal static class UncertainWords
         return [.. suggestions.OrderByDescending(s => s.Low).ThenBy(s => s.AverageConfidence)];
     }
 
+    /// <summary>
+    /// Splits <paramref name="suggestions"/> into those kept and those left out for being a real word as
+    /// written (by <paramref name="isWord"/>, any of its spellings) or a single letter: a replacement is
+    /// for the model's invented spellings of the user's own words, not for words it spelled right.
+    /// </summary>
+    public static (IReadOnlyList<UncertainWord> Kept, IReadOnlyList<UncertainWord> LeftOut) LeaveOutRealWords(
+        IReadOnlyList<UncertainWord> suggestions, Func<string, bool> isWord)
+    {
+        var kept = new List<UncertainWord>();
+        var leftOut = new List<UncertainWord>();
+        foreach (UncertainWord suggestion in suggestions)
+        {
+            bool real = suggestion.Word.Length == 1 || suggestion.Spellings.Any(isWord);
+            (real ? leftOut : kept).Add(suggestion);
+        }
+
+        return (kept, leftOut);
+    }
+
     /// <summary>For each threshold, how many reviewed words it flags, how many of those are wrong, and
     /// how many reviewed words are wrong in all.</summary>
     public static IReadOnlyList<ThresholdScore> Score(IReadOnlyList<ScoredClip> clips, IReadOnlyList<double> thresholds)
