@@ -243,11 +243,6 @@ leaving it on is harmless everywhere else. It doesn't apply to Discord in a brow
 | Words Wafl was unsure of, for suggested replacements | `%LOCALAPPDATA%\Wafl\suggestions\unsure-words.json` |
 | The app itself | `%LOCALAPPDATA%\Wafl.App\` |
 
-Wafl used to be called **Bishop Flow**. The first time Wafl starts, it moves Bishop Flow's
-settings, glossary, models and clips across, so nothing has to be downloaded again. Quit Bishop
-Flow from its tray menu before installing Wafl, then delete its old folder,
-`%LOCALAPPDATA%\Programs\Bishop.Flow`, and its Start menu shortcut.
-
 ## Building from source
 
 Wafl is a .NET 10 WPF app. Building it, the development workflow, the architecture and the release

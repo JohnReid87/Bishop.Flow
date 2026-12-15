@@ -135,18 +135,11 @@ internal partial class App : Application
         }
 
         AppPaths paths = AppPaths.CreateDefault();
-        // The app was called Bishop Flow: bring its data across before anything reads or creates
-        // these folders (logging included, hence the report is logged afterwards).
-        IReadOnlyList<string> migration = LegacyDataMigration.Run(AppPaths.CreateLegacy(), paths);
         paths.EnsureDirectoriesExist();
         LoggingSetup logging = LoggingBootstrap.Configure(paths);
         _logger = logging.Logger;
         _logLevelSwitch = logging.LevelSwitch;
         Log.Information("Wafl {Version} starting", AppVersion.Current);
-        foreach (string step in migration)
-        {
-            Log.Information("Data from Bishop Flow: {Step}", step);
-        }
 
         // Before anything touches sherpa-onnx: once its native library is bound, it stays bound.
         GpuRuntime.Activate(GpuRuntime.DirectoryFor(paths));

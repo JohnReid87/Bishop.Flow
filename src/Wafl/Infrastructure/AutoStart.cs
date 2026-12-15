@@ -25,9 +25,6 @@ internal sealed class AutoStart(IRunKey runKey, string exePath)
     /// <summary>The Run key value's name.</summary>
     internal const string ValueName = "Wafl";
 
-    /// <summary>The entry's name when the app was called Bishop Flow; removed so it can't start a stale copy.</summary>
-    internal const string LegacyValueName = "Bishop.Flow";
-
     /// <summary>The Run key entry for the current user and this exe.</summary>
     [ExcludeFromCodeCoverage]
     public static AutoStart ForCurrentUser() =>
@@ -51,12 +48,6 @@ internal sealed class AutoStart(IRunKey runKey, string exePath)
             {
                 runKey.Delete(ValueName);
                 Log.Information("Start with Windows off");
-            }
-
-            if (runKey.Get(LegacyValueName) is not null)
-            {
-                runKey.Delete(LegacyValueName);
-                Log.Information("Removed the old Bishop Flow start-up entry");
             }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)

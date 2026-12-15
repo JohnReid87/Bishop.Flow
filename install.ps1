@@ -8,11 +8,9 @@
       1. Checks prerequisites (.NET SDK matching the project TFM) — warns
          clearly but never hard-fails on a missing one.
       2. Publishes a self-contained, single-file exe to the install folder.
-      3. Removes an install from when the app was called Bishop.Flow: its folder, shortcuts and
-         start-up entry. (The app moves that install's data across itself on first start.)
-      4. Creates a Start Menu shortcut. (The app registers itself to start at sign-in, per its
+      3. Creates a Start Menu shortcut. (The app registers itself to start at sign-in, per its
          Start with Windows setting.)
-      5. Launches the app to the system tray. (On an NVIDIA machine, the app offers the GPU
+      4. Launches the app to the system tray. (On an NVIDIA machine, the app offers the GPU
          download in Settings.)
 
     Re-running republishes cleanly over an existing install with no manual cleanup.
@@ -50,12 +48,6 @@ $GpuRuntimeFiles = @(
     'onnxruntime_providers_shared.dll', 'cudnn64_9.dll', 'cudart64_13.dll', 'cublas64_13.dll',
     'cublasLt64_13.dll'
 )
-
-# The app was called Bishop.Flow. Its old install, shortcuts and start-up entry are removed below;
-# its data (%APPDATA%\Bishop\Flow, %LOCALAPPDATA%\Bishop\Flow) is moved to the Wafl folders by
-# the app itself on first start (LegacyDataMigration).
-$LegacyName       = 'Bishop.Flow'
-$LegacyInstallDir = Join-Path $env:LOCALAPPDATA 'Programs\Bishop.Flow'
 
 function Test-GpuRuntime([string]$Directory) {
     return -not ($GpuRuntimeFiles | Where-Object { -not (Test-Path (Join-Path $Directory $_)) })
@@ -97,9 +89,8 @@ else {
 # A running copy (it starts itself at sign-in) holds an exclusive lock on the exe,
 # so single-file publish fails with "Access to the path ... is denied". Stop it first so re-runs
 # republish cleanly, as advertised.
-# A copy from before the rename is stopped too, so the new one can move its data.
 $processName = [IO.Path]::GetFileNameWithoutExtension($ExeName)
-$running = Get-Process -Name $processName, $LegacyName -ErrorAction SilentlyContinue
+$running = Get-Process -Name $processName -ErrorAction SilentlyContinue
 if ($running) {
     Write-Step 'Stopping the running app so its exe can be replaced'
     $running | Stop-Process -Force
@@ -172,37 +163,9 @@ if ($missing.Count -gt 0) {
 }
 Write-Ok 'Native runtimes present'
 
-# --- Remove the Bishop.Flow install ---------------------------------------------------------------
-# Its data is left alone: the app moves it to the Wafl folders on first start. Its old Start menu
-# and Startup shortcuts and Run key entry would start or show the old copy, so they go too.
-if (Test-Path $LegacyInstallDir) {
-    Write-Step "Removing the old $LegacyName install at $LegacyInstallDir"
-    # Just after the old copy exits, its DLLs can stay locked for a moment: retry briefly.
-    for ($attempt = 1; Test-Path $LegacyInstallDir; $attempt++) {
-        try { Remove-Item -Path $LegacyInstallDir -Recurse -Force -ErrorAction Stop }
-        catch {
-            if ($attempt -ge 5) { Write-Warning "Couldn't remove $LegacyInstallDir ($_). Delete it by hand."; break }
-            Start-Sleep -Milliseconds 500
-        }
-    }
-    if (-not (Test-Path $LegacyInstallDir)) { Write-Ok 'Removed' }
-}
-foreach ($folder in 'Programs', 'Startup') {
-    $shortcut = Join-Path ([Environment]::GetFolderPath($folder)) "$LegacyName.lnk"
-    if (Test-Path $shortcut) {
-        Remove-Item -Path $shortcut -Force
-        Write-Ok "Removed the old shortcut $shortcut"
-    }
-}
-Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name $LegacyName -ErrorAction SilentlyContinue
-
 # --- GPU runtime ---------------------------------------------------------------------------------
-# Before the app's first start, a runtime downloaded under the old name is still in the old folder.
-$GpuRuntimeDir = @(
-    (Join-Path $env:LOCALAPPDATA "Wafl\gpu-runtime\$GpuRuntimeBuild"),
-    (Join-Path $env:LOCALAPPDATA "Bishop\Flow\gpu-runtime\$GpuRuntimeBuild")
-) | Where-Object { Test-GpuRuntime $_ } | Select-Object -First 1
-if ($GpuRuntimeDir) {
+$GpuRuntimeDir = Join-Path $env:LOCALAPPDATA "Wafl\gpu-runtime\$GpuRuntimeBuild"
+if (Test-GpuRuntime $GpuRuntimeDir) {
     Write-Ok 'GPU runtime present: the Parakeet GPU model is offered and is the default'
 }
 else {

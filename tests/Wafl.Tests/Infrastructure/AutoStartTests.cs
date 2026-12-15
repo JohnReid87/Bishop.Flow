@@ -50,18 +50,6 @@ public class AutoStartTests
         _runKey.Writes.Should().Be(1);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Apply_RemovesTheEntryFromBeforeTheRename(bool enabled)
-    {
-        _runKey.Values[AutoStart.LegacyValueName] = "\"C:\\old\\Bishop.Flow.exe\"";
-
-        new AutoStart(_runKey, Exe).Apply(enabled);
-
-        _runKey.Values.Should().NotContainKey(AutoStart.LegacyValueName);
-    }
-
     [Fact]
     public void Apply_RegistryRefused_DoesNotThrow()
     {

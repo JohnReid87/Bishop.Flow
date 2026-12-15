@@ -272,10 +272,6 @@ empty right side deletes, and the result is shown for Enter to save.
   work machine over a Bishop Flow copy, and it updated itself to `v0.1.1` from GitHub (a 36 KB
   delta). v0.1.0 shipped under the old "All Rights Reserved" licence without the third-party
   notices; v0.1.1 fixed both.
-- **The Bishop Flow rename (Dec 2026)** leaves migration code that can go once no Bishop Flow
-  copies are left: `LegacyDataMigration` and `AppPaths.CreateLegacy`, `AutoStart.LegacyValueName`,
-  and install.ps1's removal of the old install. Both of the owner's machines are on Wafl (Dec 2026);
-  colleagues' copies may not be yet.
 - The glossary costs far more on the GPU (beam search's many small decoder calls). Dec 2026 bench on
   8 synthetic clips (2.5–18 s) using the real glossary, median / slowest: GPU greedy 141 / 245 ms,
   11.2% WER; GPU glossary at beam 4 (today) 3640 / 7854 ms, 5.9%; GPU beam 2 1582 / 3721 ms, 5.9%;
@@ -335,9 +331,7 @@ Re-running republishes cleanly over an existing install. `uninstall.ps1` reverse
 side effects — resolving `InstallDir` the same way — by stopping the app, removing the install
 folder, the Run key entry and the shortcuts, and (with confirmation) deleting the
 `%APPDATA%\Wafl` and `%LOCALAPPDATA%\Wafl` app data. It stamps the build's version from
-`git describe` (`0.1.1`, or `0.1.1-2-g3ad0900` past a tag) for the tray menu and log. It also
-removes an install from before the Bishop Flow rename (its folder, shortcuts and Run key entry),
-which the installer doesn't. Building by hand: `dotnet publish src/Wafl` self-contained for
+`git describe` (`0.1.1`, or `0.1.1-2-g3ad0900` past a tag) for the tray menu and log. Building by hand: `dotnet publish src/Wafl` self-contained for
 `win-x64`; the script is the supported path, as it also checks the native DLLs made it.
 
 Both kinds of copy share the same app data, so run only one of the two on a machine. An

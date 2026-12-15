@@ -38,17 +38,6 @@ internal sealed class AppPaths
         return new AppPaths(Path.Combine(appData, Product), Path.Combine(localAppData, Product));
     }
 
-    /// <summary>
-    /// Where the app kept its data under its old name, Bishop Flow (<c>%APPDATA%\Bishop\Flow\</c>
-    /// and <c>%LOCALAPPDATA%\Bishop\Flow\</c>). <see cref="LegacyDataMigration"/> moves it across.
-    /// </summary>
-    public static AppPaths CreateLegacy()
-    {
-        string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return new AppPaths(Path.Combine(appData, "Bishop", "Flow"), Path.Combine(localAppData, "Bishop", "Flow"));
-    }
-
     /// <summary>Holds user settings.</summary>
     public string SettingsDirectory => Path.Combine(RoamingRoot, "settings");
 

@@ -5,6 +5,9 @@ GitHub release notes.
 
 ## Unreleased
 
+- Wafl no longer brings settings across from **Bishop Flow**, its old name. If you still have Bishop
+  Flow, uninstall it before installing Wafl; your settings and glossary start fresh.
+
 ## 0.3.0 (15 Dec 2026)
 
 - **Add replacement…** in the tray menu opens the Words tab with your last dictation's words: click
