@@ -109,6 +109,31 @@ public class ClipLibraryTests : IDisposable
     }
 
     [Fact]
+    public void MarkUnclear_ThenSetReference_ClearsIt()
+    {
+        var library = new ClipLibrary(_dir);
+        library.Save([1], Clip(Start, transcript: "mumble"));
+
+        library.MarkUnclear("20261214-213000-000");
+        library.List().Single().Clip.Unclear.Should().BeTrue();
+
+        library.SetReference("20261214-213000-000", "mumble");
+        library.List().Single().Clip.Should().Match<SavedClip>(c => !c.Unclear && c.Reference == "mumble");
+    }
+
+    [Fact]
+    public void Save_PastTheCap_KeepsUnclearClips()
+    {
+        var library = new ClipLibrary(_dir, maxBytes: 3000);
+        library.Save(new byte[1000], Clip(Start) with { Unclear = true });
+        library.Save(new byte[1000], Clip(Start.AddSeconds(1)));
+        library.Save(new byte[1000], Clip(Start.AddSeconds(2)));
+
+        File.Exists(Path.Combine(_dir, "20261214-213000-000.wav")).Should().BeTrue();
+        File.Exists(Path.Combine(_dir, "20261214-213001-000.wav")).Should().BeFalse();
+    }
+
+    [Fact]
     public void Delete_RemovesJustThatClip()
     {
         var library = new ClipLibrary(_dir);

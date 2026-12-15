@@ -41,6 +41,15 @@ public class BenchOptionsTests
     }
 
     [Fact]
+    public void Parse_ReadsTheCompareAndSecondPassOptions()
+    {
+        BenchOptions.Parse(["compare", "--engine", "qwen3", "--gpu"])
+            .Should().Be(new BenchOptions { Command = "compare", Engine = "qwen3", Gpu = true });
+        BenchOptions.Parse(["review", "--disagreements"])
+            .Should().Be(new BenchOptions { Command = "review", Disagreements = true });
+    }
+
+    [Fact]
     public void Parse_NoArguments_HasNoCommand()
     {
         BenchOptions.Parse([]).Command.Should().BeEmpty();

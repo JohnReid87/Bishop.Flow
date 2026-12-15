@@ -32,6 +32,15 @@ internal sealed record BenchOptions
     /// <summary>For <c>review</c>: review in the terminal rather than the window.</summary>
     public bool Console { get; init; }
 
+    /// <summary>For <c>compare</c>: the one other engine to run; null runs them all.</summary>
+    public string? Engine { get; init; }
+
+    /// <summary>For <c>compare</c>: run the other engines on the GPU.</summary>
+    public bool Gpu { get; init; }
+
+    /// <summary>For <c>review</c>: a second pass over only the clips another engine disagrees on.</summary>
+    public bool Disagreements { get; init; }
+
     public static BenchOptions Parse(IReadOnlyList<string> args)
     {
         if (args.Count == 0)
@@ -54,6 +63,9 @@ internal sealed record BenchOptions
                 "--glossary" => options with { Glossary = true },
                 "--all" => options with { All = true },
                 "--console" => options with { Console = true },
+                "--engine" => options with { Engine = Value(args, ref i) },
+                "--gpu" => options with { Gpu = true },
+                "--disagreements" => options with { Disagreements = true },
                 _ => throw new BenchUsageException($"Unknown option: {args[i]}"),
             };
         }

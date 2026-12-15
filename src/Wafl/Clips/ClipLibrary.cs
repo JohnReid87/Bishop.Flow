@@ -79,14 +79,22 @@ internal sealed class ClipLibrary
     /// <summary>The saved audio of clip <paramref name="id"/>.</summary>
     public byte[] ReadAudio(string id) => File.ReadAllBytes(Path.Combine(DirectoryPath, id + ".wav"));
 
-    /// <summary>Records the corrected text for clip <paramref name="id"/>, marking it reviewed.</summary>
-    public void SetReference(string id, string reference)
+    /// <summary>Records the corrected text for clip <paramref name="id"/>, marking it reviewed (and no
+    /// longer unclear).</summary>
+    public void SetReference(string id, string reference) =>
+        Update(id, clip => clip with { Reference = reference, Unclear = false });
+
+    /// <summary>Marks clip <paramref name="id"/> as unclear, leaving it out of accuracy scores (see
+    /// <see cref="SavedClip.Unclear"/>).</summary>
+    public void MarkUnclear(string id) => Update(id, clip => clip with { Unclear = true });
+
+    private void Update(string id, Func<SavedClip, SavedClip> change)
     {
         lock (_lock)
         {
             string json = Path.Combine(DirectoryPath, id + ".json");
             SavedClip clip = ReadDetails(json) ?? throw new FileNotFoundException("No details for that clip", json);
-            File.WriteAllText(json, JsonSerializer.Serialize(clip with { Reference = reference }, Json));
+            File.WriteAllText(json, JsonSerializer.Serialize(change(clip), Json));
         }
     }
 
@@ -181,7 +189,7 @@ internal sealed class ClipLibrary
     }
 
     // A clip whose details can't be read is treated as unreviewed, so a damaged file can't pin space.
-    private static bool IsReviewed(string jsonPath) => ReadDetails(jsonPath)?.Reference is not null;
+    private static bool IsReviewed(string jsonPath) => ReadDetails(jsonPath) is { } clip && (clip.Reference is not null || clip.Unclear);
 
     private static SavedClip? ReadDetails(string jsonPath)
     {

@@ -21,11 +21,14 @@ try
     return options.Command switch
     {
         "review" when options.Console => ReviewCommand.Run(clips, options.All),
-        "review" => ReviewWindowHost.Run(clips, paths, options),
+        "review" => WindowHost.RunReview(clips, paths, options),
+        "" or "home" => WindowHost.Run(() => new BenchWindow(clips, paths, resultsFolder, options)),
         "run" => await RunCommand.RunAsync(clips, paths, resultsFolder, options),
         "uncertain" => await UncertainCommand.RunAsync(clips, paths, options),
+        "compare" => await CompareCommand.RunAsync(clips, resultsFolder, options),
         "results" => ResultsCommand.Run(resultsFolder),
         "clips" => ClipsCommand.Run(clips),
+        "help" => Usage(0),
         _ => Usage(),
     };
 }
@@ -39,15 +42,20 @@ finally
     await Log.CloseAndFlushAsync();
 }
 
-static int Usage()
+static int Usage(int exitCode = 1)
 {
     Console.WriteLine("""
         Benchmarks speech models on the dictation clips the app saves
         (Settings > General > Advanced > Save my dictation clips for benchmarking).
 
+          (no command)                 Open the bench window: every command below as a button.
+
           clips                        How many clips are saved and reviewed.
           review                       Open the review window: every clip, played as you select it,
                                        the model's unsure words highlighted, and its text to correct.
+          review --disagreements       A second pass after compare: only the clips another engine
+                                       disagrees on, with its version beside yours to choose from.
+                                       Mark a mumble or made-up word Unclear to leave it out of scores.
           review --console [--all]     Review in the terminal instead: confirm or correct each
                                        unreviewed clip, in full or as fixes: Roslin = Roslyn; new get = NuGet.
                                        --all includes clips already reviewed.
@@ -65,7 +73,12 @@ static int Usage()
                                        Real words (by the Windows spell checker) and single letters
                                        are listed apart, as left out.
 
+          compare [--engine <id>] [--threads <n>] [--gpu]
+                                       Run other speech engines (cohere, qwen3, parakeet-v2) over every
+                                       clip, downloading their models the first time, then score every
+                                       engine, the app's included, on the reviewed clips.
+
         Any command takes --clips <folder> to use another clips folder.
         """);
-    return 1;
+    return exitCode;
 }

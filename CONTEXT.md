@@ -176,6 +176,8 @@ test clip. `bench.ps1` runs `tools/Wafl.Bench` on them through the app's own
 before and after any change to models, decoding or chunking.
 
 ```powershell
+pwsh bench.ps1                    # the bench window: every command below as a button
+pwsh bench.ps1 help               # every command and option
 pwsh bench.ps1 clips              # how many clips are saved and reviewed
 pwsh bench.ps1 review             # the review window: play each clip, see its unsure words, correct its text
 pwsh bench.ps1 review --console   # the same in the terminal: Enter if right, or fixes (Roslin = Roslyn; new get = NuGet) or the full text
@@ -184,6 +186,8 @@ pwsh bench.ps1 run --model parakeet-unified --glossary --label cpu-glossary
 pwsh bench.ps1 run --glossary --beam 4 --label wide-beam   # glossary beam width (the app: 2 on the GPU, 4 on the CPU)
 pwsh bench.ps1 results            # every run so far, side by side
 pwsh bench.ps1 uncertain          # words the model is unsure of, and how well that finds real mistakes
+pwsh bench.ps1 compare            # other engines over every clip, then every engine scored
+pwsh bench.ps1 review --disagreements   # second pass: only clips another engine disagrees on
 ```
 
 A run reports speed (median, 95th percentile and slowest transcription, and the real-time factor)
@@ -192,8 +196,24 @@ right answer. Case, punctuation, filler words and digits versus number words don
 errors. Runs are saved to `%LOCALAPPDATA%\Wafl\bench\`. The bench activates the same GPU runtime
 as the app (see GPU runtime), so `--model parakeet-unified-gpu` works once it's downloaded. Each
 clip's `.json` holds the model, backend, timings, transcript and, once reviewed, a `reference` with
-the corrected text. For comparing other engines, the `spike/asr-models` branch holds
-`spikes/AsrBench` and `FINDINGS.md` (LibriSpeech results that led to Parakeet).
+the corrected text, or `unclear` for a clip nobody could say for sure (a mumble, a made-up word),
+which every score leaves out (`ClipReview.ScoredReference`).
+
+**Comparing other engines on your own dictation.** `compare` runs other engines through sherpa-onnx
+(`OtherEngine`: Cohere Transcribe 14-lang, Qwen3-ASR 0.6B and Parakeet TDT v2, all int8, on the CPU
+unless `--gpu`) over every clip they haven't done, downloading each model the first time to
+`%LOCALAPPDATA%\Wafl\bench\models\` (unpacked by Windows' `tar`), and keeps their text in
+`bench\compare\<engine>.json`. It then scores every engine, the app's text as dictated included,
+on the reviewed clips. **References made by proof-reading the app's text favour the app**: where
+the app's guess was plausible it became the answer, and a mumble or made-up word left as the app
+wrote it counts against every other engine. So `review --disagreements` is a second pass over only
+the clips another engine disagrees on, most disputed first (where all three disagree, the saved
+text is likeliest to be wrong), its version shown beside the saved text with the differing
+words highlighted and a **Use** button, and **Unclear** (Ctrl+U) for clips nobody can settle.
+Clips every engine agrees on are very likely right and aren't revisited. Checked clips are kept in
+`bench\compare\checked.json` (`SecondOpinions`), so the pass resumes. Whisper isn't included: it
+needs its own runtime and process, and it trailed Parakeet in the Dec 2026 spike, whose harness
+and LibriSpeech findings are on the `spike/asr-models` branch (`spikes/AsrBench`, `FINDINGS.md`).
 
 `uncertain` scores each word with the model's confidence (`ParakeetTranscriptionService.TranscribeScoredAsync`,
 `WordConfidence`) and lists the words replacement suggestions would offer: under `--below` (70%) in
@@ -202,7 +222,12 @@ the corrected text. For comparing other engines, the `spike/asr-models` branch h
 for each threshold from 50% to 90%, how many words are flagged, how many of those are really wrong
 and what share of all mistakes that catches, plus the mistakes the model was sure of.
 
-`review` opens a WPF window (`ReviewWindow`, on its own STA thread via `ReviewWindowHost`; its list and
+With no command, `bench.ps1` opens `BenchWindow`: a button per command with the clip counts at the
+top. Review windows open beside it; the measuring commands run one at a time on a worker thread,
+their console output redirected into the window's pane (so a command must not read the console).
+The bench's windows share `BenchTheme.xaml`, and `WindowHost` gives each its STA thread.
+
+`review` opens a WPF window (`ReviewWindow`, on its own STA thread via `WindowHost`; its list and
 saving are `ReviewSession`): every clip, oldest first, marked unreviewed, confirmed or corrected; the
 selected clip plays at once, its text shows with words under `--below` highlighted (the model loads
 in the background and each clip is scored when first shown), and an edit box holds the text to save.
@@ -301,6 +326,15 @@ empty right side deletes, and the result is shown for Enter to save.
   to save. **Open for the CPU:** only 7 CPU clips so far, the slowest 1.2 s for 24 s of speech. The
   owner is saving clips at work (Core Ultra 9 285, CPU model) to see whether long dictations there
   wait long enough to be worth it; decide from those.
+- **Questions at the end of a dictation lose their `?` (parked, Dec 2026).** Parakeet often leaves
+  the final sentence unpunctuated, and `TranscriptText.EnsureTerminalPunctuation` then adds a full
+  stop, even to a question. In 184 clips, question-like sentences mid-dictation all ended in `?`
+  (9 of 9), but final ones only 18 of 27. Ideas, in order: measure whether more trailing silence
+  than the 200 ms pad lets Parakeet punctuate the end itself (count unpunctuated endings and the
+  final questions per pad length on the saved clips; references can't judge it, since scoring
+  ignores punctuation); then, for what's left, add `?` instead of `.` when the sentence starts like
+  a question (auxiliaries, modals, what/why/how/who; not when/where/which, which often start
+  statements).
 - **Replacement suggestions from the model's confidence (built Dec 2026; see Architecture).** The aim:
   learn which words Wafl keeps getting wrong without watching what the user types afterwards.
   sherpa-onnx 2.0.4's C# `OfflineRecognizerResult` doesn't expose per-token log-probabilities, but

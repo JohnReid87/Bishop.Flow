@@ -52,11 +52,12 @@ internal static class RunCommand
             string? text = await service.TranscribeAsync(audio);
             double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
-            (int errors, int words) = clip.Reference is null ? (0, 0) : WordErrors.Count(clip.Reference, text ?? "");
-            results.Add(new ClipResult(id, clip.AudioSeconds, ms, text, clip.Reference, errors, words));
+            string? reference = clip.ScoredReference();
+            (int errors, int words) = reference is null ? (0, 0) : WordErrors.Count(reference, text ?? "");
+            results.Add(new ClipResult(id, clip.AudioSeconds, ms, text, reference, errors, words));
             Console.WriteLine(
                 $"  {id}  {clip.AudioSeconds,5:F1} s  {ms,7:F0} ms" +
-                (clip.Reference is null ? "" : $"  {errors}/{words} wrong"));
+                (reference is null ? "" : $"  {errors}/{words} wrong"));
         }
 
         var report = new RunReport(

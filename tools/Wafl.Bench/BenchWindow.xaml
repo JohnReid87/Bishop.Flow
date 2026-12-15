@@ -1,0 +1,92 @@
+<Window x:Class="Wafl.Bench.BenchWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Wafl Bench"
+        Icon="pack://application:,,,/Wafl;component/Assets/icon-dictation.ico"
+        Width="1000" Height="700" MinWidth="760" MinHeight="460"
+        WindowStartupLocation="CenterScreen"
+        Background="#1E1E1E"
+        Foreground="#E0E0E0"
+        FontSize="13">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="BenchTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- A command: a full-width button with what it does underneath. -->
+            <Style x:Key="Command" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="Margin" Value="0,0,0,2" />
+            </Style>
+            <Style x:Key="Note" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Margin" Value="2,0,0,10" />
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="320" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Commands -->
+        <DockPanel Background="#252526">
+            <StackPanel DockPanel.Dock="Top" Margin="14,14,14,0" Orientation="Horizontal">
+                <Image x:Name="Mark" Width="22" Height="22" VerticalAlignment="Center" />
+                <TextBlock Text="Wafl" FontSize="17" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
+                <TextBlock Text="Bench" FontSize="17" Margin="8,0,0,0" VerticalAlignment="Center"
+                           Foreground="{StaticResource MutedBrush}" />
+            </StackPanel>
+            <TextBlock x:Name="Summary" DockPanel.Dock="Top" Margin="14,10,14,4" TextWrapping="Wrap"
+                       Foreground="{StaticResource MutedBrush}" />
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="14,0,14,14">
+                    <TextBlock Style="{StaticResource Label}" Text="REVIEW" />
+                    <Button Style="{StaticResource Command}" Content="Review clips" Click="Review_Click" />
+                    <TextBlock Style="{StaticResource Note}" Text="Play each clip and correct what Wafl wrote." />
+                    <Button Style="{StaticResource Command}" Content="Second pass: disagreements" Click="SecondPass_Click" />
+                    <TextBlock Style="{StaticResource Note}" Text="Only the clips another engine disagrees on, most disputed first, with its version beside yours." />
+
+                    <TextBlock Style="{StaticResource Label}" Text="MEASURE" />
+                    <Button x:Name="CompareButton" Style="{StaticResource Command}" Content="Compare engines" Click="Compare_Click" />
+                    <TextBlock Style="{StaticResource Note}" Text="Run Cohere, Qwen3 and Parakeet v2 over new clips, then score every engine." />
+                    <Button x:Name="RunButton" Style="{StaticResource Command}" Content="Benchmark Wafl's model" Click="Run_Click" />
+                    <TextBlock Style="{StaticResource Note}" Text="Transcribe every clip with the model the app would pick: speed, and accuracy on reviewed clips." />
+                    <Button x:Name="UncertainButton" Style="{StaticResource Command}" Content="Unsure words" Click="Uncertain_Click" />
+                    <TextBlock Style="{StaticResource Note}" Text="The words the model is unsure of, and the replacement suggestions they'd make." />
+                    <Button x:Name="ResultsButton" Style="{StaticResource Command}" Content="Past runs" Click="Results_Click" />
+                    <TextBlock Style="{StaticResource Note}" Text="Every benchmark run so far, side by side." />
+
+                    <TextBlock Style="{StaticResource Note}" Margin="2,8,0,0"
+                               Text="More options (another model, the glossary, a label) are on the command line: pwsh bench.ps1 help" />
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+
+        <!-- Output of the measuring commands -->
+        <DockPanel Grid.Column="1" Margin="20,14,20,16">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <Button DockPanel.Dock="Right" Content="Clear" Margin="0" Click="Clear_Click" />
+                <TextBlock x:Name="RunningText" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+            </DockPanel>
+            <TextBox x:Name="Output"
+                     IsReadOnly="True"
+                     FontFamily="Cascadia Mono, Consolas"
+                     FontSize="12"
+                     Padding="10,8"
+                     TextWrapping="NoWrap"
+                     HorizontalScrollBarVisibility="Auto"
+                     VerticalScrollBarVisibility="Auto"
+                     Background="{StaticResource SurfaceBrush}"
+                     Foreground="{StaticResource TextBrush}"
+                     BorderBrush="{StaticResource BorderBrush}"
+                     SelectionBrush="{StaticResource AccentBrush}" />
+        </DockPanel>
+    </Grid>
+</Window>

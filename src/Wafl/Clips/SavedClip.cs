@@ -31,4 +31,10 @@ internal sealed record SavedClip
 
     /// <summary>The corrected text once the clip has been reviewed; null until then.</summary>
     public string? Reference { get; init; }
+
+    /// <summary>
+    /// Marked in review as impossible to say for sure (a mumble, a made-up word), so it's left out of
+    /// every accuracy score: whatever the reference said there would only favour one model's guess.
+    /// </summary>
+    public bool Unclear { get; init; }
 }

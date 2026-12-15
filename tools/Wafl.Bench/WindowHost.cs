@@ -5,12 +5,13 @@ using Wafl.Infrastructure;
 
 namespace Wafl.Bench;
 
-/// <summary>Runs <see cref="ReviewWindow"/> until it's closed. WPF needs an STA thread, and the bench's
+/// <summary>Runs one of the bench's windows until it's closed. WPF needs an STA thread, and the bench's
 /// own main thread isn't one, so the window gets a thread of its own.</summary>
 [ExcludeFromCodeCoverage]
-internal static class ReviewWindowHost
+internal static class WindowHost
 {
-    public static int Run(ClipLibrary library, AppPaths paths, BenchOptions options)
+    /// <summary>The review window on its own (<c>bench.ps1 review</c>).</summary>
+    public static int RunReview(ClipLibrary library, AppPaths paths, BenchOptions options)
     {
         if (library.List().Count == 0)
         {
@@ -18,13 +19,19 @@ internal static class ReviewWindowHost
             return 1;
         }
 
+        return Run(() => new ReviewWindow(library, paths, options));
+    }
+
+    /// <summary>Runs the window <paramref name="create"/> makes, on an STA thread, until it's closed.</summary>
+    public static int Run(Func<Window> create)
+    {
         Exception? failure = null;
         var thread = new Thread(() =>
         {
             try
             {
                 new Application { ShutdownMode = ShutdownMode.OnMainWindowClose }
-                    .Run(new ReviewWindow(library, paths, options));
+                    .Run(create());
             }
             catch (Exception ex)
             {

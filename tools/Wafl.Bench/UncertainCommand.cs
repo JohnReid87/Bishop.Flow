@@ -41,9 +41,9 @@ internal static class UncertainCommand
                 continue;
             }
 
-            bool[]? wrong = clip.Reference is null
+            bool[]? wrong = clip.ScoredReference() is not { } reference
                 ? null
-                : WordErrors.WrongWords(clip.Reference, [.. result.Words.Select(w => w.Text)]);
+                : WordErrors.WrongWords(reference, [.. result.Words.Select(w => w.Text)]);
             scored.Add(new ScoredClip(id, result.Words, wrong));
         }
 

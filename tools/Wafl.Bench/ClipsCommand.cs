@@ -17,7 +17,8 @@ internal static class ClipsCommand
 
         Console.WriteLine(
             $"{clips.Count} clips, {clips.Sum(c => c.Clip.AudioSeconds) / 60:F1} minutes of audio, " +
-            $"{clips.Count(c => c.Clip.Reference is not null)} reviewed.");
+            $"{clips.Count(c => c.Clip.Reference is not null || c.Clip.Unclear)} reviewed " +
+            $"({clips.Count(c => c.Clip.Unclear)} unclear, left out of scores).");
         foreach (var group in clips.GroupBy(c => (c.Clip.Model, c.Clip.GlossaryEnabled)))
         {
             Console.WriteLine(

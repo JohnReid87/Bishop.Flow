@@ -11,7 +11,7 @@ internal static class ReviewCommand
 {
     public static int Run(ClipLibrary library, bool all)
     {
-        var pending = library.List().Where(c => all || c.Clip.Reference is null).ToList();
+        var pending = library.List().Where(c => all || (c.Clip.Reference is null && !c.Clip.Unclear)).ToList();
         if (pending.Count == 0)
         {
             Console.WriteLine(all ? "No clips saved." : "Every clip is reviewed.");

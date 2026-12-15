@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -23,6 +24,8 @@ internal partial class ReviewWindow : Window
 {
     private static readonly Brush UnsureBackground = new SolidColorBrush(Color.FromRgb(0x5C, 0x45, 0x10));
     private static readonly Brush UnsureForeground = new SolidColorBrush(Color.FromRgb(0xFF, 0xD5, 0x80));
+    private static readonly Brush DifferBackground = new SolidColorBrush(Color.FromRgb(0x1B, 0x3A, 0x5C));
+    private static readonly Brush DifferForeground = new SolidColorBrush(Color.FromRgb(0x90, 0xCA, 0xF9));
 
     private readonly ReviewSession _session;
     private readonly ClipLibrary _library;
@@ -44,7 +47,8 @@ internal partial class ReviewWindow : Window
         _paths = paths;
         _options = options;
         _below = options.Below / 100.0;
-        _session = new ReviewSession(library);
+        var opinions = new SecondOpinions(Path.Combine(paths.LocalRoot, "bench", "compare"));
+        _session = new ReviewSession(library, opinions.Any ? opinions : null, options.Disagreements);
 
         InitializeComponent();
         Mark.Source = TrayIconImageFactory.CreateFrames(TrayIconState.Idle)[0];
@@ -58,6 +62,10 @@ internal partial class ReviewWindow : Window
             _service?.Dispose();
         };
         UpdateProgress();
+        if (options.Disagreements && _session.Opinions is null)
+        {
+            StatusText.Text = "No other engines' versions yet: run bench.ps1 compare first.";
+        }
     }
 
     // Wafl's dark caption, as on its Settings window.
@@ -95,6 +103,7 @@ internal partial class ReviewWindow : Window
             ClipDetails.Text = "";
             HeardText.Inlines.Clear();
             EditBox.Text = "";
+            ShowOpinions(null);
             return;
         }
 
@@ -106,6 +115,7 @@ internal partial class ReviewWindow : Window
         StatusText.Text = "";
         EditBox.Focus();
         EditBox.CaretIndex = EditBox.Text.Length;
+        ShowOpinions(_current);
 
         try
         {
@@ -178,6 +188,60 @@ internal partial class ReviewWindow : Window
         }
     }
 
+    /// <summary>
+    /// Lists the other engines' versions of <paramref name="item"/>, the words that differ from its saved
+    /// text highlighted, each with a button to put that version in the edit box.
+    /// </summary>
+    private void ShowOpinions(ReviewItem? item)
+    {
+        OpinionsList.Items.Clear();
+        IReadOnlyList<SecondOpinion> opinions = item is null ? [] : _session.OpinionsOf(item);
+        OpinionsPanel.Visibility = opinions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var muted = (Brush)FindResource("MutedBrush");
+        foreach (SecondOpinion opinion in opinions)
+        {
+            var text = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 22 };
+            for (int i = 0; i < opinion.Words.Count; i++)
+            {
+                var run = new Run(opinion.Words[i]);
+                if (opinion.Wrong[i])
+                {
+                    run.Background = DifferBackground;
+                    run.Foreground = DifferForeground;
+                }
+
+                text.Inlines.Add(run);
+                text.Inlines.Add(new Run(" "));
+            }
+
+            if (!opinion.Differs)
+            {
+                text.Inlines.Add(new Run("   agrees") { Foreground = muted });
+            }
+            else if (!opinion.Wrong.Any(wrong => wrong))
+            {
+                text.Inlines.Add(new Run("   leaves words out") { Foreground = muted });
+            }
+
+            var use = new Button { Content = "Use", VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, 0, 0, 0) };
+            use.Click += (_, _) =>
+            {
+                EditBox.Text = opinion.Text;
+                EditBox.Focus();
+                EditBox.CaretIndex = EditBox.Text.Length;
+            };
+
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+            DockPanel.SetDock(use, Dock.Right);
+            row.Children.Add(use);
+            var body = new StackPanel();
+            body.Children.Add(new TextBlock { Text = opinion.Engine, Foreground = muted, FontSize = 11 });
+            body.Children.Add(text);
+            row.Children.Add(body);
+            OpinionsList.Items.Add(row);
+        }
+    }
+
     private void ShowPlain(string? text, string note)
     {
         HeardText.Inlines.Clear();
@@ -211,6 +275,9 @@ internal partial class ReviewWindow : Window
             case Key.R when ctrl:
                 _player?.Replay();
                 break;
+            case Key.U when ctrl:
+                MarkUnclearAndNext();
+                break;
             case Key.Down when ctrl:
                 Move(+1);
                 break;
@@ -235,11 +302,30 @@ internal partial class ReviewWindow : Window
         }
 
         _session.Save(item, EditBox.Text);
+        GoToNext(item, "Saved.");
+    }
+
+    private void MarkUnclearAndNext()
+    {
+        if (_current is not { } item)
+        {
+            return;
+        }
+
+        _session.MarkUnclear(item);
+        GoToNext(item, "Marked unclear.");
+    }
+
+    private void GoToNext(ReviewItem after, string done)
+    {
         UpdateProgress();
-        ReviewItem? next = _session.NextUnreviewed(item);
+        ShowOpinions(after);
+        ReviewItem? next = _session.NextUnreviewed(after);
         if (next is null)
         {
-            StatusText.Text = "Saved. Every clip is reviewed.";
+            StatusText.Text = _session.DisagreementsOnly
+                ? $"{done} Every disagreement is checked."
+                : $"{done} Every clip is reviewed.";
             return;
         }
 
@@ -283,6 +369,8 @@ internal partial class ReviewWindow : Window
     private void Next_Click(object sender, RoutedEventArgs e) => Move(+1);
 
     private void Revert_Click(object sender, RoutedEventArgs e) => Revert();
+
+    private void Unclear_Click(object sender, RoutedEventArgs e) => MarkUnclearAndNext();
 
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
