@@ -32,9 +32,10 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="Serilog.Sinks.Debug" Version="3.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
-    <!-- Parakeet: NVIDIA's NeMo TDT models via sherpa-onnx. The package's natives are CPU-only;
-         install.ps1 swaps in sherpa-onnx's CUDA build of the SAME version on NVIDIA machines, so
-         bump its $SherpaCudaVersion pin together with this. -->
+    <!-- Parakeet: NVIDIA's NeMo TDT models via sherpa-onnx. The package's natives are CPU-only; GPU
+         support (downloaded from Settings) loads sherpa-onnx's CUDA build of the SAME version, so
+         bump it together with this: GpuRuntime.Build, the sherpa-onnx archive's URL, size and SHA-256
+         in GpuRuntimeDownloader, and install.ps1's $GpuRuntimeBuild. -->
     <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
   </ItemGroup>
 
