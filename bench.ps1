@@ -5,8 +5,11 @@
 .DESCRIPTION
     Passes its arguments to the bench. Commands:
         clips                  how many clips are saved and reviewed
-        review [--all]         listen to clips and confirm or correct their text, in full or as
-                               fixes: Roslin = Roslyn; new get = NuGet
+        review                 open the review window: play each clip, see the words the model
+                               was unsure of, and correct its text
+        review --console [--all]
+                               the same in the terminal, correcting in full or as fixes:
+                               Roslin = Roslyn; new get = NuGet
         run [--model <id>] [--glossary] [--beam <n>] [--threads <n>] [--label <text>]
                                transcribe every clip; report speed, and accuracy on reviewed clips
         results                compare past runs

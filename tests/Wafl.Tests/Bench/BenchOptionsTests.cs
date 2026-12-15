@@ -34,6 +34,13 @@ public class BenchOptionsTests
     }
 
     [Fact]
+    public void Parse_ReadsTheConsoleFlag()
+    {
+        BenchOptions.Parse(["review", "--console", "--all"])
+            .Should().Be(new BenchOptions { Command = "review", Console = true, All = true });
+    }
+
+    [Fact]
     public void Parse_NoArguments_HasNoCommand()
     {
         BenchOptions.Parse([]).Command.Should().BeEmpty();

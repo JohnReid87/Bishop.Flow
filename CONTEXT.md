@@ -159,7 +159,8 @@ before and after any change to models, decoding or chunking.
 
 ```powershell
 pwsh bench.ps1 clips              # how many clips are saved and reviewed
-pwsh bench.ps1 review             # play each new clip; Enter if it's right, or fixes (Roslin = Roslyn; new get = NuGet) or the full text
+pwsh bench.ps1 review             # the review window: play each clip, see its unsure words, correct its text
+pwsh bench.ps1 review --console   # the same in the terminal: Enter if right, or fixes (Roslin = Roslyn; new get = NuGet) or the full text
 pwsh bench.ps1 run --label before # transcribe every clip with the model the app would pick
 pwsh bench.ps1 run --model parakeet-unified --glossary --label cpu-glossary
 pwsh bench.ps1 run --glossary --beam 4 --label wide-beam   # glossary beam width (the app: 2 on the GPU, 4 on the CPU)
@@ -180,9 +181,16 @@ the corrected text. For comparing other engines, the `spike/asr-models` branch h
 `WordConfidence`) and lists the words the planned replacement suggestions would offer: under
 `--below` (70%) in `--min-clips` (2) clips and in half their uses. Over reviewed clips it also shows,
 for each threshold from 50% to 90%, how many words are flagged, how many of those are really wrong
-and what share of all mistakes that catches, plus the mistakes the model was sure of. In `review`,
-fixes are whole-word and case-insensitive, an empty right side deletes, and the result is shown for
-Enter to save.
+and what share of all mistakes that catches, plus the mistakes the model was sure of.
+
+`review` opens a WPF window (`ReviewWindow`, on its own STA thread via `ReviewWindowHost`; its list and
+saving are `ReviewSession`): every clip, oldest first, marked unreviewed, confirmed or corrected; the
+selected clip plays at once, its text shows with words under `--below` highlighted (the model loads
+in the background and each clip is scored when first shown), and an edit box holds the text to save.
+Enter saves and moves to the next unreviewed clip. It's a developer tool in the bench only: it keeps its
+own copy of the app's palette, and borrows the app's icon, dark title bar (`DarkTitleBar`) and mark
+(`TrayIconImageFactory`) to look like part of Wafl. In `review --console`, fixes are whole-word and case-insensitive, an
+empty right side deletes, and the result is shown for Enter to save.
 
 ### Tests
 

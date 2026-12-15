@@ -29,6 +29,9 @@ internal sealed record BenchOptions
 
     public bool All { get; init; }
 
+    /// <summary>For <c>review</c>: review in the terminal rather than the window.</summary>
+    public bool Console { get; init; }
+
     public static BenchOptions Parse(IReadOnlyList<string> args)
     {
         if (args.Count == 0)
@@ -50,6 +53,7 @@ internal sealed record BenchOptions
                 "--min-clips" => options with { MinClips = Number(Value(args, ref i)) },
                 "--glossary" => options with { Glossary = true },
                 "--all" => options with { All = true },
+                "--console" => options with { Console = true },
                 _ => throw new BenchUsageException($"Unknown option: {args[i]}"),
             };
         }
