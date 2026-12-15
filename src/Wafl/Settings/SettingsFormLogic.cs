@@ -160,6 +160,18 @@ internal static class SettingsFormLogic
     }
 
     /// <summary>
+    /// What Save does after writing the settings. Once GPU support has downloaded, Save restarts onto
+    /// the GPU model: the user asked for the download, and the GPU model can't be picked from the
+    /// dropdown until the runtime loads, so Save would otherwise have no way to offer that restart.
+    /// Otherwise it restarts only if <paramref name="settingsRequireRestart"/> (see
+    /// <see cref="RequiresRestart"/>).
+    /// </summary>
+    internal static SaveOutcome DecideSave(bool settingsRequireRestart, GpuSupportState? gpu) =>
+        gpu == GpuSupportState.Downloaded ? SaveOutcome.RestartOntoGpu
+        : settingsRequireRestart ? SaveOutcome.Restart
+        : SaveOutcome.Close;
+
+    /// <summary>
     /// Whether saving <paramref name="edited"/> over <paramref name="saved"/> needs an app restart to take
     /// effect. The microphone, the sounds, clip saving, update checks and starting with Windows apply
     /// live and the glossary is swapped in live, so none of them needs one; every other setting binds at startup. The saved model compares by the model it loaded, so an
@@ -235,3 +247,16 @@ internal static class SettingsFormLogic
 
 /// <summary>The settings window's GPU row: its text, button caption, and download percentage (if downloading).</summary>
 internal sealed record GpuRowView(string Text, string Button, int? Percent);
+
+/// <summary>What the settings window's Save button does once the settings are written.</summary>
+internal enum SaveOutcome
+{
+    /// <summary>Everything changed applies live: just close the window.</summary>
+    Close,
+
+    /// <summary>A change only applies at startup: restart the app.</summary>
+    Restart,
+
+    /// <summary>GPU support has downloaded: restart and switch to the GPU model.</summary>
+    RestartOntoGpu,
+}

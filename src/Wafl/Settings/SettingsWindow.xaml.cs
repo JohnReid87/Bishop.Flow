@@ -214,10 +214,15 @@ internal partial class SettingsWindow : Window
             GlossaryBox.Text, gpu: _vm.Model?.UsesGpu == true, enabled: _vm.GlossaryEnabled);
         ShowStatus();
 
-        bool restart = _vm.RequiresRestart();
-        SaveButton.Content = restart ? "Save & restart" : "Save";
-        RestartHint.Visibility = restart ? Visibility.Visible : Visibility.Hidden;
+        SaveOutcome outcome = DecideSave();
+        SaveButton.Content = outcome == SaveOutcome.Close ? "Save" : "Save & restart";
+        RestartHint.Text = outcome == SaveOutcome.RestartOntoGpu
+            ? "Wafl will restart on the GPU model."
+            : "Wafl will restart to apply this.";
+        RestartHint.Visibility = outcome == SaveOutcome.Close ? Visibility.Hidden : Visibility.Visible;
     }
+
+    private SaveOutcome DecideSave() => SettingsFormLogic.DecideSave(_vm.RequiresRestart(), _gpu?.State);
 
     /// <summary>Copies the live control values into the view-model.</summary>
     private void PushFormIntoViewModel()
@@ -236,7 +241,12 @@ internal partial class SettingsWindow : Window
     }
 
     // GpuSupport raises Changed on a background thread.
-    private void OnGpuChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(UpdateGpuRow);
+    // Refresh too: once the download finishes, Save turns into "Save & restart".
+    private void OnGpuChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
+    {
+        UpdateGpuRow();
+        Refresh();
+    });
 
     private void UpdateGpuRow()
     {
@@ -345,7 +355,7 @@ internal partial class SettingsWindow : Window
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
         PushFormIntoViewModel();
-        bool restart = _vm.RequiresRestart();
+        SaveOutcome outcome = DecideSave();
 
         if (!_vm.TrySave())
         {
@@ -354,13 +364,17 @@ internal partial class SettingsWindow : Window
             return;
         }
 
-        if (restart)
+        switch (outcome)
         {
-            RestartRequested?.Invoke(this, EventArgs.Empty);
-        }
-        else
-        {
-            Close();
+            case SaveOutcome.RestartOntoGpu:
+                GpuRestartRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case SaveOutcome.Restart:
+                RestartRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            default:
+                Close();
+                break;
         }
     }
 

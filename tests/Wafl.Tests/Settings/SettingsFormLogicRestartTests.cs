@@ -26,6 +26,31 @@ public class SettingsFormLogicRestartTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DecideSave_GpuSupportDownloaded_RestartsOntoTheGpu(bool settingsRequireRestart)
+    {
+        SettingsFormLogic.DecideSave(settingsRequireRestart, GpuSupportState.Downloaded)
+            .Should().Be(SaveOutcome.RestartOntoGpu);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Checking")]
+    [InlineData("NoNvidiaGpu")]
+    [InlineData("Active")]
+    [InlineData("Available")]
+    [InlineData("Downloading")]
+    [InlineData("Failed")]
+    public void DecideSave_GpuNotWaitingOnARestart_FollowsTheSettings(string? state)
+    {
+        GpuSupportState? gpu = state is null ? null : Enum.Parse<GpuSupportState>(state);
+
+        SettingsFormLogic.DecideSave(true, gpu).Should().Be(SaveOutcome.Restart);
+        SettingsFormLogic.DecideSave(false, gpu).Should().Be(SaveOutcome.Close);
+    }
+
+    [Theory]
     [InlineData("Checking")]
     [InlineData("NoNvidiaGpu")]
     [InlineData("Active")]

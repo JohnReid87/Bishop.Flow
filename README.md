@@ -59,8 +59,9 @@ On startup the app logs what the model loaded on — `Parakeet inference backend
 On a PC with an NVIDIA graphics card, **Settings → Speech model** offers **Download GPU support**:
 a one-off 2.2 GB download of NVIDIA's CUDA 13 runtime, cuBLAS and cuDNN 9, and sherpa-onnx's CUDA
 build, each fetched from its publisher and checked against a pinned size and SHA-256. It downloads
-in the background, showing its speed and time left (closing Settings doesn't stop it), then **Restart now** switches to the GPU
-model, which downloads its own 2.5 GB on first start. The runtime is kept in
+in the background, showing its speed and time left (closing Settings doesn't stop it), then **Restart now** (or **Save & restart**,
+which also keeps any other changes in the window) switches to the GPU model, which downloads its own
+2.5 GB on first start. The runtime is kept in
 `%LOCALAPPDATA%\Wafl\gpu-runtime\`, so reinstalling the app doesn't lose it. If it fails
 to load, the app logs why and runs on the CPU. See the GPU notes in [`CONTEXT.md`](./CONTEXT.md).
 
