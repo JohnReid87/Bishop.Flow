@@ -5,6 +5,8 @@ GitHub release notes.
 
 ## Unreleased
 
+## 0.3.0 (15 Dec 2026)
+
 - **Add replacement…** in the tray menu opens the Words tab with your last dictation's words: click
   the one Wafl got wrong to start a replacement for it.
 - **Suggested replacements.** Wafl notices words it keeps being unsure of, usually names and jargon it
