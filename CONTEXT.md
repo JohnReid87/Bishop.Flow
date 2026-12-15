@@ -288,6 +288,16 @@ empty right side deletes, and the result is shown for Enter to save.
   spike was seen at 60 s. Splitting long clips into ≤60 s chunks would bound it, and would speed up
   the CPU model too. **Shelved (Dec 2026):** with hold-to-talk, dictations rarely pass 20–30 s, and
   never 60 s in practice. Revisit if the app gains a tap-to-start mode or users who dictate at length.
+- **Transcribing while still talking, and tap to start / tap to stop.** Transcribing in chunks during
+  the recording, so long dictations paste as soon as the key is let go; and a toggle mode for long
+  dictation, which would need the chunking (CPU wait and the GPU memory spike above grow with
+  length). Chunks cost accuracy: a word cut at a boundary is garbled, and the model loses the
+  context across it (split in pauses, and measure on saved clips with the bench, before trusting it).
+  **Shelved for the GPU (Dec 2026):** 179 clips, median 5.7 s, 90% under 19 s, longest 42 s; the GPU
+  model transcribed them in a median 0.15 s and at most 0.39 s (a 40 s clip), so there's nothing
+  to save. **Open for the CPU:** only 7 CPU clips so far, the slowest 1.2 s for 24 s of speech. The
+  owner is saving clips at work (Core Ultra 9 285, CPU model) to see whether long dictations there
+  wait long enough to be worth it; decide from those.
 - **Replacement suggestions from the model's confidence (built Dec 2026; see Architecture).** The aim:
   learn which words Wafl keeps getting wrong without watching what the user types afterwards.
   sherpa-onnx 2.0.4's C# `OfflineRecognizerResult` doesn't expose per-token log-probabilities, but
