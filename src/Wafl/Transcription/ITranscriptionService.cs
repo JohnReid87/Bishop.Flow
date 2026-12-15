@@ -15,4 +15,10 @@ internal interface ITranscriptionService
 
     /// <summary>Transcribes <paramref name="wav"/>, returning the text or <c>null</c> when not ready or on failure.</summary>
     Task<string?> TranscribeAsync(byte[] wav);
+
+    /// <summary>
+    /// How sure the model was of each word of the last transcription, or <c>null</c> if it's no longer
+    /// held (each transcription can be read once). Called after the paste, off the dictation path.
+    /// </summary>
+    IReadOnlyList<ScoredWord>? TakeLastWords();
 }

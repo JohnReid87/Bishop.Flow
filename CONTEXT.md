@@ -78,6 +78,20 @@ One dictation, end to end:
    pasted, for Copy last transcription and Win+Alt+V) and `LastRawTranscription` (the model's text,
    which the tray's Add replacement… offers on the Words tab through `ReplacementWordPicker`, since
    that's what a rule's Replace side is matched against).
+   **Replacement suggestions run after the paste, never before it.** `ParakeetTranscriptionService`
+   keeps each dictation's decoded `OfflineStream` instead of disposing it (under the transcribe lock;
+   a glossary swap or Dispose drops it, since it belongs to the old recognizer). After `Inject` (and
+   the clip recorder), and only while **Suggest replacements** is on, the pipeline hands
+   `TakeLastWords` to `IUnsureWordRecorder.RecordAsync`, which calls it on a pool thread: reading the
+   native JSON (`SherpaResultJson`, `WordConfidence`), counting, the spell check and the save all
+   happen there. `Suggestions/`: `UnsureWordRules` is the pure rule (under 70% in ≥2 dictations and
+   ≥half its uses; a word is only stored once it's been unsure, and its sure uses are counted from
+   then; capped at 1,000 words, least recently seen first); `ReplacementSuggestions` holds
+   `unsure-words.json` in `%LOCALAPPDATA%\Wafl\suggestions`, spell-checks a word once, when it first
+   meets the counts (`WindowsDictionary`, COM, created on the pool thread), and raises
+   `SuggestionAdded` once per word for the app's balloon. What replacements and the glossary already
+   cover is read live, so it's filtered out of `Current()` for the Words tab rather than stored.
+   Words are dictation content: log them at Debug at most.
 4. **Injection** (`Injection/`) — `TextInjector` pastes via clipboard + synthesised Ctrl+V and
    restores the clipboard; terminals (Windows Terminal, conhost) get the text typed as Unicode
    keystrokes instead, since they don't bind Ctrl+V. Clipboard writes carry the
@@ -90,8 +104,9 @@ Around it: `Tray/` (icon state machine, menu, balloons — each service reports 
 `TrayIconStateMachine.CreateSource()` and the highest-priority state wins, so an overlapping
 recording isn't hidden by a transcription going idle), `Overlay/` (the pulsing recording dot at
 the cursor), `Settings/` (JSON-persisted settings, glossary and replacements, the settings window —
-General and Words tabs, the hidden page kept `Hidden` rather than `Collapsed` so the window sizes to
-the taller one — and its view-model), `Infrastructure/` (paths, Serilog, single-instance mutex, fatal-exception handler,
+General and Words tabs in one resizable window whose page scrolls as a whole: the lists inside have
+no height caps or scrollers of their own, since an inner ScrollViewer swallows the mouse wheel — and
+its view-model), `Infrastructure/` (paths, Serilog, single-instance mutex, fatal-exception handler,
 P-core detection), `Input/GlobalHotkey` (the Win+Alt+V "paste last transcript" chord), and
 `Clips/` (opt-in saving of dictation clips for benchmarking: `DictationPipeline` hands each finished
 dictation to `ClipRecorder` after the paste, which writes a `.wav` + `.json` pair through
@@ -178,8 +193,9 @@ the corrected text. For comparing other engines, the `spike/asr-models` branch h
 `spikes/AsrBench` and `FINDINGS.md` (LibriSpeech results that led to Parakeet).
 
 `uncertain` scores each word with the model's confidence (`ParakeetTranscriptionService.TranscribeScoredAsync`,
-`WordConfidence`) and lists the words the planned replacement suggestions would offer: under
-`--below` (70%) in `--min-clips` (2) clips and in half their uses. Over reviewed clips it also shows,
+`WordConfidence`) and lists the words replacement suggestions would offer: under `--below` (70%) in
+`--min-clips` (2) clips and in half their uses, real words left out. It's the app's rule
+(`UnsureWordRules`) with the thresholds open to tuning; change both together. Over reviewed clips it also shows,
 for each threshold from 50% to 90%, how many words are flagged, how many of those are really wrong
 and what share of all mistakes that catches, plus the mistakes the model was sure of.
 
@@ -276,38 +292,25 @@ empty right side deletes, and the result is shown for Enter to save.
   spike was seen at 60 s. Splitting long clips into ≤60 s chunks would bound it, and would speed up
   the CPU model too. **Shelved (Dec 2026):** with hold-to-talk, dictations rarely pass 20–30 s, and
   never 60 s in practice. Revisit if the app gains a tap-to-start mode or users who dictate at length.
-- **Suggesting replacements from the model's confidence (spiked 15 Dec 2026, not built).** The aim:
-  learn which words Wafl keeps getting wrong without watching what the user types afterwards, and
-  offer them as replacements on the Words tab (when the user looks, or one quiet notification),
-  never on the dictation path. sherpa-onnx 2.0.4's C# `OfflineRecognizerResult` doesn't expose
-  per-token log-probabilities, but the native result has them: `SherpaOnnxGetOfflineStreamResultAsJson(stream.Handle)`
-  (free with `SherpaOnnxDestroyOfflineStreamResultJson`) returns JSON whose `ys_log_probs` is filled
-  for Parakeet under both greedy and modified beam search. `SherpaResultJson` makes that call; the
-  GPU runtime's DLL resolver covers Wafl's assembly too, so it reaches the same native library as the
-  recognizer. `bench.ps1 uncertain` runs the whole analysis. A word's confidence = exp(min log-prob of
-  its pieces), **skipping punctuation pieces** (the model is often unsure of a full stop, not the
-  word). On 152 real clips (CPU model, ~3,000 words), 158 words fell under 70%; keeping only words
-  under 70% in **≥2 different clips and in ≥50% of their uses** left five, mostly real misses
-  (UberP, Flocal, Blabbed, realizing, F) with no everyday words. One-offs near the top were also real
-  (clawed→Claude 32%, VeloPack 48%, FlowC 51%) and would recur with use. That spike ran the CPU
-  model; on the GPU model (154 of the 161 clips were dictated on it) `bench.ps1 uncertain` suggests
-  only UberP, realizing and F, so the two models' confidence differs and thresholds should be tuned
-  on the model in use. Reviewing 65 clips found only 4 real mistakes (the model is very accurate on
-  the owner's speech; made-up and mumbled words were deliberately left uncorrected), and showed most
-  low-confidence words are right (63 under 70%, 3 wrong), so a confidence threshold alone is noise.
-  **Leaving out real words fixes that:** the misses worth a replacement are the model's invented
-  spellings of the user's own jargon and names, so `uncertain` drops suggestions the Windows spell
-  checker (offline, the user's language, `WindowsDictionary`) accepts, and single letters. On 167
-  clips that left UberP alone at the default rule (realizing and F dropped, both right). With
-  `--min-clips 1` it cut 69 one-off candidates to 8, nearly all invented spellings of names and
-  jargon (VeloPack, UberP, an email address, brainstormed product names), with 61 real words left out.
-  Next: build the suggestions with this filter (see the agreed defaults: on by default, one quiet
-  notification per new word, Add/Dismiss on the Words tab). Limit: confident mistakes
-  are invisible — "NuGet" heard as "new get" scored ~92%, while "Roslin" (Roslyn) scored 54%; that's
-  what Add replacement… is for. Not yet measured: recall against reviewed clips (none were reviewed
-  at the time — `bench.ps1 review` some first), and the extra call's cost (it only reads the finished
-  result, so expected negligible). Storing it would mean keeping flagged words and counts on disk,
-  opt-in like clip saving.
+- **Replacement suggestions from the model's confidence (built Dec 2026; see Architecture).** The aim:
+  learn which words Wafl keeps getting wrong without watching what the user types afterwards.
+  sherpa-onnx 2.0.4's C# `OfflineRecognizerResult` doesn't expose per-token log-probabilities, but
+  the native result has them: `SherpaOnnxGetOfflineStreamResultAsJson(stream.Handle)` (free with
+  `SherpaOnnxDestroyOfflineStreamResultJson`) returns JSON whose `ys_log_probs` is filled for Parakeet
+  under both greedy and modified beam search; the GPU runtime's DLL resolver covers Wafl's assembly
+  too, so it reaches the same native library as the recognizer. A word's confidence = exp(min
+  log-prob of its pieces), **skipping punctuation pieces** (the model is often unsure of a full stop,
+  not the word). Findings behind the rule: on 152 clips (CPU model) 158 words fell under 70%, and
+  requiring **≥2 clips and ≥50% of uses** left five, mostly real misses. Reviewing 65 clips found
+  only 4 real mistakes and showed most low-confidence words are right (63 under 70%, 3 wrong), so
+  the threshold alone is noise; **leaving out words the Windows spell checker accepts** fixes that,
+  since the misses worth a replacement are invented spellings of the user's own jargon and names. On
+  167 clips that left UberP alone at the default rule; with `--min-clips 1`, 69 one-off candidates
+  became 8, nearly all invented spellings (VeloPack, UberP, brainstormed product names). CPU and GPU
+  models' confidence differs (the GPU model flagged fewer), so retune on the model in use. Limits:
+  confident mistakes are invisible ("NuGet" heard as "new get" scored ~92%; that's what Add
+  replacement… is for), and a jargon word split in two ("Velo pack") is two real words, so it's
+  never suggested. Next: watch what it suggests in everyday use before tuning further.
 - Saved clips plus `bench.ps1` give a test set of real dictation. Use it to measure a cheaper GPU
   glossary, and any later model or decoding change, before and after.
 

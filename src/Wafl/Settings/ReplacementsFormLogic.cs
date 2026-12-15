@@ -145,6 +145,13 @@ internal static class ReplacementsFormLogic
         return $"{rules}. They cost no time.{ignored}";
     }
 
+    /// <summary>The status line under the suggestions: off, nothing yet, or how many.</summary>
+    internal static string DescribeSuggestions(int count, bool enabled) =>
+        !enabled ? "Suggestions are off."
+        : count == 0 ? "Nothing to suggest yet."
+        : count == 1 ? "1 suggestion."
+        : $"{count} suggestions.";
+
     private static string CollapseSpaces(string text) =>
         string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }

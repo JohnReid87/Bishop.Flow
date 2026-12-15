@@ -3,16 +3,24 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Serilog;
 
-namespace Wafl.Bench;
+namespace Wafl.Suggestions;
+
+/// <summary>Whether a word is spelled as a real word.</summary>
+internal interface IWordDictionary
+{
+    /// <summary>Whether <paramref name="word"/> (one word, as written) has no spelling error.</summary>
+    bool IsWord(string word);
+}
 
 /// <summary>
-/// Whether a word is spelled as a real word, by the Windows spell checker (the one Windows' own text
-/// boxes use, offline, including words the user has added to its dictionary). For trying the rule that
-/// a replacement is never suggested for a correctly spelled word: the model's misses worth replacing are
-/// its invented spellings of jargon (UberP), not dictionary words it was merely unsure of.
+/// The Windows spell checker (the one Windows' own text boxes use, offline, including words the user
+/// has added to its dictionary). Replacement suggestions leave out words it accepts: the model's misses
+/// worth replacing are its invented spellings of jargon (UberP), not real words it was merely unsure of.
 /// </summary>
+/// <remarks>Its COM objects are created and used on thread-pool threads only (see
+/// <see cref="ReplacementSuggestions"/>), never the UI thread.</remarks>
 [ExcludeFromCodeCoverage]
-internal sealed class WindowsDictionary : IDisposable
+internal sealed class WindowsDictionary : IWordDictionary, IDisposable
 {
     private const int SFalse = 1;
 
@@ -53,7 +61,7 @@ internal sealed class WindowsDictionary : IDisposable
         return null;
     }
 
-    /// <summary>Whether <paramref name="word"/> (one word, as written) has no spelling error.</summary>
+    /// <inheritdoc />
     public bool IsWord(string word)
     {
         IEnumSpellingError errors = _checker!.Check(word);

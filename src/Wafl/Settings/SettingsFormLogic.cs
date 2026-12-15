@@ -179,8 +179,8 @@ internal static class SettingsFormLogic
     /// <summary>
     /// Whether saving <paramref name="edited"/> over <paramref name="saved"/> needs an app restart to take
     /// effect. The microphone, the sounds, clip saving, update checks and starting with Windows apply
-    /// live, the glossary is swapped in live and replacements are read on each dictation, so none of
-    /// them needs one; every other setting binds at startup. The saved model compares by the model it loaded, so an
+    /// live, the glossary is swapped in live and replacements and suggestions are read on each
+    /// dictation, so none of them needs one; every other setting binds at startup. The saved model compares by the model it loaded, so an
     /// unset or retired saved id doesn't call for a restart when the form shows that model unchanged.
     /// </summary>
     internal static bool RequiresRestart(AppSettings saved, AppSettings edited) =>
@@ -193,6 +193,7 @@ internal static class SettingsFormLogic
             CheckForUpdates = edited.CheckForUpdates,
             GlossaryEnabled = edited.GlossaryEnabled,
             ReplacementsEnabled = edited.ReplacementsEnabled,
+            SuggestReplacements = edited.SuggestReplacements,
             Model = SpeechModels.FromId(saved.Model).Id,
         } != edited;
 
@@ -221,7 +222,8 @@ internal static class SettingsFormLogic
         PttMouseButton? mouseButton = null, HotkeyChord? pasteHotkey = null, bool pasteHotkeyCleared = false,
         bool glossaryEnabled = AppSettings.DefaultGlossaryEnabled, bool? playSounds = null,
         bool? saveClips = null, bool? startWithWindows = null, bool? checkForUpdates = null,
-        bool replacementsEnabled = AppSettings.DefaultReplacementsEnabled)
+        bool replacementsEnabled = AppSettings.DefaultReplacementsEnabled,
+        bool suggestReplacements = AppSettings.DefaultSuggestReplacements)
     {
         int minClipMs = int.TryParse(minClipText, out int parsed) && parsed >= 0
             ? parsed
@@ -248,6 +250,7 @@ internal static class SettingsFormLogic
             CpuInferenceThreads = cpuThreads,
             GlossaryEnabled = glossaryEnabled,
             ReplacementsEnabled = replacementsEnabled,
+            SuggestReplacements = suggestReplacements,
             PasteLastTranscriptHotkey = pasteHotkeyCleared
                 ? string.Empty
                 : (pasteHotkey ?? HotkeyChord.DefaultPasteLastTranscript).ToString(),

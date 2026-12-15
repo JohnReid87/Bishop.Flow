@@ -4,6 +4,7 @@ using Wafl.Injection;
 using Wafl.Input;
 using Wafl.Pipeline;
 using Wafl.Settings;
+using Wafl.Suggestions;
 using Wafl.Transcription;
 using Serilog;
 using Serilog.Core;
@@ -128,6 +129,41 @@ public class DictationPipelineTests
         pipeline.LastTranscription.Should().Be("moving to wafl");
         pipeline.LastRawTranscription.Should().Be("Moving to Waffle.");
         clips.Transcript.Should().Be("Moving to Waffle.");
+    }
+
+    [Fact]
+    public async Task ProcessCapture_RecordsUnsureWordsAfterThePaste_ReadingThemOnlyInTheRecorder()
+    {
+        ScoredWord[] words = [new("UberP", 0.4)];
+        var transcription = new FakeTranscription { IsReady = true, Result = "UberP inbox.", LastWords = words };
+        var injector = new FakeInjector();
+        var recorder = new FakeUnsureWordRecorder(injector, transcription);
+        using var pipeline = new DictationPipeline(
+            new FakeCapture(), transcription, injector, DiscordModeOff, DiscordForeground, unsureWords: recorder);
+
+        await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: false);
+
+        recorder.InjectedBeforeRecording.Should().BeTrue();
+        // The pipeline passes the reader along rather than reading the words itself before the paste.
+        recorder.ReadBeforeRecordAsync.Should().BeFalse();
+        recorder.Recorded.Should().BeSameAs(words);
+    }
+
+    [Theory]
+    [InlineData(false, "text")]
+    [InlineData(true, null)]
+    public async Task ProcessCapture_SkipsUnsureWords_WhenOffOrNothingWasTranscribed(bool enabled, string? result)
+    {
+        var transcription = new FakeTranscription { IsReady = true, Result = result };
+        var injector = new FakeInjector();
+        var recorder = new FakeUnsureWordRecorder(injector, transcription) { IsEnabled = enabled };
+        using var pipeline = new DictationPipeline(
+            new FakeCapture(), transcription, injector, DiscordModeOff, DiscordForeground, unsureWords: recorder);
+
+        await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: false);
+
+        recorder.Recorded.Should().BeNull();
+        transcription.TakeLastWordsCalls.Should().Be(0);
     }
 
     [Fact]
@@ -620,6 +656,17 @@ public class DictationPipelineTests
 
             return Result;
         }
+
+        // What TakeLastWords hands over, and how many times it was asked.
+        public IReadOnlyList<ScoredWord>? LastWords { get; set; }
+
+        public int TakeLastWordsCalls { get; private set; }
+
+        public IReadOnlyList<ScoredWord>? TakeLastWords()
+        {
+            TakeLastWordsCalls++;
+            return LastWords;
+        }
     }
 
     private sealed class FakeInjector : ITextInjector
@@ -627,6 +674,25 @@ public class DictationPipelineTests
         public List<string?> Injected { get; } = [];
 
         public void Inject(string? text) => Injected.Add(text);
+    }
+
+    private sealed class FakeUnsureWordRecorder(FakeInjector injector, FakeTranscription transcription) : IUnsureWordRecorder
+    {
+        public bool IsEnabled { get; set; } = true;
+
+        public IReadOnlyList<ScoredWord>? Recorded { get; private set; }
+
+        public bool InjectedBeforeRecording { get; private set; }
+
+        public bool ReadBeforeRecordAsync { get; private set; }
+
+        public Task RecordAsync(Func<IReadOnlyList<ScoredWord>?> readWords)
+        {
+            ReadBeforeRecordAsync = transcription.TakeLastWordsCalls > 0;
+            InjectedBeforeRecording = injector.Injected.Count == 1;
+            Recorded = readWords();
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeClipRecorder(FakeInjector injector) : IClipRecorder

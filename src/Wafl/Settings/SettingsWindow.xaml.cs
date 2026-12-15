@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using Wafl.Audio;
 using Wafl.Clips;
 using Wafl.Infrastructure;
+using Wafl.Suggestions;
 using Wafl.Transcription;
 
 namespace Wafl.Settings;
@@ -46,6 +47,10 @@ internal partial class SettingsWindow : Window
     // GPU acceleration on offer, or null before the app has set it up (the GPU row stays hidden).
     private readonly GpuSupport? _gpu;
 
+    // Replacement suggestions, or null when the dictation graph isn't up (the section shows none).
+    private readonly ReplacementSuggestions? _suggestions;
+    private readonly ObservableCollection<ReplacementSuggestion> _suggestionRows = [];
+
     // The model the running app loaded (the open-time setting), so the status line can say when the
     // dropdown has moved to a different model that only loads after a restart.
     private readonly ParakeetModel _runningModel;
@@ -82,8 +87,10 @@ internal partial class SettingsWindow : Window
         Task<string> backendResolved,
         ClipLibrary? clips,
         GpuSupport? gpu,
+        ReplacementSuggestions? suggestions,
         bool updatesSupported)
     {
+        _suggestions = suggestions;
         _vm = new SettingsViewModel(settings, store, glossaryStore, replacementsStore);
         _clips = clips;
         _gpu = gpu;
@@ -91,6 +98,9 @@ internal partial class SettingsWindow : Window
         _vm.SettingsSaved += (_, e) => SettingsSaved?.Invoke(this, e);
 
         InitializeComponent();
+        // Opens at its designed height, or the screen's working area on a smaller display; it's
+        // resizable, and the page scrolls when it doesn't all fit.
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height - 40);
         _runningStatusBrush = StatusDot.Fill;
 
         // The status starts at "Loading…" (set in XAML) and updates in place once warm-up resolves, so
@@ -144,6 +154,10 @@ internal partial class SettingsWindow : Window
 
         ReplacementsList.ItemsSource = _replacementRows;
         UseReplacementsCheck.IsChecked = settings.ReplacementsEnabled;
+
+        SuggestReplacementsCheck.IsChecked = settings.SuggestReplacements;
+        SuggestionsList.ItemsSource = _suggestionRows;
+        LoadSuggestions();
 
         GeneralTab.IsChecked = true;
 
@@ -238,8 +252,9 @@ internal partial class SettingsWindow : Window
         }
 
         bool words = WordsTab.IsChecked == true;
-        GeneralPage.Visibility = words ? Visibility.Hidden : Visibility.Visible;
-        WordsPage.Visibility = words ? Visibility.Visible : Visibility.Hidden;
+        GeneralPage.Visibility = words ? Visibility.Collapsed : Visibility.Visible;
+        WordsPage.Visibility = words ? Visibility.Visible : Visibility.Collapsed;
+        PageScroll.ScrollToTop();
     }
 
     /// <summary>Adds an empty row and puts the cursor in its Replace box.</summary>
@@ -295,6 +310,68 @@ internal partial class SettingsWindow : Window
         _pickedRow = current;
         Refresh();
         FocusRowBox(current, with: true);
+    }
+
+    private void LoadSuggestions()
+    {
+        _suggestionRows.Clear();
+        foreach (ReplacementSuggestion suggestion in _suggestions?.Current() ?? [])
+        {
+            _suggestionRows.Add(suggestion);
+        }
+
+        ForgetUnsureWordsButton.IsEnabled = _suggestions is not null;
+    }
+
+    /// <summary>
+    /// Adds a replacement row for the suggested word (reusing an empty last row) with the cursor in its
+    /// With box. Once saved, the replacement covers the word and it isn't suggested again.
+    /// </summary>
+    private void AddSuggestion_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not ReplacementSuggestion suggestion)
+        {
+            return;
+        }
+
+        ReplacementRow row = _replacementRows.LastOrDefault() is { Replace.Length: 0, With.Length: 0 } empty
+            ? empty
+            : new ReplacementRow();
+        if (!_replacementRows.Contains(row))
+        {
+            _replacementRows.Add(row);
+        }
+
+        row.Replace = suggestion.Spelling;
+        _suggestionRows.Remove(suggestion);
+        Refresh();
+        FocusRowBox(row, with: true);
+    }
+
+    private void DismissSuggestion_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is ReplacementSuggestion suggestion)
+        {
+            _suggestions?.Dismiss(suggestion.Key);
+            _suggestionRows.Remove(suggestion);
+            Refresh();
+        }
+    }
+
+    private void ForgetUnsureWords_Click(object sender, RoutedEventArgs e)
+    {
+        MessageBoxResult answer = MessageBox.Show(
+            this,
+            "Forget every word Wafl has kept count of, including suggestions you've dismissed? This can't be undone.",
+            "Wafl",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Warning);
+        if (answer == MessageBoxResult.OK)
+        {
+            _suggestions?.Clear();
+            LoadSuggestions();
+            Refresh();
+        }
     }
 
     /// <summary>Puts the cursor in <paramref name="row"/>'s Replace or With box, once it's laid out.</summary>
@@ -357,6 +434,8 @@ internal partial class SettingsWindow : Window
             GlossaryBox.Text, gpu: _vm.Model?.UsesGpu == true, enabled: _vm.GlossaryEnabled);
         ReplacementsHint.Text = ReplacementsFormLogic.DescribeHint(_vm.ReplacementRows, _vm.ReplacementsEnabled);
         ReplacementsHeader.Visibility = _replacementRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SuggestionsHint.Text = ReplacementsFormLogic.DescribeSuggestions(_suggestionRows.Count, _vm.SuggestReplacements);
+        SuggestionsBox.Visibility = _vm.SuggestReplacements && _suggestionRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         ShowStatus();
 
         SaveOutcome outcome = DecideSave();
@@ -385,6 +464,7 @@ internal partial class SettingsWindow : Window
         _vm.GlossaryText = GlossaryBox.Text;
         _vm.GlossaryEnabled = UseGlossaryCheck.IsChecked == true;
         _vm.ReplacementsEnabled = UseReplacementsCheck.IsChecked == true;
+        _vm.SuggestReplacements = SuggestReplacementsCheck.IsChecked == true;
         _vm.ReplacementRows = [.. _replacementRows.Select(row => new ReplacementRule(row.Replace, row.With))];
     }
 

@@ -89,6 +89,8 @@ public class AppBootstrapperTests
             Received.Add(wav);
             return Task.FromResult(Result);
         }
+
+        public IReadOnlyList<ScoredWord>? TakeLastWords() => null;
     }
 
     private sealed class FakeInjector : ITextInjector

@@ -8,6 +8,7 @@ using Wafl.Overlay;
 using Wafl.Pipeline;
 using Wafl.Settings;
 using Wafl.Startup;
+using Wafl.Suggestions;
 using Wafl.Transcription;
 using Wafl.Tray;
 using Serilog;
@@ -62,6 +63,9 @@ internal partial class App : Application
     private Glossary _glossary = new();
     private ReplacementsStore? _replacementsStore;
     private Replacements _replacements = new();
+
+    // Replacement suggestions: counts the words the model is unsure of, after each paste.
+    private ReplacementSuggestions? _suggestions;
 
     // The compiled rules the pipeline applies, rebuilt whenever they're saved. Read on the
     // transcription thread; swapped whole (a reference write), so a dictation sees old or new rules.
@@ -381,6 +385,13 @@ internal partial class App : Application
     {
         var injector = new TextInjector(Dispatcher, _spacing);
         _injector = injector;
+        // What replacements and the glossary already cover is read fresh, so a save applies at once.
+        _suggestions = new ReplacementSuggestions(
+            paths.SuggestionsDirectory,
+            () => _settings.SuggestReplacements,
+            () => UnsureWordRules.Covered(_replacements.Rules.Select(rule => rule.Replace), _glossary.Terms),
+            WindowsDictionary.Open);
+        _suggestions.SuggestionAdded += OnSuggestionAdded;
         _services = AppBootstrapper.Build(
             TrayState,
             paths,
@@ -392,7 +403,8 @@ internal partial class App : Application
             () => ForegroundWindow.IsDiscord(ForegroundWindow.ProcessName()),
             () => _settings.SaveClips,
             () => _settings.GlossaryEnabled,
-            () => _settings.ReplacementsEnabled ? _replacer : TranscriptReplacer.None);
+            () => _settings.ReplacementsEnabled ? _replacer : TranscriptReplacer.None,
+            _suggestions);
 
         _audioCapture = _services.Capture;
         _audioCapture.MicrophoneUnavailable += OnMicrophoneUnavailable;
@@ -610,6 +622,15 @@ internal partial class App : Application
 
     // Shown on every silent recording, not rate-limited: nothing was pasted, so each press deserves to
     // say why. Worded for both causes: a muted mic, or a press with nothing said.
+    /// <summary>
+    /// Says, once per word, that a replacement is suggested for a word the model keeps being unsure of.
+    /// Raised on a background thread after a paste; BeginInvoke so it never waits on the UI thread.
+    /// </summary>
+    private void OnSuggestionAdded(object? sender, string spelling) =>
+        Dispatcher.BeginInvoke(() => _tray?.ShowBalloon(
+            "Wafl",
+            $"Wafl keeps being unsure of \"{spelling}\". There's a suggested replacement for it in Settings, on the Words tab."));
+
     private void OnSilentRecording(object? sender, EventArgs e) =>
         // Raised on the capture thread; BeginInvoke so it never waits on the UI thread.
         Dispatcher.BeginInvoke(() => _tray?.ShowBalloon(
@@ -670,7 +691,7 @@ internal partial class App : Application
             _transcription?.BackendDescription ?? new TaskCompletionSource<string>().Task;
         _settingsWindow = new SettingsWindow(
             _settings, _settingsStore, _glossary, _glossaryStore, _replacements, _replacementsStore,
-            backendResolved, _services?.Clips, _gpuSupport,
+            backendResolved, _services?.Clips, _gpuSupport, _suggestions,
             _updates?.IsSupported ?? false);
         // Release the paste chord while Settings is open so its capture box can receive that chord,
         // and take it back when the window closes.

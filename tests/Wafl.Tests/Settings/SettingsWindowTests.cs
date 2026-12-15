@@ -159,6 +159,17 @@ public class SettingsWindowTests
             .ReplacementsEnabled.Should().Be(enabled);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildSettings_CarriesTheSuggestionsToggleThrough(bool enabled)
+    {
+        SettingsFormLogic.BuildSettings(
+                0x5C, null, "300", true, null, discordModeEnabled: false, cpuThreadsText: "0",
+                suggestReplacements: enabled)
+            .SuggestReplacements.Should().Be(enabled);
+    }
+
     private static AppSettings BuildWithDefaults(
         int pttKey = 0x5C,
         ParakeetModel? model = null,

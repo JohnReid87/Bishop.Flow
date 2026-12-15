@@ -59,4 +59,13 @@ public class ReplacementsFormLogicTests
         ReplacementsFormLogic.DescribeHint([new("a", ""), new("", "b")], enabled: true)
             .Should().Be("Add a word as Wafl writes it, and what to write instead. 2 rows are missing a side and are ignored.");
     }
+
+    [Theory]
+    [InlineData(0, false, "Suggestions are off.")]
+    [InlineData(3, false, "Suggestions are off.")]
+    [InlineData(0, true, "Nothing to suggest yet.")]
+    [InlineData(1, true, "1 suggestion.")]
+    [InlineData(2, true, "2 suggestions.")]
+    public void DescribeSuggestions_SaysWhetherThereAreAny(int count, bool enabled, string expected) =>
+        ReplacementsFormLogic.DescribeSuggestions(count, enabled).Should().Be(expected);
 }

@@ -52,6 +52,29 @@ public sealed class ParakeetRealModelTests : IDisposable
     }
 
     [Fact]
+    public async Task TakeLastWords_ScoresTheLastTranscriptionOnce_AndNotAcrossAGlossarySwap()
+    {
+        AppPaths paths = LinkInstalledModel(ParakeetModel.Cpu);
+        byte[] clip = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Assets", "nuget-roslyn.wav"));
+        using var service = new ParakeetTranscriptionService(new NullStatusReporter(), paths, ParakeetModel.Cpu, 4);
+        await service.WarmUpAsync().WaitAsync(Timeout, TestContext.Current.CancellationToken);
+        service.TakeLastWords().Should().BeNull(); // nothing transcribed yet
+
+        string? text = await service.TranscribeAsync(clip);
+        IReadOnlyList<ScoredWord>? words = service.TakeLastWords();
+
+        words.Should().NotBeNullOrEmpty();
+        string.Join(" ", words!.Select(word => word.Text)).Should().Be(text!.TrimEnd('.'));
+        words.Should().OnlyContain(word => word.Confidence > 0 && word.Confidence <= 1);
+        service.TakeLastWords().Should().BeNull(); // read once
+
+        // A glossary swap disposes the recognizer the kept decode belongs to, so it's let go too.
+        await service.TranscribeAsync(clip);
+        (await service.SetGlossaryAsync(["NuGet"]).WaitAsync(Timeout, TestContext.Current.CancellationToken)).Should().BeTrue();
+        service.TakeLastWords().Should().BeNull();
+    }
+
+    [Fact]
     public async Task GpuModel_TranscribesOnCuda_WithAndWithoutTheGlossary()
     {
         Assert.SkipUnless(GpuRuntime.IsAvailable, "The GPU runtime isn't active in the test process.");

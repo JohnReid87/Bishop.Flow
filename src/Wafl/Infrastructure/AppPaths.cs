@@ -71,6 +71,12 @@ internal sealed class AppPaths
     public string ClipsDirectory => Path.Combine(LocalRoot, "clips");
 
     /// <summary>
+    /// Holds the words the speech model has been unsure of, for replacement suggestions (see
+    /// <see cref="Suggestions.ReplacementSuggestions"/>). Created on the first save.
+    /// </summary>
+    public string SuggestionsDirectory => Path.Combine(LocalRoot, "suggestions");
+
+    /// <summary>
     /// Holds the downloaded NVIDIA GPU runtime, one folder per build (see
     /// <see cref="Transcription.GpuRuntime"/>). Outside the install folder, so app updates keep it.
     /// </summary>

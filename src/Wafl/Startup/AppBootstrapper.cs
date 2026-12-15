@@ -4,6 +4,7 @@ using Wafl.Infrastructure;
 using Wafl.Injection;
 using Wafl.Pipeline;
 using Wafl.Settings;
+using Wafl.Suggestions;
 using Wafl.Transcription;
 using Wafl.Tray;
 
@@ -38,7 +39,8 @@ internal static class AppBootstrapper
         Func<bool> isDiscordForeground,
         Func<bool> isSaveClipsEnabled,
         Func<bool> isGlossaryEnabled,
-        Func<TranscriptReplacer> replacements)
+        Func<TranscriptReplacer> replacements,
+        IUnsureWordRecorder? unsureWords = null)
     {
         // Reads the saved device fresh on each Start so a device change applies on the next recording.
         var capture = new AudioCaptureService(
@@ -61,7 +63,8 @@ internal static class AppBootstrapper
             transcription.BackendDescription, isGlossaryEnabled);
 
         DictationPipeline pipeline = AssemblePipeline(
-            capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground, clipRecorder, replacements);
+            capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground, clipRecorder, replacements,
+            unsureWords);
 
         return new AppServices(capture, transcription, pipeline, clips);
     }
@@ -98,6 +101,7 @@ internal static class AppBootstrapper
         Func<bool> isDiscordModeEnabled,
         Func<bool> isDiscordForeground,
         IClipRecorder? clipRecorder = null,
-        Func<TranscriptReplacer>? replacements = null) =>
-        new(capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground, clipRecorder, replacements);
+        Func<TranscriptReplacer>? replacements = null,
+        IUnsureWordRecorder? unsureWords = null) =>
+        new(capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground, clipRecorder, replacements, unsureWords);
 }

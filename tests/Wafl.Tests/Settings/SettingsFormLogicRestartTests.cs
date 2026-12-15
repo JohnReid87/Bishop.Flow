@@ -20,6 +20,12 @@ public class SettingsFormLogicRestartTests
     }
 
     [Fact]
+    public void RequiresRestart_SuggestionsAreLive_IsFalse()
+    {
+        SettingsFormLogic.RequiresRestart(Saved, Saved with { SuggestReplacements = false }).Should().BeFalse();
+    }
+
+    [Fact]
     public void RequiresRestart_SoundsAreLive_IsFalse()
     {
         SettingsFormLogic.RequiresRestart(Saved, Saved with { PlaySounds = false }).Should().BeFalse();

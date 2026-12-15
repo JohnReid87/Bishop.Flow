@@ -4,10 +4,11 @@
         Title="Wafl Settings"
         Icon="pack://application:,,,/Assets/icon-dictation.ico"
         Style="{StaticResource {x:Type Window}}"
-        Width="460"
-        MinWidth="400"
-        SizeToContent="Height"
-        ResizeMode="CanMinimize"
+        Width="500"
+        MinWidth="420"
+        Height="780"
+        MinHeight="420"
+        ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True">
     <Window.Resources>
@@ -142,9 +143,8 @@
             </DockPanel>
         </Border>
 
-        <!-- Tabs. Both pages share one grid cell and the hidden one is Hidden, not Collapsed, so it
-             still takes part in layout: the window is sized for the taller page and doesn't jump in
-             height when switching. -->
+        <!-- Tabs. The window is resizable; each page scrolls on its own, and its lists grow with
+             the window rather than scrolling inside a fixed box. -->
         <Border DockPanel.Dock="Top"
                 BorderBrush="{StaticResource BorderBrush}"
                 BorderThickness="0,0,0,1"
@@ -157,6 +157,7 @@
             </StackPanel>
         </Border>
 
+        <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" Focusable="False">
         <Grid Margin="20,0,20,16" Grid.IsSharedSizeScope="True">
         <StackPanel x:Name="GeneralPage">
 
@@ -369,7 +370,7 @@
             </Expander>
         </StackPanel>
 
-        <StackPanel x:Name="WordsPage" Visibility="Hidden">
+        <StackPanel x:Name="WordsPage" Visibility="Collapsed">
 
             <!-- GLOSSARY -->
             <DockPanel Margin="0,20,0,0">
@@ -386,7 +387,7 @@
             <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
                        Text="Helps the speech model recognise names and jargon it doesn't know. One term per line." />
             <TextBox x:Name="GlossaryBox"
-                     Height="100"
+                     Height="140"
                      Padding="4,2"
                      AcceptsReturn="True"
                      TextWrapping="NoWrap"
@@ -452,7 +453,7 @@
                 <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="11" Text="Replace" />
                 <TextBlock Grid.Column="2" Foreground="{StaticResource MutedBrush}" FontSize="11" Text="With" />
             </Grid>
-            <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
+            <Border>
                 <ItemsControl x:Name="ReplacementsList" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -484,14 +485,70 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-            </ScrollViewer>
+            </Border>
             <Button Content="+ Add replacement"
                     HorizontalAlignment="Left"
                     Padding="8,4"
                     Margin="0,2,0,0"
                     Click="AddReplacement_Click" />
             <TextBlock x:Name="ReplacementsHint" Style="{StaticResource Hint}" />
+
+            <!-- SUGGESTIONS -->
+            <DockPanel Margin="0,28,0,0">
+                <CheckBox x:Name="SuggestReplacementsCheck"
+                          DockPanel.Dock="Right"
+                          Content="Suggest replacements"
+                          VerticalAlignment="Center"
+                          Checked="OnFormChanged"
+                          Unchecked="OnFormChanged"
+                          ToolTip="Keeps count of the words Wafl is unsure of, on this PC, and suggests a replacement for the ones it keeps getting wrong. Applies straight away." />
+                <TextBlock Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center"
+                           Text="SUGGESTIONS" />
+            </DockPanel>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
+                       Text="Words Wafl keeps being unsure of that aren't in the dictionary, usually names and jargon it spells its own way. Only these words and how often, never what you said." />
+            <Border x:Name="SuggestionsBox">
+                <ItemsControl x:Name="SuggestionsList" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Spelling}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Detail}" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                </StackPanel>
+                                <Button Grid.Column="1"
+                                        Content="Add"
+                                        Padding="10,2"
+                                        Margin="6,0,0,0"
+                                        Click="AddSuggestion_Click"
+                                        ToolTip="Add a replacement for this word, then type what it should be" />
+                                <Button Grid.Column="2"
+                                        Content="Dismiss"
+                                        Padding="10,2"
+                                        Margin="6,0,0,0"
+                                        Click="DismissSuggestion_Click"
+                                        ToolTip="Don't suggest this word again" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+            <DockPanel Margin="0,2,0,0">
+                <Button x:Name="ForgetUnsureWordsButton"
+                        DockPanel.Dock="Right"
+                        Content="Forget unsure words"
+                        Padding="8,4"
+                        Click="ForgetUnsureWords_Click"
+                        ToolTip="Deletes the words Wafl has kept count of, dismissed suggestions included" />
+                <TextBlock x:Name="SuggestionsHint" Style="{StaticResource Hint}" Margin="0" VerticalAlignment="Center" />
+            </DockPanel>
         </StackPanel>
         </Grid>
+        </ScrollViewer>
     </DockPanel>
 </Window>

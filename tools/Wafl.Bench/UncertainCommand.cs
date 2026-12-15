@@ -1,5 +1,6 @@
 using Wafl.Clips;
 using Wafl.Infrastructure;
+using Wafl.Suggestions;
 using Wafl.Transcription;
 
 namespace Wafl.Bench;

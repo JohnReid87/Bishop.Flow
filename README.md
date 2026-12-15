@@ -113,7 +113,8 @@ animated.
 
 ## Settings
 
-Open **Settings…** from the tray menu. It has two tabs: **General**, and **Words** for the
+Open **Settings…** from the tray menu. You can resize the window, and each tab scrolls when it
+doesn't all fit. It has two tabs: **General**, and **Words** for the
 glossary and replacements. The microphone, sounds, clip saving, update checks and everything on
 the Words tab apply straight away; for anything else the Save button reads **Save & restart** and
 relaunches Wafl. **Status** shows what the running model loaded on.
@@ -140,6 +141,7 @@ relaunches Wafl. **Status** shows what the running model loaded on.
 |---|---|---|
 | **Glossary** / **Use glossary** | A set of common .NET terms; on | Terms to spell your way, one per line; see [Glossary](#glossary) |
 | **Replacements** / **Use replacements** | `C sharp` → `C#`; on | Words to change after transcription; see [Replacements](#replacements) |
+| **Suggestions** / **Suggest replacements** | On | Suggests replacements for words Wafl keeps being unsure of; see [Suggested replacements](#suggested-replacements). **Forget unsure words** deletes what it has counted |
 
 **Use glossary** and **Use replacements** are the same switches as **Use Glossary** and **Use
 Replacements** in the tray menu: change either and the other follows. Discord Mode is switched
@@ -199,6 +201,23 @@ word: `waffle` → `Wafl` also changes a breakfast waffle.
 **Use replacements** in Settings, or **Use Replacements** in the tray menu, switches them on and off
 from the next dictation.
 
+#### Suggested replacements
+
+Wafl also notices words it keeps getting wrong, so you don't have to. The speech model knows how
+sure it is of each word it writes. When it's been unsure of a word in two or more dictations, and in
+at least half the times you've said it, Wafl suggests a replacement for it under **Suggestions** on
+the **Words** tab, with a notification the first time. It's usually a name or a piece of jargon
+the model spells its own way, like `UberP` for `uber-p`. Words in the Windows dictionary aren't
+suggested, and nor are single letters or words your replacements or glossary already cover.
+
+**Add** puts the word in a new replacement with the cursor in **With**: type what you meant, then
+**Save**. **Dismiss** means it's never suggested again.
+
+This happens after your text has been pasted, so dictation is no slower. Wafl keeps only the words
+the model was unsure of and how often, never what you said, on this PC in
+`%LOCALAPPDATA%\Wafl\suggestions\`. **Suggest replacements** switches it off, and **Forget unsure
+words** deletes everything it has counted, dismissed words included.
+
 ### Discord Mode
 
 Discord is a lowercase, punctuation-light place, and perfectly punctuated sentences read stiffly
@@ -220,6 +239,7 @@ leaving it on is harmless everywhere else. It doesn't apply to Discord in a brow
 | Logs (daily, 14 days kept) | `%LOCALAPPDATA%\Wafl\logs\` |
 | GPU support (once downloaded) | `%LOCALAPPDATA%\Wafl\gpu-runtime\` |
 | Saved dictation clips (only when turned on) | `%LOCALAPPDATA%\Wafl\clips\` |
+| Words Wafl was unsure of, for suggested replacements | `%LOCALAPPDATA%\Wafl\suggestions\unsure-words.json` |
 | The app itself | `%LOCALAPPDATA%\Wafl.App\` |
 
 Wafl used to be called **Bishop Flow**. The first time Wafl starts, it moves Bishop Flow's

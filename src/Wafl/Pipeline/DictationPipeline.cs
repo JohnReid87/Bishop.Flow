@@ -4,6 +4,7 @@ using Wafl.Audio;
 using Wafl.Clips;
 using Wafl.Injection;
 using Wafl.Input;
+using Wafl.Suggestions;
 using Wafl.Transcription;
 using Serilog;
 
@@ -42,6 +43,7 @@ internal sealed class DictationPipeline : IDisposable
     private readonly Func<bool> _isDiscordModeEnabled;
     private readonly Func<bool> _isDiscordForeground;
     private readonly IClipRecorder? _clipRecorder;
+    private readonly IUnsureWordRecorder? _unsureWords;
 
     // Read on each dictation, so a tray toggle or a Settings save applies to the next one. Returns
     // TranscriptReplacer.None while replacements are switched off.
@@ -106,9 +108,11 @@ internal sealed class DictationPipeline : IDisposable
         Func<bool> isDiscordModeEnabled,
         Func<bool> isDiscordForeground,
         IClipRecorder? clipRecorder = null,
-        Func<TranscriptReplacer>? replacements = null)
+        Func<TranscriptReplacer>? replacements = null,
+        IUnsureWordRecorder? unsureWords = null)
     {
         _capture = capture;
+        _unsureWords = unsureWords;
         _replacements = replacements ?? (static () => TranscriptReplacer.None);
         _clipRecorder = clipRecorder;
         _transcription = transcription;
@@ -268,6 +272,13 @@ internal sealed class DictationPipeline : IDisposable
         if (_clipRecorder is not null)
         {
             await _clipRecorder.RecordAsync(wav, raw, transcribeTime);
+        }
+
+        // Also after the paste: the words the model was unsure of, for replacement suggestions. Even
+        // reading its confidence happens on the recorder's background thread, never before the paste.
+        if (raw is not null && _unsureWords is { IsEnabled: true })
+        {
+            await _unsureWords.RecordAsync(_transcription.TakeLastWords);
         }
     }
 

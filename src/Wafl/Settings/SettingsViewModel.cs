@@ -43,6 +43,7 @@ internal sealed class SettingsViewModel
         _discordModeEnabled = settings.DiscordModeEnabled;
         GlossaryEnabled = settings.GlossaryEnabled;
         ReplacementsEnabled = settings.ReplacementsEnabled;
+        SuggestReplacements = settings.SuggestReplacements;
     }
 
     /// <summary>Whether the glossary is on: the Use glossary checkbox, kept in step with the tray.</summary>
@@ -50,6 +51,9 @@ internal sealed class SettingsViewModel
 
     /// <summary>Whether replacements are on: the Use replacements checkbox, kept in step with the tray.</summary>
     public bool ReplacementsEnabled { get; set; }
+
+    /// <summary>Whether replacement suggestions are on: the Words tab's checkbox.</summary>
+    public bool SuggestReplacements { get; set; }
 
     /// <summary>The replacements table as typed, blank and half-filled rows included; parsed on save.</summary>
     public IReadOnlyList<ReplacementRule> ReplacementRows { get; set; } = [];
@@ -231,7 +235,7 @@ internal sealed class SettingsViewModel
         SettingsFormLogic.BuildSettings(
             PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText,
             MouseButton, PasteHotkey, pasteHotkeyCleared: PasteHotkey is null, GlossaryEnabled, PlaySounds,
-            SaveClips, StartWithWindows, CheckForUpdates, ReplacementsEnabled);
+            SaveClips, StartWithWindows, CheckForUpdates, ReplacementsEnabled, SuggestReplacements);
 
     /// <summary>
     /// The log-friendly label for a chosen audio device: the empty string (system default) reads as

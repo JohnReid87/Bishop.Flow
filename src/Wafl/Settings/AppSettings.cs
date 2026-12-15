@@ -65,6 +65,10 @@ internal sealed record AppSettings
     /// <summary>Saving dictation clips is off by default: it keeps a copy of everything dictated.</summary>
     public const bool DefaultSaveClips = false;
 
+    /// <summary>Replacement suggestions are on by default: they keep only the words the model was
+    /// unsure of, and their counts, never what was said.</summary>
+    public const bool DefaultSuggestReplacements = true;
+
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
     public int PushToTalkKey { get; init; } = DefaultPushToTalkKey;
 
@@ -171,4 +175,11 @@ internal sealed record AppSettings
     /// models on real dictation. Off by default; applies live. The clips never leave this PC.
     /// </summary>
     public bool SaveClips { get; init; } = DefaultSaveClips;
+
+    /// <summary>
+    /// Whether to keep count of the words the speech model is unsure of and suggest replacements for
+    /// the ones it keeps getting wrong (see <see cref="Suggestions.ReplacementSuggestions"/>). Applies
+    /// live, from the next dictation.
+    /// </summary>
+    public bool SuggestReplacements { get; init; } = DefaultSuggestReplacements;
 }

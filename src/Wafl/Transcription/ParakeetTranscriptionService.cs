@@ -59,6 +59,11 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     private volatile bool _ready;
     private volatile bool _disposed;
 
+    // The last dictation's decoded stream, kept rather than disposed so TakeLastWords can read how sure
+    // the model was of each word after the paste, off the dictation path. Only ever touched under
+    // _transcribeLock, and dropped when the recognizer it came from is swapped out or disposed.
+    private OfflineStream? _lastDecode;
+
     /// <param name="inferenceThreads">
     /// CPU threads for decoding (see <see cref="ResolveInferenceThreads"/>). On the GPU they run only
     /// the few operations CUDA doesn't take.
@@ -345,6 +350,9 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
                 {
                     if (!_disposed)
                     {
+                        // Its stream belongs to the recognizer about to be disposed.
+                        _lastDecode?.Dispose();
+                        _lastDecode = null;
                         old = _recognizer;
                         _recognizer = fresh;
                         _activeHotwords = ParakeetHotwords.FormatTerms(terms);
@@ -465,6 +473,40 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         return (text, words);
     }
 
+    /// <summary>
+    /// How sure the model was of each word of the last transcription, read from its kept decode, which is
+    /// then let go: so a second call, or a call after a glossary swap, returns <c>null</c>. Blocks briefly
+    /// on the transcription lock, so call it off the UI thread, after the paste (see
+    /// <see cref="Suggestions.IUnsureWordRecorder"/>).
+    /// </summary>
+    public IReadOnlyList<ScoredWord>? TakeLastWords()
+    {
+        if (_disposed)
+        {
+            return null;
+        }
+
+        try
+        {
+            _transcribeLock.Wait();
+        }
+        catch (ObjectDisposedException)
+        {
+            return null; // shut down meanwhile
+        }
+
+        try
+        {
+            using OfflineStream? stream = _lastDecode;
+            _lastDecode = null;
+            return stream is null ? null : WordConfidence.FromResultJson(SherpaResultJson.Read(stream));
+        }
+        finally
+        {
+            _transcribeLock.Release();
+        }
+    }
+
     private async Task<string> RunTranscription(byte[] wav, Action<OfflineStream>? inspect = null)
     {
         await _transcribeLock.WaitAsync();
@@ -473,13 +515,25 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             var stopwatch = Stopwatch.StartNew();
             float[] samples = ReadSamples(wav);
 
-            using OfflineStream stream = _recognizer!.CreateStream();
-            stream.AcceptWaveform(16000, samples);
-            _recognizer.Decode(stream);
-            inspect?.Invoke(stream);
+            OfflineStream stream = _recognizer!.CreateStream();
+            string transcript;
+            try
+            {
+                stream.AcceptWaveform(16000, samples);
+                _recognizer.Decode(stream);
+                inspect?.Invoke(stream);
+                transcript = TranscriptText.EnsureTerminalPunctuation(TranscriptText.Clean(
+                    ParakeetHotwords.CollapseRepeats(stream.Result.Text, _activeHotwords)));
+            }
+            catch
+            {
+                stream.Dispose();
+                throw;
+            }
 
-            string transcript = TranscriptText.EnsureTerminalPunctuation(TranscriptText.Clean(
-                ParakeetHotwords.CollapseRepeats(stream.Result.Text, _activeHotwords)));
+            // Kept for TakeLastWords instead of disposed; the previous one goes now.
+            _lastDecode?.Dispose();
+            _lastDecode = stream;
 
             // Length and duration only at Information (the text can carry passwords/PII and the file
             // sink is unencrypted — CWE-532); raw text at Debug.
@@ -645,6 +699,8 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         }
 
         _disposed = true;
+        _lastDecode?.Dispose();
+        _lastDecode = null;
         _recognizer?.Dispose();
         _recognizer = null;
         _transcribeLock.Dispose();
