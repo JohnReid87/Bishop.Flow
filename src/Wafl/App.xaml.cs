@@ -397,6 +397,7 @@ internal partial class App : Application
         _audioCapture.MicrophoneUnavailable += OnMicrophoneUnavailable;
         _audioCapture.MaximumDurationReached += OnMaximumDurationReached;
         _audioCapture.SilentRecording += OnSilentRecording;
+        _audioCapture.NotHearingChanged += OnNotHearingChanged;
 
         _transcription = _services.Transcription;
         _transcription.DownloadStarted += OnDownloadStarted;
@@ -613,6 +614,21 @@ internal partial class App : Application
         Dispatcher.BeginInvoke(() => _tray?.ShowBalloon(
             "Wafl",
             "Didn't hear anything. If you spoke, check your microphone isn't muted."));
+
+    // The indicator shows it at the pointer, where you're looking; with the indicator turned off, a
+    // notification stands in (it can't be taken back when speech arrives, so it's only sent on true).
+    private void OnNotHearingChanged(object? sender, bool notHearing)
+    {
+        if (_recordingIndicator is not null)
+        {
+            _recordingIndicator.SetNotHearing(notHearing);
+        }
+        else if (notHearing)
+        {
+            Dispatcher.BeginInvoke(() => _tray?.ShowBalloon(
+                "Wafl", "Can't hear you. Check your microphone isn't muted."));
+        }
+    }
 
     private void OnSecondInstanceAttempted(object? sender, EventArgs e) =>
         Dispatcher.Invoke(() =>

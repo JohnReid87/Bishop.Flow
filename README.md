@@ -74,8 +74,12 @@ Changed your mind? Press **Esc** while still holding the key or button and the r
 thrown away: nothing is transcribed or pasted, and the Esc doesn't reach the app you're in. Then
 let go as usual.
 
-If a recording is completely silent, Wafl says it didn't hear anything instead of pasting nothing,
-so a muted microphone doesn't go unnoticed.
+If Wafl hasn't heard anything 2 seconds into a recording, the recording indicator turns grey and
+says **Can't hear you. Mic muted?** beside the pointer, so you find out while you're still talking
+rather than at the end. It goes back to normal as soon as you're heard. (With the indicator turned
+off, a notification says so instead.) Once you've started talking, pauses don't set it off. A
+silent recording is never pasted; one too short to have shown the warning (a muted "yes") gets a
+notification saying Wafl didn't hear anything instead.
 
 A tap shorter than the minimum length is ignored, so a stray press does nothing. A recording
 stops by itself at 5 minutes, so a stuck key can't record forever; what was captured is still

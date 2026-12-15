@@ -12,6 +12,12 @@ internal static class OverlayMetrics
     public readonly record struct WindowRect(int X, int Y, int Size);
 
     /// <summary>
+    /// The overlay window widened for a label beside the motion stage: its origin and physical size,
+    /// and which side of the stage the label sits on.
+    /// </summary>
+    public readonly record struct LabelledRect(int X, int Y, int Width, int Height, bool LabelOnLeft);
+
+    /// <summary>
     /// Computes the overlay window's physical-pixel origin and size. <paramref name="dpiScale"/> is
     /// the target monitor's DPI ratio (1.0 at 96 DPI); the logical dot/window/gap sizes are scaled by
     /// it, the dot is placed up-left of the cursor and clamped to the work area, then the window is
@@ -32,6 +38,19 @@ internal static class OverlayMetrics
             workLeft, workTop, workRight, workBottom);
 
         return new WindowRect(x - pad, y - pad, win);
+    }
+
+    /// <summary>
+    /// Widens <paramref name="stage"/> by <paramref name="labelWidth"/> physical pixels for a label,
+    /// keeping the stage (and so the dot) exactly where it was. The label goes on the left, away from
+    /// the pointer, which sits down-right of the dot; when that would cross the work area's left edge
+    /// it goes on the right instead.
+    /// </summary>
+    public static LabelledRect WithLabel(WindowRect stage, int labelWidth, int workLeft)
+    {
+        bool onLeft = stage.X - labelWidth >= workLeft;
+        int x = onLeft ? stage.X - labelWidth : stage.X;
+        return new LabelledRect(x, stage.Y, stage.Size + labelWidth, stage.Size, onLeft);
     }
 
     /// <summary>

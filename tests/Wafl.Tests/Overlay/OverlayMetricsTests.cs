@@ -85,4 +85,27 @@ public class OverlayMetricsTests
         // A non-zero HRESULT means the query failed; the reported DPI must be ignored.
         OverlayMetrics.DpiScaleFromRaw(hresult: unchecked((int)0x80070057), dpiX: 192).Should().Be(1.0);
     }
+
+    [Fact]
+    public void WithLabel_PutsTheLabelLeftOfTheStage_KeepingTheStageInPlace()
+    {
+        var stage = new OverlayMetrics.WindowRect(500, 300, 40);
+
+        OverlayMetrics.WithLabel(stage, labelWidth: 150, workLeft: 0)
+            .Should().Be(new OverlayMetrics.LabelledRect(350, 300, 190, 40, LabelOnLeft: true));
+    }
+
+    [Theory]
+    [InlineData(149, false)]
+    [InlineData(150, true)] // exactly fits
+    public void WithLabel_NearTheLeftEdge_PutsTheLabelOnTheRight(int stageX, bool onLeft)
+    {
+        var stage = new OverlayMetrics.WindowRect(stageX, 300, 40);
+
+        OverlayMetrics.LabelledRect rect = OverlayMetrics.WithLabel(stage, labelWidth: 150, workLeft: 0);
+
+        rect.LabelOnLeft.Should().Be(onLeft);
+        rect.X.Should().Be(onLeft ? stageX - 150 : stageX);
+        rect.Width.Should().Be(190);
+    }
 }

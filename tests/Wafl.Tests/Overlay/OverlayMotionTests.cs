@@ -56,4 +56,19 @@ public class OverlayMotionTests
             (motion.BreatheRing && motion.SpinArc).Should().BeFalse();
         }
     }
+
+    [Fact]
+    public void For_RecordingNotHearing_StillsTheRingAndShowsTheWarning()
+    {
+        OverlayMotion.For(TrayIconState.Recording, notHearing: true)
+            .Should().Be(new OverlayMotion(ShowDot: true, BreatheRing: false, SpinArc: false, NotHearing: true));
+    }
+
+    [Theory]
+    [InlineData(TrayIconState.Processing)]
+    [InlineData(TrayIconState.Idle)]
+    public void For_NotRecording_IgnoresNotHearing(TrayIconState state)
+    {
+        OverlayMotion.For(state, notHearing: true).NotHearing.Should().BeFalse();
+    }
 }

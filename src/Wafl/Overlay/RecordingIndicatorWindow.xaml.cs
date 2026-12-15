@@ -12,7 +12,8 @@ namespace Wafl.Overlay;
 /// A click-through, never-activating overlay that shows a small pulsing dot near the mouse pointer
 /// while dictation is live. Driven by <see cref="TrayIconStateMachine.StateChanged"/>: red while
 /// <see cref="TrayIconState.Recording"/>, amber while <see cref="TrayIconState.Processing"/>, and
-/// hidden otherwise. Styled <c>WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT</c> and
+/// hidden otherwise. While a recording has heard no speech yet (<see cref="SetNotHearing"/>), the dot
+/// and a still ring turn grey and a "can't hear you" label appears beside them. Styled <c>WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT</c> and
 /// shown with <c>ShowActivated=false</c> so it never steals focus from the dictation target — focus
 /// theft would break the <c>SendInput</c> Ctrl+V paste that lands the transcript.
 /// </summary>
@@ -49,6 +50,15 @@ internal partial class RecordingIndicatorWindow : Window
     private IntPtr _hwnd;
     private bool _ringPulsing;
     private bool _spinning;
+
+    // The capture service's can't-hear-you flag, combined with the tray state on each render.
+    private bool _notHearing;
+
+    // Logical width of the label, measured once on first show (its text never changes).
+    private double _labelWidth;
+
+    private Brush _greenBrush = Brushes.Transparent;
+    private Brush _greyBrush = Brushes.Transparent;
 
     internal RecordingIndicatorWindow(TrayIconStateMachine stateMachine)
     {
@@ -90,7 +100,23 @@ internal partial class RecordingIndicatorWindow : Window
         Render(state);
     }
 
-    private void Render(TrayIconState state) => Apply(OverlayMotion.For(state));
+    private void Render(TrayIconState state) => Apply(OverlayMotion.For(state, _notHearing));
+
+    /// <summary>
+    /// Shows or clears the can't-hear-you warning. Raised from the capture thread, so marshalled back;
+    /// only takes effect while recording.
+    /// </summary>
+    public void SetNotHearing(bool notHearing)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => SetNotHearing(notHearing));
+            return;
+        }
+
+        _notHearing = notHearing;
+        Render(_stateMachine.Current);
+    }
 
     private void Apply(OverlayMotion motion)
     {
@@ -121,6 +147,28 @@ internal partial class RecordingIndicatorWindow : Window
         else
         {
             StopSpin();
+        }
+
+        ShowNotHearing(motion.NotHearing);
+    }
+
+    // Grey and still means "nothing's coming in"; the label says so in words. Repositions straight
+    // away so the window widens (or shrinks back) on this frame, not the next follow tick.
+    private void ShowNotHearing(bool notHearing)
+    {
+        Brush brush = notHearing ? _greyBrush : _greenBrush;
+        Dot.Fill = brush;
+        RecordingRing.Stroke = brush;
+        if (notHearing)
+        {
+            RecordingRing.Visibility = Visibility.Visible;
+        }
+
+        Visibility label = notHearing ? Visibility.Visible : Visibility.Collapsed;
+        if (NotHearingLabel.Visibility != label)
+        {
+            NotHearingLabel.Visibility = label;
+            PositionAtCursor();
         }
     }
 
@@ -226,7 +274,27 @@ internal partial class RecordingIndicatorWindow : Window
         // Re-assert HWND_TOPMOST on every tick: if another window grabs the foreground and pushes us
         // down the z-order mid-recording, the next ~60Hz reposition raises the dot back into the
         // topmost band, so it self-heals over a normal app window.
-        OverlayNativeMethods.PlaceTopmost(_hwnd, rect.X, rect.Y, rect.Size);
+        if (NotHearingLabel.Visibility != Visibility.Visible)
+        {
+            OverlayNativeMethods.PlaceTopmost(_hwnd, rect.X, rect.Y, rect.Size);
+            return;
+        }
+
+        OverlayMetrics.LabelledRect wide = OverlayMetrics.WithLabel(
+            rect, (int)Math.Ceiling(LabelWidth() * scale), left);
+        System.Windows.Controls.Grid.SetColumn(NotHearingLabel, wide.LabelOnLeft ? 0 : 2);
+        OverlayNativeMethods.PlaceTopmost(_hwnd, wide.X, wide.Y, wide.Width, wide.Height);
+    }
+
+    private double LabelWidth()
+    {
+        if (_labelWidth == 0)
+        {
+            NotHearingLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            _labelWidth = NotHearingLabel.DesiredSize.Width;
+        }
+
+        return _labelWidth;
     }
 
     protected override void OnClosed(EventArgs e)
@@ -243,6 +311,8 @@ internal partial class RecordingIndicatorWindow : Window
     {
         Color green = TrayIconImageFactory.ColorFor(TrayIconState.Recording);
         Brush greenBrush = FreezeBrush(green);
+        _greenBrush = greenBrush;
+        _greyBrush = FreezeBrush(Color.FromRgb(0x9E, 0x9E, 0x9E));
 
         Dot.Fill = greenBrush;
         RecordingRing.Stroke = greenBrush;

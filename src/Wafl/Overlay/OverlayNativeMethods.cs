@@ -92,14 +92,17 @@ internal static class OverlayNativeMethods
     /// the dot back into the topmost band, so it self-heals over a normal app window. No-ops on a null
     /// handle.
     /// </summary>
-    public static void PlaceTopmost(IntPtr hwnd, int x, int y, int size)
+    public static void PlaceTopmost(IntPtr hwnd, int x, int y, int size) => PlaceTopmost(hwnd, x, y, size, size);
+
+    /// <summary>As the square overload, for a window wider than it is tall (the dot plus a label).</summary>
+    public static void PlaceTopmost(IntPtr hwnd, int x, int y, int width, int height)
     {
         if (hwnd == IntPtr.Zero)
         {
             return;
         }
 
-        SetWindowPos(hwnd, HWND_TOPMOST, x, y, size, size, SWP_NOACTIVATE);
+        SetWindowPos(hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE);
     }
 
     private const int GWL_EXSTYLE = -20;

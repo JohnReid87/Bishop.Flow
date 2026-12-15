@@ -14,11 +14,34 @@
         Top="-10000"
         Width="1"
         Height="1">
-    <Grid>
+    <!-- Left-aligned so the window can be sized to exactly the stage, or the stage plus the label. -->
+    <Grid HorizontalAlignment="Left" VerticalAlignment="Top">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="40" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <!-- "Can't hear you": shown while a recording has heard no speech yet (see
+             AudioCaptureService.NoSpeechWarningAfter). In column 0, left of the dot and away from the
+             pointer, or column 2 near the left edge of the screen; the code-behind picks. -->
+        <Border x:Name="NotHearingLabel"
+                Grid.Column="0"
+                Visibility="Collapsed"
+                VerticalAlignment="Center"
+                Background="#F0252526"
+                BorderBrush="#3F3F46"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="7,3">
+            <TextBlock Text="Can't hear you. Mic muted?" Foreground="#E0E0E0" FontSize="12" />
+        </Border>
+
         <!-- A 40x40 stage centred in the window. Recording and Processing share the same shape — a
              small core dot inside an 18px ring — and differ only in motion: Recording breathes the
              whole ring; Processing sweeps a bright arc around it. -->
         <Grid x:Name="Stage"
+              Grid.Column="1"
               Width="40"
               Height="40"
               HorizontalAlignment="Center"

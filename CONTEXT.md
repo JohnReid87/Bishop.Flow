@@ -60,7 +60,12 @@ One dictation, end to end:
    calls `IAudioCaptureService.Cancel`, which discards the clip.
 2. **Audio** (`Audio/`) — NAudio records 16 kHz mono while held. `CaptureClip` drops clips under
    the minimum duration, drops silent ones (no sample over the speech threshold; the app then shows
-   a "didn't hear anything" balloon via `SilentRecording`), trims silence, peak-normalises (capped
+   a "didn't hear anything" balloon via `SilentRecording`, unless the live warning below already
+   flagged that recording). While recording, `AudioCaptureService`
+   raises `NotHearingChanged(true)` if nothing speech-level has arrived by `NoSpeechWarningAfter`
+   (2 s of audio), and `false` once it does or the recording ends; it stops watching after the first
+   speech. The overlay shows it as a grey, still ring with a label (`OverlayMetrics.WithLabel` widens
+   the window on the side away from the pointer). trims silence, peak-normalises (capped
    gain) and pads 200 ms of silence either side.
 3. **Transcription** (`Transcription/`) — `ILocalTranscriptionService`, implemented by
    `ParakeetTranscriptionService` (sherpa-onnx, CPU or CUDA). It downloads its model on first use,

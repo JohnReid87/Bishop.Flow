@@ -43,6 +43,14 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     /// </summary>
     internal static readonly TimeSpan MaximumClipDuration = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// How far into a recording, with nothing yet over the speech threshold, Wafl says it can't hear
+    /// you. People start talking within about a second of pressing, so this flags a muted mic early
+    /// rather than at the end of a long dictation. Only the start of a recording is watched: thinking
+    /// pauses mid-dictation are normal. Measured in audio received, not wall-clock time.
+    /// </summary>
+    internal static readonly TimeSpan NoSpeechWarningAfter = TimeSpan.FromSeconds(2);
+
     private readonly IStatusReporter _status;
     private readonly ICaptureDeviceFactory _deviceFactory;
     private readonly TimeSpan _minimumClipDuration;
@@ -58,6 +66,13 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     // the clip the device flushes after a cancel is thrown away instead of transcribed.
     private volatile bool _cancelled;
 
+    // Speech-level sound has arrived in this recording, so it stops being watched; and whether the
+    // can't-hear-you warning is currently raised, and whether it was raised at all this recording.
+    // All touched only on the capture thread.
+    private bool _heardSpeech;
+    private bool _notHearing;
+    private bool _warnedThisRecording;
+
     /// <summary>Raised on release with an in-memory WAV (capture-format header) ready to transcribe.</summary>
     public event EventHandler<byte[]>? CaptureCompleted;
 
@@ -66,9 +81,19 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 
     /// <summary>
     /// Raised, on the capture thread, when a recording long enough to keep held nothing over the speech
-    /// threshold (a muted or dead microphone, most likely). The clip is not transcribed.
+    /// threshold (a muted or dead microphone, most likely). The clip is not transcribed. Not raised for
+    /// a recording that already raised <see cref="NotHearingChanged"/>, so each silent recording is
+    /// flagged once: while it runs if it reaches <see cref="NoSpeechWarningAfter"/>, at the end if not.
     /// </summary>
     public event EventHandler? SilentRecording;
+
+    /// <summary>
+    /// Raised, on the capture thread, with <c>true</c> when a recording reaches
+    /// <see cref="NoSpeechWarningAfter"/> without any speech-level sound, and with <c>false</c> when
+    /// sound then arrives or the recording ends. Lets the indicator say it can't hear you while you're
+    /// still talking.
+    /// </summary>
+    public event EventHandler<bool>? NotHearingChanged;
 
     /// <summary>
     /// Raised, on the capture thread, when a recording hits <see cref="MaximumClipDuration"/> and is
@@ -138,6 +163,9 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
         _buffer = new MemoryStream();
         _limitReached = false;
         _cancelled = false;
+        _heardSpeech = false;
+        _notHearing = false;
+        _warnedThisRecording = false;
         _device = _deviceFactory.Create(deviceNumber);
         _device.DataAvailable += OnDataAvailable;
         _device.RecordingStopped += OnRecordingStopped;
@@ -189,6 +217,7 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
         }
 
         buffer.Write(chunk, 0, chunk.Length);
+        WatchForSpeech(chunk, buffer.Length);
         if (buffer.Length < _maximumClipBytes)
         {
             return;
@@ -207,9 +236,43 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 
     private static TimeSpan DurationOf(long bytes) => CaptureClip.DurationOf(bytes);
 
+    // Until the first speech-level chunk: one pass over the chunk's samples (~1,600 per 100 ms), then
+    // nothing for the rest of the recording.
+    private void WatchForSpeech(byte[] chunk, long recordedBytes)
+    {
+        if (_heardSpeech)
+        {
+            return;
+        }
+
+        if (!CaptureClip.IsSilent(chunk))
+        {
+            _heardSpeech = true;
+            SetNotHearing(false);
+        }
+        else if (DurationOf(recordedBytes) >= NoSpeechWarningAfter)
+        {
+            SetNotHearing(true);
+        }
+    }
+
+    private void SetNotHearing(bool notHearing)
+    {
+        if (_notHearing == notHearing)
+        {
+            return;
+        }
+
+        _notHearing = notHearing;
+        _warnedThisRecording |= notHearing;
+        Log.Information(notHearing ? "No speech heard yet; warning" : "Speech heard; warning cleared");
+        NotHearingChanged?.Invoke(this, notHearing);
+    }
+
     private void OnRecordingStopped(Exception? error)
     {
         byte[] pcm = _buffer is { } buffer ? buffer.ToArray() : [];
+        SetNotHearing(false);
         TeardownRecorder();
         _status.Report(TrayIconState.Idle);
 
@@ -224,7 +287,9 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
         {
             CaptureCompleted?.Invoke(this, wav);
         }
-        else if (outcome.Silent)
+        // A silent recording long enough to have raised NotHearingChanged was already flagged while it
+        // ran; only a shorter one (a muted "yes") still needs telling.
+        else if (outcome.Silent && !_warnedThisRecording)
         {
             SilentRecording?.Invoke(this, EventArgs.Empty);
         }

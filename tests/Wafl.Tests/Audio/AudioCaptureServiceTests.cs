@@ -436,6 +436,87 @@ public class AudioCaptureServiceTests
         return pcm;
     }
 
+    // 100 ms chunks, as the real device delivers them; 2 s is 20 of them.
+    private const int ChunkBytes = 3_200;
+
+    [Fact]
+    public void NotHearing_RaisedOnceTwoSecondsInWithoutSpeech_AndClearedWhenSpeechArrives()
+    {
+        var device = new FakeCaptureDevice();
+        using var service = new AudioCaptureService(new RecordingStatusReporter(), new FakeCaptureDeviceFactory(device));
+        var changes = new List<bool>();
+        service.NotHearingChanged += (_, notHearing) => changes.Add(notHearing);
+        service.Start();
+
+        for (int i = 0; i < 19; i++)
+        {
+            device.EmitData(new byte[ChunkBytes]);
+        }
+
+        changes.Should().BeEmpty(); // 1.9 s: a pause before speaking is normal
+
+        device.EmitData(new byte[ChunkBytes]);
+        device.EmitData(new byte[ChunkBytes]);
+        changes.Should().Equal(true); // at 2 s, once
+
+        device.EmitData(Speech(ChunkBytes));
+        changes.Should().Equal(true, false);
+    }
+
+    [Fact]
+    public void SilentRecording_IsNotRaisedWhenTheLiveWarningAlreadyFlaggedIt()
+    {
+        var device = new FakeCaptureDevice();
+        using var service = new AudioCaptureService(new RecordingStatusReporter(), new FakeCaptureDeviceFactory(device));
+        int silent = 0;
+        int warnings = 0;
+        service.SilentRecording += (_, _) => silent++;
+        service.NotHearingChanged += (_, notHearing) => warnings += notHearing ? 1 : 0;
+
+        service.Start();
+        device.EmitData(new byte[ChunkBytes * 25]); // 2.5 s of silence
+        device.CompleteRecording();
+
+        warnings.Should().Be(1);
+        silent.Should().Be(0);
+    }
+
+    [Fact]
+    public void NotHearing_IsNeverRaisedAfterSpeech_EvenThroughALongPause()
+    {
+        var device = new FakeCaptureDevice();
+        using var service = new AudioCaptureService(new RecordingStatusReporter(), new FakeCaptureDeviceFactory(device));
+        int changes = 0;
+        service.NotHearingChanged += (_, _) => changes++;
+        service.Start();
+
+        device.EmitData(Speech(ChunkBytes));
+        for (int i = 0; i < 40; i++)
+        {
+            device.EmitData(new byte[ChunkBytes]);
+        }
+
+        changes.Should().Be(0);
+    }
+
+    [Fact]
+    public void NotHearing_IsClearedWhenTheRecordingEnds_AndRearmsForTheNext()
+    {
+        var device = new FakeCaptureDevice();
+        using var service = new AudioCaptureService(new RecordingStatusReporter(), new FakeCaptureDeviceFactory(device));
+        var changes = new List<bool>();
+        service.NotHearingChanged += (_, notHearing) => changes.Add(notHearing);
+
+        service.Start();
+        device.EmitData(new byte[ChunkBytes * 20]);
+        device.CompleteRecording();
+        changes.Should().Equal(true, false);
+
+        service.Start();
+        device.EmitData(new byte[ChunkBytes * 20]);
+        changes.Should().Equal(true, false, true);
+    }
+
     private sealed class FakeCaptureDevice : ICaptureDevice
     {
         public event Action<byte[]>? DataAvailable;
