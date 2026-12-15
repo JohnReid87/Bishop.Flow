@@ -17,7 +17,9 @@ how to work on it.
   is the default wherever the GPU runtime is downloaded, the CPU model everywhere else.
 - **Nothing leaves the machine.** No network calls on the dictation path; the only downloads are
   the speech models and, when asked for in Settings, the GPU runtime (both pinned, hash-verified).
-- **Proprietary, view-only source** (see LICENSE). There are no outside contributors.
+- **MIT-licensed** (LICENSE, since Dec 2026). There are no outside contributors. Bundled
+  components are credited in THIRD-PARTY-NOTICES.txt, which ships beside the exe: a new package
+  (or one that changes licence) needs its entry there.
 
 ## Architecture
 
@@ -169,12 +171,16 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 
 ## Open threads
 
-- **Before the first public release:** settle the licence (`LICENSE` is "All Rights Reserved",
-  which grants nobody the right to use a download), then tag `v0.1.0`. Installing from `Setup.exe`
-  and updating from a local folder were tried by hand (Dec 2026); a real GitHub release hasn't been.
+- **Releases.** `v0.1.0` (15 Dec 2026) was the first real GitHub release: the workflow passed
+  first time, and its `Setup.exe` installed and runs on the work machine (over a Bishop Flow copy:
+  quit it first, then delete `Programs\Bishop.Flow` and its shortcut by hand, as only install.ps1
+  removes them). Not yet tried for real: an update from GitHub (tag `v0.1.1` and check for updates
+  on the work machine), which is also the first delta. v0.1.0 shipped under the old "All Rights
+  Reserved" licence without the third-party notices; both are fixed from the next release.
 - **The Bishop Flow rename (Dec 2026)** leaves migration code that can go once no Bishop Flow
   copies are left: `LegacyDataMigration` and `AppPaths.CreateLegacy`, `AutoStart.LegacyValueName`,
-  and install.ps1's removal of the old install.
+  and install.ps1's removal of the old install. Both of the owner's machines are on Wafl (Dec 2026);
+  colleagues' copies may not be yet.
 - The glossary costs far more on the GPU (beam search's many small decoder calls). Dec 2026 bench on
   8 synthetic clips (2.5–18 s) using the real glossary, median / slowest: GPU greedy 141 / 245 ms,
   11.2% WER; GPU glossary at beam 4 (today) 3640 / 7854 ms, 5.9%; GPU beam 2 1582 / 3721 ms, 5.9%;

@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/header.svg" alt="Wafl: local push-to-talk dictation for Windows" width="100%"></p>
+
 # Wafl
 
 Local, offline push-to-talk dictation for Windows. Hold a key or mouse button, speak, and your
@@ -295,6 +297,10 @@ with the `WAFL_UPDATE_FOLDER` environment variable before starting it.
 
 ## License
 
-Wafl is **not** open source. The source is published for viewing and
-reference only — see [`LICENSE`](./LICENSE). All rights are reserved; you may not
-use, copy, modify, or redistribute the code without express written permission.
+Wafl is open source under the [MIT License](./LICENSE).
+
+It bundles third-party components under their own licences (MIT and Apache 2.0), listed with their
+notices in [`THIRD-PARTY-NOTICES.txt`](./THIRD-PARTY-NOTICES.txt), which ships beside `Wafl.exe`.
+The speech models it downloads are NVIDIA's Parakeet (CC BY 4.0), in
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)'s ONNX conversion; the optional GPU support is
+NVIDIA's CUDA runtime, cuBLAS and cuDNN, downloaded from NVIDIA under its terms.

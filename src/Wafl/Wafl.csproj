@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets\icon-dictation.ico</ApplicationIcon>
-    <Copyright>Copyright (c) 2026 John Reid. All Rights Reserved.</Copyright>
+    <Copyright>Copyright (c) 2026 John Reid. MIT License.</Copyright>
     <!-- Keep native DLLs (sherpa-onnx, ONNX Runtime) beside the exe on single-file publish rather
          than self-extracting them to a temp dir. These are the CPU-only build; the GPU runtime is
          loaded from local app data instead (see Transcription/GpuRuntime.cs). -->
@@ -40,6 +40,13 @@
 
   <ItemGroup>
     <Resource Include="Assets\icon-dictation.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shipped beside the exe (not inside the single file) so every install carries the licence and
+         the notices the bundled MIT and Apache-2.0 components require. -->
+    <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
 </Project>

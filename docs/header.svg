@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-label="Wafl: local push-to-talk dictation for Windows">
+<defs></defs>
+<rect width="1280" height="320" rx="24" fill="#1B1B1B"/>
+<rect x="330" y="92" width="136" height="136" rx="30" fill="#262626" stroke="#333" stroke-width="2"/>
+<g transform="translate(346.8 108.8) scale(6.4)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M2.40 4.30 L4.90 11.70 L8.00 6.10 L11.10 11.70" stroke="#E6E6E6" stroke-width="1.7"/>
+  <path d="M12.06 8.86 L13.60 4.30" stroke="#00FF41" stroke-width="1.6"/>
+</g>
+<g transform="translate(510 88) scale(0.86)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <g stroke="#E6E6E6" stroke-width="17">
+    <path d="M24 43 L49 117 L80 61 L111 117"/>
+    <circle cx="203" cy="80" r="37"/><path d="M240 43 V117"/>
+    <path d="M278 117 V22 Q278 -5 305 -5"/><path d="M262 43 H300"/>
+    <path d="M338 -5 V117"/>
+  </g>
+  <path d="M120.6 88.6 L136 43" stroke="#00FF41" stroke-width="16"/>
+</g>
+<text x="516" y="262" font-family="'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="25" fill="#9E9E9E">Local push-to-talk dictation for Windows</text>
+</svg>
