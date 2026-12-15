@@ -4,7 +4,9 @@ namespace Wafl.Settings;
 /// One replacement: <see cref="Replace"/> as the speech model writes it, and <see cref="With"/>, the
 /// text to put in its place.
 /// </summary>
-internal sealed record ReplacementRule(string Replace, string With);
+/// <param name="Join">Whether the spaces either side of the match are removed, so "GPU slash CPU"
+/// with <c>slash</c> → <c>/</c> becomes "GPU/CPU" rather than "GPU / CPU".</param>
+internal sealed record ReplacementRule(string Replace, string With, bool Join = false);
 
 /// <summary>
 /// The user's replacements, persisted as <c>replacements.json</c> under

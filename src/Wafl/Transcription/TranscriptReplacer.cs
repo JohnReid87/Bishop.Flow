@@ -21,6 +21,11 @@ namespace Wafl.Transcription;
 /// letter or digit either side, so "waffle" matches in "Waffle." but not in "waffles". Spaces in a
 /// phrase match any run of whitespace.
 /// </para>
+/// <para>
+/// A <see cref="ReplacementRule.Join"/> rule also removes the spaces either side of its match. Its
+/// output is wrapped in a marker character while the rules run, then a second pass deletes each
+/// marker with the spaces beside it, so it works the same next to another rule's output.
+/// </para>
 /// </remarks>
 internal sealed class TranscriptReplacer
 {
@@ -30,11 +35,17 @@ internal sealed class TranscriptReplacer
 
     private static readonly Regex Whitespace = new(@"\s+", RegexOptions.CultureInvariant);
 
+    // Wraps a joining rule's output until the spaces beside it are removed. A control character,
+    // which never appears in a transcript.
+    private const char JoinMarker = '\u0001';
+
+    private static readonly Regex JoinedSpaces = new(@"\s*\u0001\s*", RegexOptions.CultureInvariant);
+
     private readonly Regex? _pattern;
 
     // Keyed by the normalised phrase (lower case, single spaces), since the match may differ in case
     // and spacing from the rule as typed.
-    private readonly Dictionary<string, string> _withByPhrase;
+    private readonly Dictionary<string, (string With, bool Join)> _withByPhrase;
 
     /// <summary>A replacer with no rules, which leaves every transcript unchanged.</summary>
     public static TranscriptReplacer None { get; } = new([]);
@@ -43,7 +54,7 @@ internal sealed class TranscriptReplacer
     /// with the same phrase, the first wins.</summary>
     public TranscriptReplacer(IEnumerable<ReplacementRule> rules)
     {
-        _withByPhrase = new Dictionary<string, string>(StringComparer.Ordinal);
+        _withByPhrase = new Dictionary<string, (string With, bool Join)>(StringComparer.Ordinal);
         foreach (ReplacementRule rule in rules)
         {
             // A hand-edited replacements.json can leave either side out (null).
@@ -51,7 +62,7 @@ internal sealed class TranscriptReplacer
             string with = (rule.With ?? string.Empty).Trim();
             if (phrase.Length > 0 && with.Length > 0)
             {
-                _withByPhrase.TryAdd(phrase, with);
+                _withByPhrase.TryAdd(phrase, (with, rule.Join));
             }
         }
 
@@ -74,8 +85,16 @@ internal sealed class TranscriptReplacer
     public int Count { get; }
 
     /// <summary>Returns <paramref name="transcript"/> with every rule applied; null stays null.</summary>
-    public string? Apply(string? transcript)
+    public string? Apply(string? transcript) => Apply(transcript, out _);
+
+    /// <summary>
+    /// Returns <paramref name="transcript"/> with every rule applied; null stays null.
+    /// <paramref name="joinsPrevious"/> says the text starts with a joining rule's output, so it should
+    /// also go against the previous dictation without a space between.
+    /// </summary>
+    public string? Apply(string? transcript, out bool joinsPrevious)
     {
+        joinsPrevious = false;
         if (_pattern is null || string.IsNullOrEmpty(transcript))
         {
             return transcript;
@@ -83,7 +102,15 @@ internal sealed class TranscriptReplacer
 
         try
         {
-            return _pattern.Replace(transcript, match => _withByPhrase[Normalise(match.Value)]);
+            string replaced = _pattern.Replace(transcript, match =>
+                _withByPhrase[Normalise(match.Value)] is var (with, join) && join ? $"{JoinMarker}{with}{JoinMarker}" : with);
+            if (replaced.IndexOf(JoinMarker) < 0)
+            {
+                return replaced;
+            }
+
+            joinsPrevious = replaced.TrimStart()[0] == JoinMarker;
+            return JoinedSpaces.Replace(replaced, string.Empty);
         }
         catch (RegexMatchTimeoutException ex)
         {

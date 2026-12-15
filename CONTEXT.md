@@ -72,7 +72,10 @@ One dictation, end to end:
    warms it at startup and serialises decodes.
    `TranscriptText` cleans the output. `DictationPipeline` then applies the user's replacements
    (`TranscriptReplacer`: one case-insensitive, whole-word, longest-first regex over all rules,
-   rebuilt by the app when they're saved and read per dictation, `None` while switched off), and
+   rebuilt by the app when they're saved and read per dictation, `None` while switched off; a
+   **Join** rule's output is wrapped in a `\u0001` marker that a second pass deletes with the spaces
+   beside it, and a transcript that starts with one is injected with `joinsPrevious`, so
+   `DictationSpacing` adds no continuation space), and
    `DiscordModeFormatter` restyles the result when Discord is focused. Saved clips keep the model's
    raw text. The pipeline keeps the last dictation in memory both ways: `LastTranscription` (as
    pasted, for Copy last transcription and Win+Alt+V) and `LastRawTranscription` (the model's text,

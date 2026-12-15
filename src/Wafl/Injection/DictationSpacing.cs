@@ -44,9 +44,10 @@ internal sealed class DictationSpacing
 
     /// <summary>
     /// Returns <paramref name="text"/>, with a leading space when it continues the previous dictation
-    /// into <paramref name="window"/>, and records it as the new previous dictation.
+    /// into <paramref name="window"/>, and records it as the new previous dictation. Text that
+    /// <paramref name="joinsPrevious"/> (it starts with a joining replacement) never gets the space.
     /// </summary>
-    public string Apply(string text, IntPtr window)
+    public string Apply(string text, IntPtr window, bool joinsPrevious = false)
     {
         if (text.Length == 0)
         {
@@ -62,6 +63,7 @@ internal sealed class DictationSpacing
                 && now - _lastAt <= ContinuationWindow
                 && !char.IsWhiteSpace(_lastChar)
                 && !char.IsWhiteSpace(text[0])
+                && !joinsPrevious
                 && !AttachesToPrevious(text[0]);
 
             string result = continues ? " " + text : text;

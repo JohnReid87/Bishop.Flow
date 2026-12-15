@@ -34,6 +34,22 @@ public class ReplacementsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_RuleSavedBeforeJoin_LoadsWithoutJoin()
+    {
+        File.WriteAllText(_store.FilePath, """{ "Rules": [ { "Replace": "slash", "With": "/" } ] }""");
+
+        _store.Load().Rules.Should().Equal(new ReplacementRule("slash", "/", Join: false));
+    }
+
+    [Fact]
+    public void SaveThenLoad_KeepsJoin()
+    {
+        _store.Save(new Replacements { Rules = [new("slash", "/", Join: true)] });
+
+        _store.Load().Rules.Should().Equal(new ReplacementRule("slash", "/", Join: true));
+    }
+
+    [Fact]
     public void Load_CorruptFile_ReturnsTheDefaults()
     {
         File.WriteAllText(_store.FilePath, "{ not json");

@@ -194,6 +194,12 @@ write anything, including characters like `#`. Matching is on whole words and ig
 the longer one wins. Replacements apply before Discord Mode, so in Discord their output is
 lowercased too.
 
+Tick **Join** to remove the spaces either side of the replaced word: with `slash` → `/`, "GPU slash
+CPU" becomes "GPU/CPU" rather than "GPU / CPU". Only the spaces right next to it go, and a
+dictation that starts with it joins straight onto the one before. **Join** ticks itself when
+**With** is only symbols that usually go between words without spaces (`/ \ . @ _ -`); untick it
+to keep the spaces, for a dash for example.
+
 The two work well together. The glossary is best for a word the model hears in many different
 ways; replacements for one it gets wrong the same way every time, for anything the glossary can't
 spell, and when you keep the glossary off for speed. Be careful with a replacement for an everyday

@@ -97,6 +97,12 @@ public class AppBootstrapperTests
     {
         public List<string?> Injected { get; } = [];
 
-        public void Inject(string? text) => Injected.Add(text);
+        public List<bool> JoinsPrevious { get; } = [];
+
+        public void Inject(string? text, bool joinsPrevious = false)
+        {
+            Injected.Add(text);
+            JoinsPrevious.Add(joinsPrevious);
+        }
     }
 }

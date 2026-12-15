@@ -7,6 +7,10 @@ namespace Wafl.Injection;
 /// </summary>
 internal interface ITextInjector
 {
-    /// <summary>Injects <paramref name="text"/> into the focused field. Null/blank text is ignored.</summary>
-    void Inject(string? text);
+    /// <summary>
+    /// Injects <paramref name="text"/> into the focused field. Null/blank text is ignored.
+    /// <paramref name="joinsPrevious"/> means it starts with a joining replacement (such as
+    /// <c>/</c>), so it never gets a space to separate it from the previous dictation.
+    /// </summary>
+    void Inject(string? text, bool joinsPrevious = false);
 }

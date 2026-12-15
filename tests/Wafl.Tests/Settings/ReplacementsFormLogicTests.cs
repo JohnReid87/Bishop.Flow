@@ -61,6 +61,47 @@ public class ReplacementsFormLogicTests
     }
 
     [Theory]
+    [InlineData("/", true)]
+    [InlineData(" . ", true)]
+    [InlineData("@", true)]
+    [InlineData("_", true)]
+    [InlineData("\\", true)]
+    [InlineData("-", true)]
+    [InlineData("://", false)] // a colon isn't a joining symbol
+    [InlineData("C#", false)]
+    [InlineData("&", false)]
+    [InlineData("", false)]
+    public void JoinsByDefault_OnlyForJoiningSymbols(string with, bool expected) =>
+        ReplacementsFormLogic.JoinsByDefault(with).Should().Be(expected);
+
+    [Fact]
+    public void Row_JoinFollowsWith_UntilChosen()
+    {
+        var row = new ReplacementRow { Replace = "slash", With = "/" };
+        row.Join.Should().BeTrue();
+        row.With = "slash";
+        row.Join.Should().BeFalse();
+
+        row.With = "-";
+        row.Join = false; // the user unticks it, for a dash with spaces
+        row.With = "/";
+        row.Join.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Row_LoadedFromASavedRule_KeepsItsJoin()
+    {
+        new ReplacementRow { Replace = "slash", With = "/", Join = false }.Join.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Parse_CarriesJoinThrough()
+    {
+        ReplacementsFormLogic.Parse([new("slash", "/", Join: true), new("c sharp", "C#")])
+            .Should().Equal(new ReplacementRule("slash", "/", true), new ReplacementRule("c sharp", "C#", false));
+    }
+
+    [Theory]
     [InlineData(0, false, "Suggestions are off.")]
     [InlineData(3, false, "Suggestions are off.")]
     [InlineData(0, true, "Nothing to suggest yet.")]

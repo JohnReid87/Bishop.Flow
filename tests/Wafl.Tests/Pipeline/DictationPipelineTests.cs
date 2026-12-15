@@ -131,6 +131,23 @@ public class DictationPipelineTests
         clips.Transcript.Should().Be("Moving to Waffle.");
     }
 
+    [Theory]
+    [InlineData("Slash home.", "/home.", true)]
+    [InlineData("GPU slash CPU.", "GPU/CPU.", false)]
+    public async Task ProcessCapture_TellsTheInjectorWhenTheTextJoinsThePrevious(string result, string pasted, bool joins)
+    {
+        var transcription = new FakeTranscription { IsReady = true, Result = result };
+        var injector = new FakeInjector();
+        var replacer = new TranscriptReplacer([new ReplacementRule("slash", "/", Join: true)]);
+        using var pipeline = new DictationPipeline(
+            new FakeCapture(), transcription, injector, DiscordModeOff, DiscordForeground, replacements: () => replacer);
+
+        await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: false);
+
+        injector.Injected.Should().Equal(pasted);
+        injector.JoinsPrevious.Should().Equal(joins);
+    }
+
     [Fact]
     public async Task ProcessCapture_RecordsUnsureWordsAfterThePaste_ReadingThemOnlyInTheRecorder()
     {
@@ -673,7 +690,13 @@ public class DictationPipelineTests
     {
         public List<string?> Injected { get; } = [];
 
-        public void Inject(string? text) => Injected.Add(text);
+        public List<bool> JoinsPrevious { get; } = [];
+
+        public void Inject(string? text, bool joinsPrevious = false)
+        {
+            Injected.Add(text);
+            JoinsPrevious.Add(joinsPrevious);
+        }
     }
 
     private sealed class FakeUnsureWordRecorder(FakeInjector injector, FakeTranscription transcription) : IUnsureWordRecorder

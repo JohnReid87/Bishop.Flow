@@ -5,6 +5,9 @@ GitHub release notes.
 
 ## Unreleased
 
+- **Join** on a replacement removes the spaces either side, so `slash` → `/` turns "GPU slash CPU"
+  into "GPU/CPU". It ticks itself for symbols like `/`, `.`, `@` and `-`.
+
 - Wafl no longer brings settings across from **Bishop Flow**, its old name. If you still have Bishop
   Flow, uninstall it before installing Wafl; your settings and glossary start fresh.
 

@@ -28,6 +28,16 @@ public class DictationSpacingTests
     }
 
     [Fact]
+    public void SecondDictation_JoiningThePrevious_GetsNoLeadingSpace()
+    {
+        var spacing = NewSpacing();
+        spacing.Apply("The path is C:", Window);
+        _clock.Advance(TimeSpan.FromSeconds(5));
+
+        spacing.Apply("/home.", Window, joinsPrevious: true).Should().Be("/home.");
+    }
+
+    [Fact]
     public void SecondDictation_DifferentWindow_IsUnchanged()
     {
         var spacing = NewSpacing();

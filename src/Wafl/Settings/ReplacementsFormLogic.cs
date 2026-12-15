@@ -3,14 +3,21 @@ using System.ComponentModel;
 namespace Wafl.Settings;
 
 /// <summary>
-/// One editable row of the replacements table in <see cref="SettingsWindow"/>. Mutable so the row's two
-/// text boxes can bind to it; turned into <see cref="ReplacementRule"/>s on save. Raises
+/// One editable row of the replacements table in <see cref="SettingsWindow"/>. Mutable so the row's
+/// boxes can bind to it; turned into <see cref="ReplacementRule"/>s on save. Raises
 /// <see cref="PropertyChanged"/> so a word picked from the last dictation shows in its Replace box.
 /// </summary>
+/// <remarks>
+/// <see cref="Join"/> follows <see cref="With"/> (ticked for joining symbols such as <c>/</c>, see
+/// <see cref="ReplacementsFormLogic.JoinsByDefault"/>) until it's set directly, by the user's click or
+/// by loading a saved rule; after that it's left as set.
+/// </remarks>
 internal sealed class ReplacementRow : INotifyPropertyChanged
 {
     private string _replace = string.Empty;
     private string _with = string.Empty;
+    private bool _join;
+    private bool _joinChosen;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -23,7 +30,34 @@ internal sealed class ReplacementRow : INotifyPropertyChanged
     public string With
     {
         get => _with;
-        set => Set(ref _with, value, nameof(With));
+        set
+        {
+            Set(ref _with, value, nameof(With));
+            if (!_joinChosen)
+            {
+                SetJoin(ReplacementsFormLogic.JoinsByDefault(value));
+            }
+        }
+    }
+
+    /// <summary>The Join checkbox: remove the spaces either side of the match.</summary>
+    public bool Join
+    {
+        get => _join;
+        set
+        {
+            _joinChosen = true;
+            SetJoin(value);
+        }
+    }
+
+    private void SetJoin(bool value)
+    {
+        if (_join != value)
+        {
+            _join = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Join)));
+        }
     }
 
     private void Set(ref string field, string value, string name)
@@ -109,7 +143,7 @@ internal static class ReplacementsFormLogic
             string with = row.With.Trim();
             if (replace.Length > 0 && with.Length > 0 && seen.Add(replace))
             {
-                rules.Add(new ReplacementRule(replace, with));
+                rules.Add(new ReplacementRule(replace, with, row.Join));
             }
         }
 
@@ -143,6 +177,19 @@ internal static class ReplacementsFormLogic
 
         string rules = count == 1 ? "1 replacement" : $"{count} replacements";
         return $"{rules}. They cost no time.{ignored}";
+    }
+
+    // Symbols that sit between words with no spaces: a path, an address, a hyphenated word.
+    private const string JoiningSymbols = "/\\.@_-";
+
+    /// <summary>
+    /// Whether a replacement writing <paramref name="with"/> should join by default: it's only
+    /// symbols that go between words without spaces (<c>/ \ . @ _ -</c>), such as <c>/</c> for "slash".
+    /// </summary>
+    internal static bool JoinsByDefault(string with)
+    {
+        string trimmed = with.Trim();
+        return trimmed.Length > 0 && trimmed.All(c => JoiningSymbols.Contains(c));
     }
 
     /// <summary>The status line under the suggestions: off, nothing yet, or how many.</summary>

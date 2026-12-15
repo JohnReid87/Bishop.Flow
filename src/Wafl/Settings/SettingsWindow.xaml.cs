@@ -149,7 +149,7 @@ internal partial class SettingsWindow : Window
 
         foreach (ReplacementRule rule in replacements.Rules)
         {
-            _replacementRows.Add(new ReplacementRow { Replace = rule.Replace, With = rule.With });
+            _replacementRows.Add(new ReplacementRow { Replace = rule.Replace, With = rule.With, Join = rule.Join });
         }
 
         ReplacementsList.ItemsSource = _replacementRows;
@@ -465,7 +465,7 @@ internal partial class SettingsWindow : Window
         _vm.GlossaryEnabled = UseGlossaryCheck.IsChecked == true;
         _vm.ReplacementsEnabled = UseReplacementsCheck.IsChecked == true;
         _vm.SuggestReplacements = SuggestReplacementsCheck.IsChecked == true;
-        _vm.ReplacementRows = [.. _replacementRows.Select(row => new ReplacementRule(row.Replace, row.With))];
+        _vm.ReplacementRows = [.. _replacementRows.Select(row => new ReplacementRule(row.Replace, row.With, row.Join))];
     }
 
     // GpuSupport raises Changed on a background thread.

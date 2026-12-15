@@ -76,6 +76,42 @@ public class TranscriptReplacerTests
         Replacer(("waffle", "Wafl")).Apply(transcript).Should().Be(transcript);
     }
 
+    [Theory]
+    [InlineData("GPU slash CPU.", "GPU/CPU.", false)]
+    [InlineData("And slash or.", "And/or.", false)]
+    [InlineData("Slash home slash John.", "/home/John.", true)]
+    [InlineData("Use it, slash, then.", "Use it,/, then.", false)] // only the spaces beside it
+    [InlineData("GPU  slash   CPU.", "GPU/CPU.", false)]
+    public void Apply_JoiningRule_RemovesTheSpacesEitherSide(string transcript, string expected, bool joinsPrevious)
+    {
+        var replacer = new TranscriptReplacer([new ReplacementRule("slash", "/", Join: true)]);
+
+        replacer.Apply(transcript, out bool joins).Should().Be(expected);
+        joins.Should().Be(joinsPrevious);
+    }
+
+    [Fact]
+    public void Apply_JoiningRuleNextToAnotherRule_StillJoins()
+    {
+        var replacer = new TranscriptReplacer(
+        [
+            new ReplacementRule("slash", "/", Join: true),
+            new ReplacementRule("c sharp", "C#"),
+            new ReplacementRule("dot", ".", Join: true),
+        ]);
+
+        replacer.Apply("C sharp slash wafl dot dev slash slash x.").Should().Be("C#/wafl.dev//x.");
+    }
+
+    [Fact]
+    public void Apply_RuleWithoutJoin_KeepsTheSpaces()
+    {
+        var replacer = new TranscriptReplacer([new ReplacementRule("slash", "/")]);
+
+        replacer.Apply("GPU slash CPU.", out bool joins).Should().Be("GPU / CPU.");
+        joins.Should().BeFalse();
+    }
+
     [Fact]
     public void None_LeavesEverythingUnchanged()
     {

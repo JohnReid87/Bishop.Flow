@@ -243,7 +243,7 @@ internal sealed class DictationPipeline : IDisposable
         TimeSpan transcribeTime = Stopwatch.GetElapsedTime(started);
 
         // Replacements first, so Discord mode's lowercasing applies to their output too.
-        string? transcript = _replacements().Apply(raw);
+        string? transcript = _replacements().Apply(raw, out bool joinsPrevious);
         if (transcript is not null && _isDiscordModeEnabled() && discordForeground)
         {
             transcript = DiscordModeFormatter.Apply(transcript);
@@ -265,7 +265,7 @@ internal sealed class DictationPipeline : IDisposable
             LastTranscriptionUpdated?.Invoke(this, EventArgs.Empty);
         }
 
-        _injector.Inject(transcript);
+        _injector.Inject(transcript, joinsPrevious);
 
         // Saved after the paste so it never adds to dictation latency, and with the model's own text
         // (before replacements and Discord-mode formatting), since the clip is for measuring the model.

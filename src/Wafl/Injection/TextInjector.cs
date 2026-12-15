@@ -70,7 +70,7 @@ internal sealed class TextInjector : ITextInjector
     /// untouched); every other window gets clipboard + Ctrl+V with snapshot/restore. Null, empty, or
     /// whitespace-only text is ignored. Runs on the STA UI thread because the clipboard path needs it.
     /// </summary>
-    public void Inject(string? text)
+    public void Inject(string? text, bool joinsPrevious = false)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -82,7 +82,7 @@ internal sealed class TextInjector : ITextInjector
             try
             {
                 string windowClass = _platform.ForegroundWindowClass();
-                string spaced = _spacing.Apply(text, _platform.ForegroundWindowHandle());
+                string spaced = _spacing.Apply(text, _platform.ForegroundWindowHandle(), joinsPrevious);
                 if (IsTerminalWindowClass(windowClass))
                 {
                     InjectAsUnicode(spaced, windowClass);
