@@ -132,7 +132,7 @@ internal partial class App : Application
         LoggingSetup logging = LoggingBootstrap.Configure(paths);
         _logger = logging.Logger;
         _logLevelSwitch = logging.LevelSwitch;
-        Log.Information("Wafl starting");
+        Log.Information("Wafl {Version} starting", AppVersion.Current);
         foreach (string step in migration)
         {
             Log.Information("Data from Bishop Flow: {Step}", step);

@@ -1,10 +1,12 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Hardcodet.Wpf.TaskbarNotification;
 using Microsoft.Win32;
+using Wafl.Infrastructure;
 
 namespace Wafl.Tray;
 
@@ -122,12 +124,16 @@ internal sealed class WpfTrayIconSurface : ITrayIconSurface
         _ => BuildMenuItem(item),
     };
 
-    // The app name over a muted status line. Not focusable or clickable: it's a label.
+    // The app name and version over a muted status line. Not focusable or clickable: it's a label.
     private MenuItem BuildStatusItem(string status)
     {
-        _statusText = new TextBlock { Text = status, Foreground = (Brush)Application.Current.FindResource("MutedBrush") };
+        var muted = (Brush)Application.Current.FindResource("MutedBrush");
+        _statusText = new TextBlock { Text = status, Foreground = muted };
+        var name = new TextBlock();
+        name.Inlines.Add(new Run("Wafl") { FontWeight = FontWeights.SemiBold });
+        name.Inlines.Add(new Run($" {AppVersion.Current}") { Foreground = muted });
         var header = new StackPanel();
-        header.Children.Add(new TextBlock { Text = "Wafl", FontWeight = FontWeights.SemiBold });
+        header.Children.Add(name);
         header.Children.Add(_statusText);
         return new MenuItem
         {

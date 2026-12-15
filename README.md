@@ -197,8 +197,9 @@ desktop client's process name).
 
 Everything is driven from the tray icon's right-click menu, top to bottom:
 
-- **Status** — the app name and what the model is doing: loading, downloading (with progress),
-  ready on the CPU or the NVIDIA GPU, or failed.
+- **Status** — the app name and version (e.g. `Wafl 0.1.1`; an `install.ps1` build past a release
+  reads like `0.1.1-2-g3ad0900`, from `git describe`), and what the model is doing: loading,
+  downloading (with progress), ready on the CPU or the NVIDIA GPU, or failed.
 - **Copy last transcription** — put the most recent transcript back on the
   clipboard. Greyed out until the first dictation of the session produces text.
   (Win+Alt+V pastes it directly instead.)

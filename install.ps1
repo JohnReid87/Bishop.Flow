@@ -134,6 +134,19 @@ if (Test-Path $runtimesDir) {
 Write-Step "Publishing $ExeName to $InstallDir"
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 
+# Stamp the version from git (the tray menu shows it): "0.1.1" on a release tag, or
+# "0.1.1-2-g3ad0900" two commits past it. Without git or a tag, the csproj's version stands.
+$versionArgs = @()
+$described = $null
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    $described = git -C $PSScriptRoot describe --tags --match 'v*.*.*' 2>$null
+    if ($LASTEXITCODE -ne 0) { $described = $null }
+}
+if ($described) {
+    $versionArgs = @("-p:InformationalVersion=$($described.TrimStart('v'))")
+    Write-Ok "Version $($described.TrimStart('v'))"
+}
+
 # Self-contained single-file win-x64. IncludeNativeLibrariesForSelfExtract=false (set in the
 # csproj) keeps the sherpa-onnx and ONNX Runtime DLLs beside the exe as plain files. These are the
 # CPU-only build; the GPU runtime's own copies are loaded from local app data instead.
@@ -142,6 +155,7 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
     -r win-x64 `
     --self-contained true `
     -p:PublishSingleFile=true `
+    @versionArgs `
     -o $InstallDir
 
 if ($LASTEXITCODE -ne 0) {
