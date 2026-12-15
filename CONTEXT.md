@@ -1,4 +1,4 @@
-# Bishop Flow — engineering context
+# Wafl — engineering context
 
 A Windows tray app for local push-to-talk dictation: hold a key or mouse button, speak, and the
 transcript is pasted into the focused app. Speech recognition runs entirely on-device — NVIDIA
@@ -56,7 +56,7 @@ view-model), `Infrastructure/` (paths, Serilog, single-instance mutex, fatal-exc
 P-core detection), `Input/GlobalHotkey` (the Win+Alt+V "paste last transcript" chord), and
 `Clips/` (opt-in saving of dictation clips for benchmarking: `DictationPipeline` hands each finished
 dictation to `ClipRecorder` after the paste, which writes a `.wav` + `.json` pair through
-`ClipLibrary` into `%LOCALAPPDATA%\Bishop\Flow\clips`, capped at 500 MB; clips with a
+`ClipLibrary` into `%LOCALAPPDATA%\Wafl\clips`, capped at 500 MB; clips with a
 `reference` — the corrected text — are never pruned).
 
 Settings are read once at startup, with four live exceptions: clip saving (read on each dictation),
@@ -87,12 +87,12 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 
 - **Run every check before calling work done:** build, the full test suite, and slopwatch.
 - **`dotnet test` hides failure details.** To see why a test failed, run the test exe directly:
-  `tests/Bishop.Flow.Tests/bin/Debug/net10.0-windows/Bishop.Flow.Tests.exe --filter-method "*Name"`
+  `tests/Wafl.Tests/bin/Debug/net10.0-windows/Wafl.Tests.exe --filter-method "*Name"`
   (add `--show-live-output on` for test output).
 - **Trying a change means reinstalling.** The app is single-instance: a `dotnet run` copy exits at
   once (with an "already running" balloon) while the installed app is running. `install.ps1` stops
   the running app, wipes `bin`/`obj`, republishes and relaunches it.
-- **Logs** are in `%LOCALAPPDATA%\Bishop\Flow\logs\flow-<date>.log` (14 days kept). Tray →
+- **Logs** are in `%LOCALAPPDATA%\Wafl\logs\wafl-<date>.log` (14 days kept). Tray →
   Troubleshooting → Verbose logging turns on debug logging, which includes transcript text; Information level never logs
   transcripts.
 - **Coverage and mutation testing:** `pwsh coverage.ps1` (needs the global
@@ -101,10 +101,10 @@ pwsh install.ps1                         # publish + install + launch, to try a 
   are occasional health checks, not part of the everyday loop. Dec 2026: 94% line coverage, 92%
   mutation score; most surviving mutants are log lines.
 - **Real-model test:** `ParakeetRealModelTests` runs the downloaded Parakeet model through live
-  glossary swaps, on the synthetic clip in `tests/Bishop.Flow.Tests/Assets`. It hard-links the
+  glossary swaps, on the synthetic clip in `tests/Wafl.Tests/Assets`. It hard-links the
   installed model files into a temp folder (never writing to the real one), and is skipped when the
   model hasn't been downloaded.
-- **Benchmarking:** `pwsh bench.ps1` (README → Benchmarking) runs `tools/Bishop.Flow.Bench` on
+- **Benchmarking:** `pwsh bench.ps1` (README → Benchmarking) runs `tools/Wafl.Bench` on
   the clips saved by the `SaveClips` setting, through the app's own `ParakeetTranscriptionService`,
   so a change to transcription is measured as it ships. Measure before and after any change to
   models, decoding or chunking. The bench activates the same GPU runtime as the app (see GPU
@@ -127,7 +127,7 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 
 ### Conventions
 
-- Work on `master`; the GitHub remote is named `Bishop.Flow` (`git push Bishop.Flow master`).
+- Work on `master`; the GitHub remote is named `Wafl` (`git push Wafl master`).
   Commit or push only when asked.
 - Conventional-commit subjects (`feat:`, `fix:`, `chore:`, `docs:`, `test:`) in the imperative,
   with a body explaining why for anything non-trivial.
@@ -169,11 +169,12 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 
 ## Open threads
 
-- **Before the first public release:** settle the app's name (the rename plan touches `pack.ps1`'s
-  `PackId`/`PackTitle`, `VelopackUpdateSource.RepositoryUrl` and the workflow's release name) and
-  the licence (`LICENSE` is "All Rights Reserved", which grants nobody the right to use a download).
-  Then tag `v0.1.0`. Not yet tried end to end: installing from `Setup.exe` and updating to a newer
-  version.
+- **Before the first public release:** settle the licence (`LICENSE` is "All Rights Reserved",
+  which grants nobody the right to use a download), then tag `v0.1.0`. Installing from `Setup.exe`
+  and updating from a local folder were tried by hand (Dec 2026); a real GitHub release hasn't been.
+- **The Bishop Flow rename (Dec 2026)** leaves migration code that can go once no Bishop Flow
+  copies are left: `LegacyDataMigration` and `AppPaths.CreateLegacy`, `AutoStart.LegacyValueName`,
+  and install.ps1's removal of the old install.
 - The glossary costs far more on the GPU (beam search's many small decoder calls). Dec 2026 bench on
   8 synthetic clips (2.5–18 s) using the real glossary, median / slowest: GPU greedy 141 / 245 ms,
   11.2% WER; GPU glossary at beam 4 (today) 3640 / 7854 ms, 5.9%; GPU beam 2 1582 / 3721 ms, 5.9%;
@@ -197,15 +198,15 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 
 `install.ps1` at the repo root is the one-command path from a fresh clone to a running,
 auto-starting install. It publishes a self-contained, single-file exe to
-`%LOCALAPPDATA%\Programs\Bishop.Flow\` (a per-user, non-world-writable location; override with
+`%LOCALAPPDATA%\Programs\Wafl\` (a per-user, non-world-writable location; override with
 `-InstallDir`), creates a Start menu shortcut, and launches the app. Autostart is the app's own:
-`Infrastructure/AutoStart` keeps a per-user Run key entry (`Bishop.Flow`) in step with the
+`Infrastructure/AutoStart` keeps a per-user Run key entry (`Wafl`) in step with the
 `StartWithWindows` setting at startup and on every save; `install.ps1` removes the Startup-folder
 shortcut older installs made.
 Re-running republishes cleanly over an existing install. `uninstall.ps1` reverses install.ps1's
 side effects — resolving `InstallDir` the same way — by stopping the app, removing the install
 folder, the Run key entry and the shortcuts, and (with confirmation) deleting the
-`%APPDATA%\Bishop\Flow` and `%LOCALAPPDATA%\Bishop\Flow` app data.
+`%APPDATA%\Wafl` and `%LOCALAPPDATA%\Wafl` app data.
 
 ### Installer and updates (Velopack)
 
@@ -220,14 +221,15 @@ in `.config/dotnet-tools.json` to the `Velopack` package's version; keep them in
   entry. `vpk pack` checks that `Run()` is in `Main`.
 - **Updates.** `Startup/AppUpdates` checks (1 min after start, then daily, while `CheckForUpdates`
   is on, or from the tray) and downloads through `IAppUpdateSource`; `VelopackUpdateSource` is the
-  thin Velopack adapter (GitHub releases, or a local folder via `BISHOP_FLOW_UPDATE_FOLDER`).
+  thin Velopack adapter (GitHub releases, or a local folder via `WAFL_UPDATE_FOLDER`).
   "Restart to update" hands over with `WaitExitThenApplyUpdates` and shuts down; otherwise Velopack
   applies a downloaded update on the next start. An `install.ps1` copy isn't "installed" to
   Velopack, so it shows no update UI.
-- **Identity.** `pack.ps1`'s `PackId` (`Bishop.Flow`) names the install folder
-  (`%LOCALAPPDATA%\Bishop.Flow\`) and the update feed. Changing it after a release ships strands
-  installed copies, so settle the app's name before the first release. App data stays in
-  `%APPDATA%` / `%LOCALAPPDATA%\Bishop\Flow\`, outside the install folder Velopack replaces.
+- **Identity.** `pack.ps1`'s `PackId` (`Wafl.App`) names the install folder
+  (`%LOCALAPPDATA%\Wafl.App\`) and the update feed. Changing it after a release ships strands
+  installed copies. It isn't plain `Wafl` because that's the local data folder, and Velopack's
+  uninstall deletes the whole install folder. App data stays in `%APPDATA%` /
+  `%LOCALAPPDATA%\Wafl\`, outside the install folder Velopack replaces.
 
 ## Speech engines
 
@@ -251,7 +253,7 @@ The NuGet package's natives beside the exe are CPU-only. On an NVIDIA machine (`
 runs `nvidia-smi`), Settings offers the GPU runtime (`GpuSupport` tracks the offer and download;
 `GpuRuntimeDownloader` does it). It's downloaded from the publishers, each archive checked against
 a pinned size and SHA-256, assembled in a `.partial` folder and moved into place only when
-complete, in `%LOCALAPPDATA%\Bishop\Flow\gpu-runtime\<GpuRuntime.Build>\`:
+complete, in `%LOCALAPPDATA%\Wafl\gpu-runtime\<GpuRuntime.Build>\`:
 
 - the CUDA 13 runtime and cuBLAS (`cudart64_13.dll`, `cublas64_13.dll`, `cublasLt64_13.dll`);
 - cuDNN 9 (`cudnn*64_9.dll`);
@@ -269,8 +271,7 @@ library stays bound for the process. A runtime downloaded mid-run takes effect a
 Settings offers ("Restart now", which also switches the saved model to the GPU one; every save
 stores the chosen model explicitly). If loading fails, the error is logged and the CPU model is used.
 
-`install.ps1` no longer downloads the runtime: it moves one left beside the exe by an older
-install into the new folder once, and removes the copies beside the exe. `<IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>`
+`install.ps1` doesn't download the runtime; it only reports whether one is there. `<IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>`
 still keeps the CPU natives beside the exe as plain files.
 
 The GPU model is configured with a CUDA options file the app writes beside it

@@ -1,0 +1,9 @@
+{
+  "stryker-config": {
+    "project": "Wafl.csproj",
+    "test-runner": "mtp",
+    "reporters": ["json", "html", "progress"],
+    "thresholds": { "high": 80, "low": 60, "break": 0 },
+    "mutation-level": "Standard"
+  }
+}

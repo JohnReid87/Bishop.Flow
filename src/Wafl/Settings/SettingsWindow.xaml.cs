@@ -1,0 +1,370 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Wafl.Audio;
+using Wafl.Clips;
+using Wafl.Infrastructure;
+using Wafl.Transcription;
+
+namespace Wafl.Settings;
+
+/// <summary>
+/// Tray "Settings…" window. Edits an in-memory copy of <see cref="AppSettings"/> and writes it through
+/// <see cref="SettingsStore"/> on Save. Only the microphone applies live; everything else is wired at
+/// startup, so when a change needs it the Save button reads "Save &amp; restart" and relaunches the app.
+/// </summary>
+/// <remarks>
+/// This code-behind is pure view glue over <see cref="SettingsViewModel"/>: it binds controls to the
+/// view-model and forwards events. The testable behaviour (hotkey capture, save orchestration, the
+/// restart rule, model descriptions) lives in the view-model and <see cref="SettingsFormLogic"/>, so
+/// this class is excluded from coverage like the app's other WPF shell parts.
+/// </remarks>
+[ExcludeFromCodeCoverage]
+internal partial class SettingsWindow : Window
+{
+    private static readonly Brush ReadyBrush = new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50));
+    private static readonly Brush FailedBrush = new SolidColorBrush(Color.FromRgb(0xE5, 0x73, 0x73));
+
+    private readonly SettingsViewModel _vm;
+
+    // The saved-clips folder, or null when the dictation graph isn't up (the delete row is hidden).
+    private readonly ClipLibrary? _clips;
+
+    // GPU acceleration on offer, or null before the app has set it up (the GPU row stays hidden).
+    private readonly GpuSupport? _gpu;
+
+    // The model the running app loaded (the open-time setting), so the status line can say when the
+    // dropdown has moved to a different model that only loads after a restart.
+    private readonly ParakeetModel _runningModel;
+    private string _runningStatus = "Loading…";
+    private Brush _runningStatusBrush;
+
+    // Set once the constructor has populated every control, so the change handlers that fire while
+    // the controls are being filled don't push half-initialised values into the view-model.
+    private bool _initialised;
+
+    /// <summary>
+    /// Raised after a save whose changes need a restart, so the host can relaunch the app to apply them.
+    /// The host owns the restart mechanics; this window only signals intent.
+    /// </summary>
+    public event EventHandler? RestartRequested;
+
+    /// <summary>Raised by "Restart now" once GPU support has downloaded: restart onto the GPU model.</summary>
+    public event EventHandler? GpuRestartRequested;
+
+    /// <summary>
+    /// Raised after any successful save carrying the persisted values, so the host can refresh its
+    /// in-memory copies. Without this the host's cached settings go stale and reopening the window
+    /// rebuilds it from pre-save values.
+    /// </summary>
+    internal event EventHandler<SettingsSavedEventArgs>? SettingsSaved;
+
+    internal SettingsWindow(
+        AppSettings settings,
+        SettingsStore store,
+        Glossary glossary,
+        GlossaryStore glossaryStore,
+        Task<string> backendResolved,
+        ClipLibrary? clips,
+        GpuSupport? gpu,
+        bool updatesSupported)
+    {
+        _vm = new SettingsViewModel(settings, store, glossaryStore);
+        _clips = clips;
+        _gpu = gpu;
+        _runningModel = SpeechModels.FromId(settings.Model);
+        _vm.SettingsSaved += (_, e) => SettingsSaved?.Invoke(this, e);
+
+        InitializeComponent();
+        _runningStatusBrush = StatusDot.Fill;
+
+        // The status starts at "Loading…" (set in XAML) and updates in place once warm-up resolves, so
+        // opening the window mid-warm-up still lands on the real value without reopening.
+        _ = ShowBackendAsync(backendResolved);
+
+        UpdateHotkeyButton();
+        UpdatePasteHotkeyButton();
+
+        (List<PttTriggerOption> triggerOptions, PttTriggerOption selectedTrigger) =
+            SettingsFormLogic.ResolveTriggerSelection(settings.PushToTalkTrigger.MouseButton);
+        TriggerCombo.ItemsSource = triggerOptions;
+        TriggerCombo.SelectedItem = selectedTrigger;
+
+        ModelCombo.ItemsSource = SpeechModels.All;
+        ModelCombo.SelectedItem = SpeechModels.FromId(settings.Model);
+
+        PopulateAudioDevices(settings.AudioDevice);
+
+        MinClipBox.Text = settings.MinimumClipDurationMs.ToString();
+
+        (List<CpuThreadsOption> threadOptions, CpuThreadsOption selectedThreads) =
+            SettingsFormLogic.ResolveCpuThreadsSelection(
+                settings.CpuInferenceThreads, Environment.ProcessorCount, ProcessorTopology.PerformanceCoreCount());
+        CpuThreadsCombo.ItemsSource = threadOptions;
+        CpuThreadsCombo.SelectedItem = selectedThreads;
+
+        ShowIndicatorCheck.IsChecked = settings.ShowRecordingIndicator;
+        PlaySoundsCheck.IsChecked = settings.PlaySounds;
+        StartWithWindowsCheck.IsChecked = settings.StartWithWindows;
+        CheckForUpdatesCheck.IsChecked = settings.CheckForUpdates;
+        CheckForUpdatesCheck.Visibility = updatesSupported ? Visibility.Visible : Visibility.Collapsed;
+        SaveClipsCheck.IsChecked = settings.SaveClips;
+        UpdateClipsSummary();
+
+        if (_gpu is not null)
+        {
+            _gpu.Changed += OnGpuChanged;
+            Closed += (_, _) => _gpu.Changed -= OnGpuChanged;
+            UpdateGpuRow();
+        }
+
+        // The glossary edits as plain text, one term per line — no extra collection plumbing.
+        GlossaryBox.Text = string.Join(Environment.NewLine, glossary.Terms);
+
+        PreviewKeyDown += OnPreviewKeyDown;
+
+        _initialised = true;
+        Refresh();
+    }
+
+    /// <summary>
+    /// Awaits the transcription service's resolved backend and shows it as the model's live status: a
+    /// green "Ready" line on success, a red "Failed to load" if warm-up faulted. Called on the UI thread,
+    /// so the continuation resumes there and updates the label in place.
+    /// </summary>
+    private async Task ShowBackendAsync(Task<string> backendResolved)
+    {
+        try
+        {
+            _runningStatus = SettingsFormLogic.DescribeRunningStatus(await backendResolved);
+            _runningStatusBrush = ReadyBrush;
+        }
+        catch
+        {
+            _runningStatus = "Failed to load — see the log";
+            _runningStatusBrush = FailedBrush;
+        }
+
+        ShowStatus();
+    }
+
+    /// <summary>
+    /// Shows the running model's status — or, when the dropdown has moved to another model, that the
+    /// new one loads (downloading first if needed) after the restart.
+    /// </summary>
+    private void ShowStatus()
+    {
+        if (_vm.Model is { } selected && !ReferenceEquals(selected, _runningModel))
+        {
+            BackendLabel.Text = "Loads after restart";
+            StatusDot.Fill = (Brush)FindResource("MutedBrush");
+            return;
+        }
+
+        BackendLabel.Text = _runningStatus;
+        StatusDot.Fill = _runningStatusBrush;
+    }
+
+    // The native caption isn't reached by the XAML theme, so flip it to dark once the HWND exists.
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        DarkTitleBar.Apply(this);
+    }
+
+    /// <summary>
+    /// Fills the device dropdown with "system default" plus the connected inputs, and selects the saved
+    /// device. When the saved device is currently absent (e.g. unplugged), a "(not connected)" entry is
+    /// added and selected so the name round-trips through Save unchanged rather than silently resetting.
+    /// </summary>
+    private void PopulateAudioDevices(string savedDevice)
+    {
+        (List<AudioDeviceOption> options, AudioDeviceOption selected) =
+            SettingsFormLogic.ResolveAudioDeviceSelection(AudioDeviceEnumerator.EnumerateOptions(), savedDevice);
+
+        AudioDeviceCombo.ItemsSource = options;
+        AudioDeviceCombo.SelectedItem = selected;
+    }
+
+    /// <summary>Any control changed: push the form into the view-model and refresh the dependent UI.</summary>
+    private void OnFormChanged(object sender, RoutedEventArgs e) => Refresh();
+
+    private void GlossaryBox_TextChanged(object sender, TextChangedEventArgs e) => Refresh();
+
+    /// <summary>
+    /// Re-derives everything that depends on other fields: the key row (keyboard trigger only), the
+    /// model description, the glossary hint, and the Save button's label.
+    /// </summary>
+    private void Refresh()
+    {
+        if (!_initialised)
+        {
+            return;
+        }
+
+        PushFormIntoViewModel();
+
+        KeyRow.Visibility = _vm.MouseButton is null ? Visibility.Visible : Visibility.Collapsed;
+
+        ModelDescription.Text = _vm.Model is { } model ? SettingsFormLogic.DescribeModel(model) : string.Empty;
+
+        GlossaryHint.Text = GlossaryFormLogic.DescribeHint(
+            GlossaryBox.Text, gpu: _vm.Model?.UsesGpu == true, enabled: _vm.GlossaryEnabled);
+        ShowStatus();
+
+        bool restart = _vm.RequiresRestart();
+        SaveButton.Content = restart ? "Save & restart" : "Save";
+        RestartHint.Visibility = restart ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    /// <summary>Copies the live control values into the view-model.</summary>
+    private void PushFormIntoViewModel()
+    {
+        _vm.Model = ModelCombo.SelectedItem as ParakeetModel;
+        _vm.MouseButton = (TriggerCombo.SelectedItem as PttTriggerOption)?.MouseButton;
+        _vm.MinClipText = MinClipBox.Text;
+        _vm.CpuThreadsText = (CpuThreadsCombo.SelectedItem as CpuThreadsOption)?.Value.ToString() ?? "0";
+        _vm.ShowIndicator = ShowIndicatorCheck.IsChecked;
+        _vm.PlaySounds = PlaySoundsCheck.IsChecked;
+        _vm.StartWithWindows = StartWithWindowsCheck.IsChecked;
+        _vm.CheckForUpdates = CheckForUpdatesCheck.IsChecked;
+        _vm.SaveClips = SaveClipsCheck.IsChecked;
+        _vm.AudioDevice = AudioDeviceCombo.SelectedItem as AudioDeviceOption;
+        _vm.GlossaryText = GlossaryBox.Text;
+    }
+
+    // GpuSupport raises Changed on a background thread.
+    private void OnGpuChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(UpdateGpuRow);
+
+    private void UpdateGpuRow()
+    {
+        GpuRowView? view = _gpu is null
+            ? null
+            : SettingsFormLogic.DescribeGpuSupport(_gpu.State, _gpu.BytesDownloaded, _gpu.DownloadBytes, _gpu.Error);
+        if (view is null)
+        {
+            GpuRow.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        GpuRow.Visibility = Visibility.Visible;
+        GpuText.Text = view.Text;
+        GpuButton.Content = view.Button;
+        GpuProgress.Visibility = view.Percent is null ? Visibility.Collapsed : Visibility.Visible;
+        GpuProgress.Value = view.Percent ?? 0;
+    }
+
+    private void GpuButton_Click(object sender, RoutedEventArgs e)
+    {
+        switch (_gpu?.State)
+        {
+            case GpuSupportState.Available or GpuSupportState.Failed:
+                _ = _gpu.DownloadAsync();
+                break;
+            case GpuSupportState.Downloading:
+                _gpu.Cancel();
+                break;
+            case GpuSupportState.Downloaded:
+                GpuRestartRequested?.Invoke(this, EventArgs.Empty);
+                break;
+        }
+    }
+
+    private void UpdateClipsSummary()
+    {
+        if (_clips is null)
+        {
+            ClipsRow.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        (int count, long bytes) = _clips.Measure();
+        ClipsSummary.Text = count == 0
+            ? "No clips saved"
+            : $"{count} {(count == 1 ? "clip" : "clips")} saved ({bytes / (1024.0 * 1024.0):F1} MB)";
+        DeleteClipsButton.IsEnabled = count > 0;
+    }
+
+    private void DeleteClipsButton_Click(object sender, RoutedEventArgs e)
+    {
+        (int count, _) = _clips!.Measure();
+        MessageBoxResult answer = MessageBox.Show(
+            this,
+            $"Delete all {count} saved {(count == 1 ? "clip" : "clips")}, including any you've reviewed? This can't be undone.",
+            "Wafl",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Warning);
+        if (answer == MessageBoxResult.OK)
+        {
+            _clips.DeleteAll();
+        }
+
+        UpdateClipsSummary();
+    }
+
+    private void HotkeyButton_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.BeginHotkeyCapture();
+        UpdateHotkeyButton();
+    }
+
+    private void PasteHotkeyButton_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.BeginPasteHotkeyCapture();
+        UpdatePasteHotkeyButton();
+    }
+
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_vm.CaptureHotkey(e.Key, e.SystemKey))
+        {
+            UpdateHotkeyButton();
+            Refresh();
+            e.Handled = true;
+        }
+        else if (_vm.CapturePasteHotkey(e.Key, e.SystemKey, Keyboard.Modifiers))
+        {
+            UpdatePasteHotkeyButton();
+            Refresh();
+            e.Handled = true;
+        }
+    }
+
+    private void UpdateHotkeyButton() => HotkeyButton.Content = _vm.HotkeyButtonLabel;
+
+    private void UpdatePasteHotkeyButton() => PasteHotkeyButton.Content = _vm.PasteHotkeyButtonLabel;
+
+    /// <summary>
+    /// Saves, then either relaunches the app (when a change needs it — see
+    /// <see cref="SettingsViewModel.RequiresRestart"/>) or just closes. A failed save keeps the window
+    /// open with a warning.
+    /// </summary>
+    private void SaveButton_Click(object sender, RoutedEventArgs e)
+    {
+        PushFormIntoViewModel();
+        bool restart = _vm.RequiresRestart();
+
+        if (!_vm.TrySave())
+        {
+            MessageBox.Show(this, "Could not save settings. See the log for details.", "Wafl",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (restart)
+        {
+            RestartRequested?.Invoke(this, EventArgs.Empty);
+        }
+        else
+        {
+            Close();
+        }
+    }
+
+    // IsCancel only auto-closes a window opened with ShowDialog(); this window is modeless (Show()),
+    // so closing on Cancel needs an explicit handler. Escape still works because IsCancel routes the
+    // Escape key to this button.
+    private void CancelButton_Click(object sender, RoutedEventArgs e) => Close();
+}

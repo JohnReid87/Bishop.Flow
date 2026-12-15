@@ -1,0 +1,221 @@
+using System.IO;
+using Wafl.Tray;
+using NAudio.Wave;
+using Serilog;
+
+namespace Wafl.Audio;
+
+/// <summary>
+/// Captures the microphone between a push-to-talk press and release in the speech model's native
+/// format (16 kHz, mono, 16-bit PCM), buffers it, and on release builds an in-memory WAV and
+/// raises <see cref="CaptureCompleted"/>. Keeping the clip in memory avoids a disk round-trip
+/// on the latency-sensitive path. Recording drives the tray icon to
+/// <see cref="TrayIconState.Recording"/> and back to <see cref="TrayIconState.Idle"/>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A min-duration gate discards clips shorter than <see cref="MinimumClipDuration"/>: a key
+/// tap leaves nothing for the rest of the pipeline, so it is logged and dropped rather than
+/// transcribed. Duration is preferred over a silence/amplitude gate because it is
+/// deterministic and needs no second, easily-mis-set threshold.
+/// </para>
+/// <para>
+/// <see cref="Start"/> and <see cref="Stop"/> are invoked on the dictation pipeline's dedicated
+/// background worker, never the keyboard-hook UI thread, so the device enumeration and recorder
+/// init can't stall the hook. <see cref="WaveInEvent"/> is therefore created off the UI thread and
+/// raises its <c>DataAvailable</c> / <c>RecordingStopped</c> callbacks on its own thread; the tray
+/// transitions consequently run off the UI thread and the tray subscribers marshal them back
+/// themselves, while the completion event is consumed asynchronously by the pipeline.
+/// </para>
+/// </remarks>
+internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
+{
+    /// <summary>The speech model's native capture format: 16 kHz, 16-bit, mono PCM.</summary>
+    internal static readonly WaveFormat CaptureFormat = new(16000, 16, 1);
+
+    /// <summary>Default minimum clip duration; captures shorter than this are treated as taps.</summary>
+    internal static readonly TimeSpan MinimumClipDuration = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>
+    /// The longest a single recording runs before it is stopped and transcribed. A guard against a
+    /// stuck key or button (or a dictation left running): the buffer would otherwise grow by ~115 MB an
+    /// hour, and one huge clip would tie up the transcriber for a long time.
+    /// </summary>
+    internal static readonly TimeSpan MaximumClipDuration = TimeSpan.FromMinutes(5);
+
+    private readonly IStatusReporter _status;
+    private readonly ICaptureDeviceFactory _deviceFactory;
+    private readonly TimeSpan _minimumClipDuration;
+    private readonly Func<string>? _audioDeviceProvider;
+    private readonly long _maximumClipBytes;
+
+    private ICaptureDevice? _device;
+    private MemoryStream? _buffer;
+    private bool _limitReached;
+    private bool _disposed;
+
+    /// <summary>Raised on release with an in-memory WAV (capture-format header) ready to transcribe.</summary>
+    public event EventHandler<byte[]>? CaptureCompleted;
+
+    /// <summary>Raised when no microphone is available — a blocking failure for capture.</summary>
+    public event EventHandler? MicrophoneUnavailable;
+
+    /// <summary>
+    /// Raised, on the capture thread, when a recording hits <see cref="MaximumClipDuration"/> and is
+    /// stopped. What was captured is still transcribed.
+    /// </summary>
+    public event EventHandler? MaximumDurationReached;
+
+    /// <summary>
+    /// Creates the capture service. <paramref name="minimumClipDuration"/> overrides the
+    /// tap-discard gate (<see cref="MinimumClipDuration"/> when not supplied).
+    /// <paramref name="audioDeviceProvider"/> supplies the saved device name to capture from, read
+    /// fresh on each <see cref="Start"/> so settings changes apply on the next recording without a
+    /// restart; when null or empty/unresolved, capture uses device 0 (the prior behaviour).
+    /// </summary>
+    public AudioCaptureService(
+        IStatusReporter status,
+        TimeSpan? minimumClipDuration = null,
+        Func<string>? audioDeviceProvider = null)
+        : this(status, new WaveInCaptureDeviceFactory(), minimumClipDuration, audioDeviceProvider)
+    {
+    }
+
+    /// <summary>
+    /// Test seam: as the public constructor, but with the capture device behind
+    /// <paramref name="deviceFactory"/> so the start/stop/finalize orchestration runs against a fake
+    /// device with no real microphone. <paramref name="maximumClipDuration"/> overrides
+    /// <see cref="MaximumClipDuration"/> so tests needn't stream minutes of audio.
+    /// </summary>
+    internal AudioCaptureService(
+        IStatusReporter status,
+        ICaptureDeviceFactory deviceFactory,
+        TimeSpan? minimumClipDuration = null,
+        Func<string>? audioDeviceProvider = null,
+        TimeSpan? maximumClipDuration = null)
+    {
+        _status = status;
+        _deviceFactory = deviceFactory;
+        _minimumClipDuration = minimumClipDuration ?? MinimumClipDuration;
+        _audioDeviceProvider = audioDeviceProvider;
+        _maximumClipBytes = (long)((maximumClipDuration ?? MaximumClipDuration).TotalSeconds
+            * CaptureFormat.AverageBytesPerSecond);
+    }
+
+    /// <summary>
+    /// Begins capturing. A no-op if already recording. With no input device, logs the
+    /// blocking failure and raises <see cref="MicrophoneUnavailable"/> without recording.
+    /// </summary>
+    public void Start()
+    {
+        if (_disposed || _device is not null)
+        {
+            return;
+        }
+
+        if (_deviceFactory.DeviceCount == 0)
+        {
+            Log.Error("No microphone available; cannot capture audio");
+            RaiseMicrophoneUnavailable();
+            return;
+        }
+
+        // Resolve the saved device name → index fresh per capture: indices shift on plug/unplug, and
+        // re-reading here means a settings change (or a reconnected mic) takes effect on the next press.
+        int deviceNumber = AudioDeviceEnumerator.ResolveDeviceNumber(
+            _audioDeviceProvider, _deviceFactory.DeviceNames());
+
+        _buffer = new MemoryStream();
+        _limitReached = false;
+        _device = _deviceFactory.Create(deviceNumber);
+        _device.DataAvailable += OnDataAvailable;
+        _device.RecordingStopped += OnRecordingStopped;
+
+        try
+        {
+            _device.Start();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to start microphone capture");
+            TeardownRecorder();
+            RaiseMicrophoneUnavailable();
+            return;
+        }
+
+        _status.Report(TrayIconState.Recording);
+        Log.Information("Recording started");
+    }
+
+    private void RaiseMicrophoneUnavailable() => MicrophoneUnavailable?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>
+    /// Stops capturing. The buffered audio is finalized in <see cref="OnRecordingStopped"/>
+    /// once the device flushes. A no-op if not currently recording.
+    /// </summary>
+    public void Stop() => _device?.Stop();
+
+    private void OnDataAvailable(byte[] chunk)
+    {
+        if (_buffer is not { } buffer || _limitReached)
+        {
+            return;
+        }
+
+        buffer.Write(chunk, 0, chunk.Length);
+        if (buffer.Length < _maximumClipBytes)
+        {
+            return;
+        }
+
+        // Stop here, on the capture thread: the push-to-talk release may never come (a stuck key).
+        // The device flushes and raises RecordingStopped, which transcribes what was captured; the
+        // eventual release finds no recorder and is a no-op.
+        _limitReached = true;
+        Log.Warning(
+            "Recording reached the {Minutes:F0}-minute limit; stopping and transcribing it",
+            DurationOf(buffer.Length).TotalMinutes);
+        MaximumDurationReached?.Invoke(this, EventArgs.Empty);
+        _device?.Stop();
+    }
+
+    private static TimeSpan DurationOf(long bytes) => CaptureClip.DurationOf(bytes);
+
+    private void OnRecordingStopped(Exception? error)
+    {
+        byte[] pcm = _buffer is { } buffer ? buffer.ToArray() : [];
+        TeardownRecorder();
+        _status.Report(TrayIconState.Idle);
+
+        if (CaptureClip.FromRecording(pcm, error, _minimumClipDuration) is { } wav)
+        {
+            CaptureCompleted?.Invoke(this, wav);
+        }
+    }
+
+    private void TeardownRecorder()
+    {
+        if (_device is not null)
+        {
+            _device.DataAvailable -= OnDataAvailable;
+            _device.RecordingStopped -= OnRecordingStopped;
+            _device.Dispose();
+            _device = null;
+        }
+
+        // Stryker disable once all : _buffer is nulled next line and holds no unmanaged resource (equivalent mutant)
+        _buffer?.Dispose();
+        _buffer = null;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        TeardownRecorder();
+    }
+}

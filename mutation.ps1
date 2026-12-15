@@ -1,12 +1,12 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-  Runs Stryker.NET mutation testing over Bishop.Flow and emits a normalized
+  Runs Stryker.NET mutation testing over Wafl and emits a normalized
   per-class summary of surviving mutants.
 
 .DESCRIPTION
   1. Runs `dotnet stryker` from the test project directory (config lives in
-     tests/Bishop.Flow.Tests/stryker-config.json), producing the standard
+     tests/Wafl.Tests/stryker-config.json), producing the standard
      mutation-testing-elements JSON report under StrykerOutput/.
   2. Parses that report and writes the normalized per-class summary at
      TestResults/mutation-summary.json (schemaVersion 1):
@@ -33,7 +33,7 @@ Set-StrictMode -Version Latest
 $repoRoot    = $PSScriptRoot
 $resultsDir  = Join-Path $repoRoot 'TestResults'
 $summaryPath = Join-Path $resultsDir 'mutation-summary.json'
-$testDir     = Join-Path $repoRoot 'tests/Bishop.Flow.Tests'
+$testDir     = Join-Path $repoRoot 'tests/Wafl.Tests'
 $strykerOut  = Join-Path $testDir 'StrykerOutput'
 
 New-Item -ItemType Directory -Force -Path $resultsDir | Out-Null
@@ -90,7 +90,7 @@ function ConvertTo-RepoRelative([string]$absolute) {
     return ($rel -replace '\\', '/')
 }
 
-# src/Bishop.Flow/Settings/SettingsFormLogic.cs -> Bishop.Flow.Settings.SettingsFormLogic
+# src/Wafl/Settings/SettingsFormLogic.cs -> Wafl.Settings.SettingsFormLogic
 function ConvertTo-ModuleName([string]$repoRelative) {
     $name = $repoRelative -replace '^src/', '' -replace '\.cs$', ''
     return ($name -replace '[\\/]', '.')

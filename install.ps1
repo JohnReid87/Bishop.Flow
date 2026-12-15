@@ -1,38 +1,38 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    One-command install for Bishop.Flow.
+    One-command install for Wafl.
 
 .DESCRIPTION
     Takes a fresh `git clone` to a running, auto-starting install:
       1. Checks prerequisites (.NET SDK matching the project TFM) — warns
          clearly but never hard-fails on a missing one.
       2. Publishes a self-contained, single-file exe to the install folder.
-      3. Moves a GPU runtime left beside the exe by an older install into local app data, where
-         the app now keeps it. (On an NVIDIA machine without one, the app offers the download in
-         Settings.)
+      3. Removes an install from when the app was called Bishop.Flow: its folder, shortcuts and
+         start-up entry. (The app moves that install's data across itself on first start.)
       4. Creates a Start Menu shortcut. (The app registers itself to start at sign-in, per its
          Start with Windows setting.)
-      5. Launches the app to the system tray.
+      5. Launches the app to the system tray. (On an NVIDIA machine, the app offers the GPU
+         download in Settings.)
 
     Re-running republishes cleanly over an existing install with no manual cleanup.
 
 .PARAMETER InstallDir
-    Target folder for the published exe. Defaults to %LOCALAPPDATA%\Programs\Bishop.Flow
+    Target folder for the published exe. Defaults to %LOCALAPPDATA%\Programs\Wafl
     — a per-user location that other standard users cannot write, so the native DLLs beside
     the exe are not a DLL-search-order hijack surface. Overridable for a custom location.
 #>
 [CmdletBinding()]
 param(
-    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Bishop.Flow')
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Wafl')
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $RepoRoot = $PSScriptRoot
-$Project  = Join-Path $RepoRoot 'src\Bishop.Flow\Bishop.Flow.csproj'
-$ExeName  = 'Bishop.Flow.exe'
+$Project  = Join-Path $RepoRoot 'src\Wafl\Wafl.csproj'
+$ExeName  = 'Wafl.exe'
 $ExePath  = Join-Path $InstallDir $ExeName
 
 function Write-Step($message) { Write-Host "==> $message" -ForegroundColor Cyan }
@@ -43,49 +43,22 @@ function Write-Ok($message)   { Write-Host "    $message" -ForegroundColor Green
 $RequiredNativeFiles = @('sherpa-onnx-c-api.dll', 'onnxruntime.dll')
 
 # The GPU runtime lives under local app data, where the app downloads it (Settings > GPU) and an
-# update can't remove it. Installs from before that kept it beside the exe; Move-LegacyGpuRuntime
-# moves those files across once, so nothing is downloaded again. Keep in step with GpuRuntime.Build
-# and GpuRuntime.RequiredFiles.
-$GpuRuntimeDir = Join-Path $env:LOCALAPPDATA 'Bishop\Flow\gpu-runtime\sherpa-onnx-2.0.4-cuda13'
+# update can't remove it. Keep in step with GpuRuntime.Build and GpuRuntime.RequiredFiles.
+$GpuRuntimeBuild = 'sherpa-onnx-2.0.4-cuda13'
 $GpuRuntimeFiles = @(
     'sherpa-onnx-c-api.dll', 'onnxruntime.dll', 'onnxruntime_providers_cuda.dll',
     'onnxruntime_providers_shared.dll', 'cudnn64_9.dll', 'cudart64_13.dll', 'cublas64_13.dll',
     'cublasLt64_13.dll'
 )
-$LegacySherpaCache = Join-Path $InstallDir 'gpu-runtime'
-$LegacyCudaPatterns = @('cudart64_13.dll', 'cublas64_13.dll', 'cublasLt64_13.dll', 'cudnn*64_9.dll')
+
+# The app was called Bishop.Flow. Its old install, shortcuts and start-up entry are removed below;
+# its data (%APPDATA%\Bishop\Flow, %LOCALAPPDATA%\Bishop\Flow) is moved to the Wafl folders by
+# the app itself on first start (LegacyDataMigration).
+$LegacyName       = 'Bishop.Flow'
+$LegacyInstallDir = Join-Path $env:LOCALAPPDATA 'Programs\Bishop.Flow'
 
 function Test-GpuRuntime([string]$Directory) {
     return -not ($GpuRuntimeFiles | Where-Object { -not (Test-Path (Join-Path $Directory $_)) })
-}
-
-function Move-LegacyGpuRuntime {
-    $sherpaCache = Get-ChildItem -Path $LegacySherpaCache -Directory -Filter 'sherpa-onnx-2.0.4-cuda' -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-    $legacyCuda = @($LegacyCudaPatterns | ForEach-Object { Get-ChildItem -Path $InstallDir -Filter $_ -File -ErrorAction SilentlyContinue })
-
-    if (-not (Test-GpuRuntime $GpuRuntimeDir) -and $sherpaCache -and $legacyCuda.Count -gt 0) {
-        $staging = "$GpuRuntimeDir.partial"
-        Remove-Item -Path $staging -Recurse -Force -ErrorAction SilentlyContinue
-        New-Item -ItemType Directory -Force -Path $staging | Out-Null
-        Copy-Item -Path (Join-Path $sherpaCache.FullName '*.dll') -Destination $staging -Force
-        $legacyCuda | Copy-Item -Destination $staging -Force
-        if (Test-GpuRuntime $staging) {
-            Move-Item -Path $staging -Destination $GpuRuntimeDir
-            Write-Ok "Moved the GPU runtime to $GpuRuntimeDir"
-        }
-        else {
-            Remove-Item -Path $staging -Recurse -Force
-            Write-Warning 'The old GPU runtime beside the exe was incomplete; download GPU support from Settings instead.'
-        }
-    }
-
-    # Once the runtime is in its new home, the copies beside the exe are no longer used. Kept if the
-    # move didn't happen, so nothing is lost that would need downloading again.
-    if (Test-GpuRuntime $GpuRuntimeDir) {
-        $legacyCuda | Remove-Item -Force
-        Remove-Item -Path $LegacySherpaCache -Recurse -Force -ErrorAction SilentlyContinue
-    }
 }
 
 # --- Prerequisites (warn, never hard-fail) -------------------------------------------------------
@@ -124,10 +97,11 @@ else {
 # A running copy (it starts itself at sign-in) holds an exclusive lock on the exe,
 # so single-file publish fails with "Access to the path ... is denied". Stop it first so re-runs
 # republish cleanly, as advertised.
+# A copy from before the rename is stopped too, so the new one can move its data.
 $processName = [IO.Path]::GetFileNameWithoutExtension($ExeName)
-$running = Get-Process -Name $processName -ErrorAction SilentlyContinue
+$running = Get-Process -Name $processName, $LegacyName -ErrorAction SilentlyContinue
 if ($running) {
-    Write-Step 'Stopping the running Bishop.Flow instance so its exe can be replaced'
+    Write-Step 'Stopping the running app so its exe can be replaced'
     $running | Stop-Process -Force
     $running | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
     Write-Ok 'Stopped'
@@ -184,41 +158,60 @@ if ($missing.Count -gt 0) {
 }
 Write-Ok 'Native runtimes present'
 
+# --- Remove the Bishop.Flow install ---------------------------------------------------------------
+# Its data is left alone: the app moves it to the Wafl folders on first start. Its old Start menu
+# and Startup shortcuts and Run key entry would start or show the old copy, so they go too.
+if (Test-Path $LegacyInstallDir) {
+    Write-Step "Removing the old $LegacyName install at $LegacyInstallDir"
+    # Just after the old copy exits, its DLLs can stay locked for a moment: retry briefly.
+    for ($attempt = 1; Test-Path $LegacyInstallDir; $attempt++) {
+        try { Remove-Item -Path $LegacyInstallDir -Recurse -Force -ErrorAction Stop }
+        catch {
+            if ($attempt -ge 5) { Write-Warning "Couldn't remove $LegacyInstallDir ($_). Delete it by hand."; break }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    if (-not (Test-Path $LegacyInstallDir)) { Write-Ok 'Removed' }
+}
+foreach ($folder in 'Programs', 'Startup') {
+    $shortcut = Join-Path ([Environment]::GetFolderPath($folder)) "$LegacyName.lnk"
+    if (Test-Path $shortcut) {
+        Remove-Item -Path $shortcut -Force
+        Write-Ok "Removed the old shortcut $shortcut"
+    }
+}
+Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name $LegacyName -ErrorAction SilentlyContinue
+
 # --- GPU runtime ---------------------------------------------------------------------------------
-Move-LegacyGpuRuntime
-if (Test-GpuRuntime $GpuRuntimeDir) {
+# Before the app's first start, a runtime downloaded under the old name is still in the old folder.
+$GpuRuntimeDir = @(
+    (Join-Path $env:LOCALAPPDATA "Wafl\gpu-runtime\$GpuRuntimeBuild"),
+    (Join-Path $env:LOCALAPPDATA "Bishop\Flow\gpu-runtime\$GpuRuntimeBuild")
+) | Where-Object { Test-GpuRuntime $_ } | Select-Object -First 1
+if ($GpuRuntimeDir) {
     Write-Ok 'GPU runtime present: the Parakeet GPU model is offered and is the default'
 }
 else {
     Write-Step 'No GPU runtime: on an NVIDIA machine, download GPU support from Settings'
 }
 
-# --- Autostart -----------------------------------------------------------------------------------
-# The app registers itself to start at sign-in (the Start with Windows setting, through the per-user
-# Run key), so the Startup-folder shortcut older installs made would start it twice: remove it.
-$oldStartupShortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Bishop.Flow.lnk'
-if (Test-Path $oldStartupShortcut) {
-    Remove-Item -Path $oldStartupShortcut -Force
-    Write-Ok 'Removed the old Startup-folder shortcut; the app now starts itself at sign-in (Settings)'
-}
-
 # --- Start Menu shortcut -------------------------------------------------------------------------
-# Per-user Programs (not all-users CommonPrograms) because install.ps1 runs unelevated. A flat Programs\Bishop.Flow.lnk keeps the app fully searchable from
+# Per-user Programs (not all-users CommonPrograms) because install.ps1 runs unelevated. A flat Programs\Wafl.lnk keeps the app fully searchable from
 # the Start menu. No IconLocation — the shortcut inherits the embedded exe icon, so there's a
 # single source of truth. Re-running overwrites in place, leaving no stale/duplicate entry.
 Write-Step 'Creating Start Menu shortcut'
 $programsDir       = [Environment]::GetFolderPath('Programs')
-$startMenuShortcut = Join-Path $programsDir 'Bishop.Flow.lnk'
+$startMenuShortcut = Join-Path $programsDir 'Wafl.lnk'
 
 $wshShell = New-Object -ComObject WScript.Shell
 $menuShortcut = $wshShell.CreateShortcut($startMenuShortcut)
 $menuShortcut.TargetPath       = $ExePath
 $menuShortcut.WorkingDirectory = $InstallDir
-$menuShortcut.Description      = 'Bishop.Flow push-to-talk dictation'
+$menuShortcut.Description      = 'Wafl push-to-talk dictation'
 $menuShortcut.Save()
 Write-Ok "Shortcut created at $startMenuShortcut"
 
 # --- Launch --------------------------------------------------------------------------------------
-Write-Step 'Launching Bishop.Flow'
+Write-Step 'Launching Wafl'
 Start-Process -FilePath $ExePath
-Write-Ok 'Bishop.Flow is starting to the system tray.'
+Write-Ok 'Wafl is starting to the system tray.'

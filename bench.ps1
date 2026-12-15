@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds and runs the speech benchmark (tools/Bishop.Flow.Bench) on your saved dictation clips.
+    Builds and runs the speech benchmark (tools/Wafl.Bench) on your saved dictation clips.
 
 .DESCRIPTION
     Passes its arguments to the bench. Commands:
@@ -27,8 +27,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$Project = Join-Path $PSScriptRoot 'tools\Bishop.Flow.Bench\Bishop.Flow.Bench.csproj'
-$Exe     = Join-Path $PSScriptRoot 'tools\Bishop.Flow.Bench\bin\Release\net10.0-windows\Bishop.Flow.Bench.exe'
+$Project = Join-Path $PSScriptRoot 'tools\Wafl.Bench\Wafl.Bench.csproj'
+$Exe     = Join-Path $PSScriptRoot 'tools\Wafl.Bench\bin\Release\net10.0-windows\Wafl.Bench.exe'
 
 dotnet build $Project -c Release --nologo -v quiet | Out-Host
 if ($LASTEXITCODE -ne 0) {

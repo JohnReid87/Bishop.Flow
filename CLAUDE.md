@@ -1,4 +1,4 @@
-# Bishop Flow
+# Wafl
 
 Local push-to-talk dictation for Windows (.NET 10 WPF tray app; Parakeet via sherpa-onnx,
 on the CPU or an NVIDIA GPU).
@@ -13,5 +13,5 @@ on the CPU or an NVIDIA GPU).
   `dotnet run` copy exits straight away.
 - **Keep the docs true.** A change to a setting, tray item or user-visible behaviour updates
   README.md in the same change; a change to architecture or workflow updates CONTEXT.md.
-- Work on `master`; the remote is `Bishop.Flow`. Commit or push only when asked. There's no task
+- Work on `master`; the remote is `Wafl`. Commit or push only when asked. There's no task
   board, and "card N" in old commits refers to a retired tool.

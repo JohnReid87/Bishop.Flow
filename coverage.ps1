@@ -1,7 +1,7 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-  Runs the Bishop.Flow test suite under coverage and emits a normalized per-class
+  Runs the Wafl test suite under coverage and emits a normalized per-class
   summary for finding untested code.
 
 .DESCRIPTION
@@ -28,7 +28,7 @@ $repoRoot      = $PSScriptRoot
 $resultsDir    = Join-Path $repoRoot 'TestResults'
 $reportDir     = Join-Path $resultsDir 'coverage-report'
 $summaryPath   = Join-Path $resultsDir 'coverage-summary.json'
-$testProject   = Join-Path $repoRoot 'tests/Bishop.Flow.Tests/Bishop.Flow.Tests.csproj'
+$testProject   = Join-Path $repoRoot 'tests/Wafl.Tests/Wafl.Tests.csproj'
 $coverageSettings = Join-Path $repoRoot 'coverage.settings.xml'
 
 # ---------------------------------------------------------------------------

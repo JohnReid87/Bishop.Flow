@@ -36,12 +36,13 @@ $ErrorActionPreference = 'Stop'
 
 # The install identity: the install folder (%LOCALAPPDATA%\<PackId>), the Start menu and Apps &
 # Features entries, and the update feed all hang off these. Never change PackId after a release has
-# shipped: installed copies would stop updating.
-$PackId    = 'Bishop.Flow'
-$PackTitle = 'Bishop Flow'
-$Project   = Join-Path $PSScriptRoot 'src\Bishop.Flow\Bishop.Flow.csproj'
-$Icon      = Join-Path $PSScriptRoot 'src\Bishop.Flow\Assets\icon-dictation.ico'
-$Publish   = Join-Path ([System.IO.Path]::GetTempPath()) "bishop-flow-pack-$([Guid]::NewGuid().ToString('N'))"
+# shipped: installed copies would stop updating. It isn't plain 'Wafl' because %LOCALAPPDATA%\Wafl is
+# the app's data folder (models, clips), and uninstalling deletes the whole install folder.
+$PackId    = 'Wafl.App'
+$PackTitle = 'Wafl'
+$Project   = Join-Path $PSScriptRoot 'src\Wafl\Wafl.csproj'
+$Icon      = Join-Path $PSScriptRoot 'src\Wafl\Assets\icon-dictation.ico'
+$Publish   = Join-Path ([System.IO.Path]::GetTempPath()) "wafl-pack-$([Guid]::NewGuid().ToString('N'))"
 
 dotnet tool restore | Out-Null
 
@@ -61,7 +62,7 @@ try {
         --packTitle $PackTitle `
         --packDir $Publish `
         --runtime win-x64 `
-        --mainExe 'Bishop.Flow.exe' `
+        --mainExe 'Wafl.exe' `
         --icon $Icon `
         --shortcuts StartMenuRoot `
         --outputDir $OutputDir

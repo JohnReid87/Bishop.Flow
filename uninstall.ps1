@@ -1,24 +1,24 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    Uninstall Bishop.Flow — reverses install.ps1's side effects.
+    Uninstall Wafl — reverses install.ps1's side effects.
 
 .DESCRIPTION
     Removes everything install.ps1 creates for the resolved InstallDir:
       1. Stops the running instance.
       2. Removes the install folder (the published exe + native DLLs).
-      3. Removes the app's Start with Windows entry (the per-user Run key) and any Startup-folder
-         shortcut an older install made, so the app no longer starts on login.
+      3. Removes the app's Start with Windows entry (the per-user Run key), so the app no longer
+         starts on login.
       4. Removes the Start Menu shortcut.
       5. Prompts before deleting user/app data — settings, glossary, logs, and the
-         downloaded speech models — under %APPDATA%\Bishop\Flow and
-         %LOCALAPPDATA%\Bishop\Flow.
+         downloaded speech models — under %APPDATA%\Wafl and
+         %LOCALAPPDATA%\Wafl.
 
     InstallDir is resolved the same way as install.ps1, so uninstall targets whatever
     install produced. Pass -InstallDir to match a custom install location.
 
 .PARAMETER InstallDir
-    Folder the exe was published to. Defaults to %LOCALAPPDATA%\Programs\Bishop.Flow
+    Folder the exe was published to. Defaults to %LOCALAPPDATA%\Programs\Wafl
     — the same default install.ps1 uses.
 
 .PARAMETER Force
@@ -27,14 +27,14 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Bishop.Flow'),
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Wafl'),
     [switch]$Force
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$ExeName = 'Bishop.Flow.exe'
+$ExeName = 'Wafl.exe'
 
 function Write-Step($message) { Write-Host "==> $message" -ForegroundColor Cyan }
 function Write-Ok($message)   { Write-Host "    $message" -ForegroundColor Green }
@@ -64,7 +64,7 @@ function Remove-PathWithRetry {
 $processName = [IO.Path]::GetFileNameWithoutExtension($ExeName)
 $running = Get-Process -Name $processName -ErrorAction SilentlyContinue
 if ($running) {
-    Write-Step 'Stopping the running Bishop.Flow instance'
+    Write-Step 'Stopping the running Wafl instance'
     $running | Stop-Process -Force
     $running | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
 
@@ -75,7 +75,7 @@ if ($running) {
         Start-Sleep -Milliseconds 250
     }
     if (Get-Process -Name $processName -ErrorAction SilentlyContinue) {
-        throw "Bishop.Flow is still running after 10s; aborting so the install folder is not partially deleted. Close it and re-run."
+        throw "Wafl is still running after 10s; aborting so the install folder is not partially deleted. Close it and re-run."
     }
     Write-Ok 'Stopped'
 }
@@ -91,13 +91,11 @@ else {
 }
 
 # --- Remove autostart and shortcuts --------------------------------------------------------------
-# The Run key value is AutoStart.ValueName; the Startup shortcut is from installs before the app
-# managed its own autostart. Either would start the app again on next login.
-Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Bishop.Flow' -ErrorAction SilentlyContinue
+# The Run key value is AutoStart.ValueName. Either it or the shortcut would bring the app back.
+Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Wafl' -ErrorAction SilentlyContinue
 
 $shortcuts = @(
-    (Join-Path ([Environment]::GetFolderPath('Startup'))  'Bishop.Flow.lnk'),
-    (Join-Path ([Environment]::GetFolderPath('Programs')) 'Bishop.Flow.lnk')
+    (Join-Path ([Environment]::GetFolderPath('Programs')) 'Wafl.lnk')
 )
 foreach ($shortcut in $shortcuts) {
     if (Test-Path $shortcut) {
@@ -112,8 +110,8 @@ foreach ($shortcut in $shortcuts) {
 # speech models (up to a few GB). Mirrors AppPaths.CreateDefault(). Deleting is
 # opt-in — a reinstall reuses this data, so uninstall keeps it unless the user confirms (or -Force).
 $dataRoots = @(
-    (Join-Path $env:APPDATA      'Bishop\Flow'),
-    (Join-Path $env:LOCALAPPDATA 'Bishop\Flow')
+    (Join-Path $env:APPDATA      'Wafl'),
+    (Join-Path $env:LOCALAPPDATA 'Wafl')
 ) | Where-Object { Test-Path $_ }
 
 if ($dataRoots) {
@@ -139,4 +137,4 @@ if ($dataRoots) {
 }
 
 Write-Host ''
-Write-Ok 'Bishop.Flow uninstalled.'
+Write-Ok 'Wafl uninstalled.'

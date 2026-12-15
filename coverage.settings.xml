@@ -9,7 +9,7 @@
   this block rather than inline.
 
   The three coverlet exclusion knobs map onto MS-coverage config as follows:
-    coverlet Include        [Bishop.Flow]*  ==> ModulePaths/Include (only the app assembly;
+    coverlet Include        [Wafl]*  ==> ModulePaths/Include (only the app assembly;
                                                 the test assembly and third-party libs are skipped)
     coverlet ExcludeByFile  globs           ==> Sources/Exclude
     coverlet ExcludeByAttribute             ==> Attributes/Exclude
@@ -28,7 +28,7 @@
   <CodeCoverage>
     <ModulePaths>
       <Include>
-        <ModulePath>.*[\\/]Bishop\.Flow\.dll$</ModulePath>
+        <ModulePath>.*[\\/]Wafl\.dll$</ModulePath>
       </Include>
     </ModulePaths>
 

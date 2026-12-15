@@ -1,26 +1,26 @@
 {
   "version": 1,
-  "createdAt": "2026-07-01T00:38:31.8614625+00:00",
-  "updatedAt": "2026-07-01T00:38:31.8643292+00:00",
-  "description": "Initial baseline created by 'slopwatch init' on 2026-07-01 00:38:31 UTC",
+  "createdAt": "2026-12-15T10:31:33.103297+00:00",
+  "updatedAt": "2026-12-15T10:31:33.1055753+00:00",
+  "description": "Initial baseline created by 'slopwatch init' on 2026-12-15 10:31:33 UTC",
   "entries": [
     {
-      "hash": "a99b46b0d9866163",
+      "hash": "13cf7b42ac862a0a",
       "ruleId": "SW003",
-      "filePath": "src/Bishop.Flow/Startup/SystemProcessController.cs",
+      "filePath": "src/Wafl/Startup/SystemProcessController.cs",
       "lineNumber": 17,
       "codeSnippet": "catch (ArgumentException)\n        {\n            // No process with that id — the prior instance already exited, so the mutex is free.\n        }",
       "message": "Empty catch block swallows exceptions without handling",
-      "baselinedAt": "2026-07-01T00:38:31.8642338+00:00"
+      "baselinedAt": "2026-12-15T10:31:33.1054213+00:00"
     },
     {
-      "hash": "06dd58ea831414ac",
+      "hash": "61969d11fd03ddfb",
       "ruleId": "SW004",
-      "filePath": "tests/Bishop.Flow.Tests/Pipeline/DictationPipelineTests.cs",
-      "lineNumber": 174,
+      "filePath": "tests/Wafl.Tests/Pipeline/DictationPipelineTests.cs",
+      "lineNumber": 379,
       "codeSnippet": "Task.Delay(TimeSpan.FromMilliseconds(300))",
       "message": "Test uses Task.Delay(TimeSpan.FromMilliseconds(300)) which may indicate a timing-dependent test",
-      "baselinedAt": "2026-07-01T00:38:31.8643289+00:00"
+      "baselinedAt": "2026-12-15T10:31:33.1055748+00:00"
     }
   ]
 }
