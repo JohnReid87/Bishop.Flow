@@ -30,8 +30,12 @@ jobs:
       - name: Restore tools
         run: dotnet tool restore
 
+      # The test exe itself, not `dotnet test`, which reports only a count when a test fails.
       - name: Test
-        run: dotnet test --configuration Release
+        run: |
+          dotnet build --configuration Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./tests/Wafl.Tests/bin/Release/net10.0-windows/Wafl.Tests.exe
 
       # The previous release, so vpk can build a delta update against it. Allowed to fail: the first
       # release has none, and without it the release simply has no delta.
