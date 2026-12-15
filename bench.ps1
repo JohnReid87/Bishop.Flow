@@ -5,13 +5,18 @@
 .DESCRIPTION
     Passes its arguments to the bench. Commands:
         clips                  how many clips are saved and reviewed
-        review [--all]         listen to clips and confirm or correct their text
+        review [--all]         listen to clips and confirm or correct their text, in full or as
+                               fixes: Roslin = Roslyn; new get = NuGet
         run [--model <id>] [--glossary] [--beam <n>] [--threads <n>] [--label <text>]
                                transcribe every clip; report speed, and accuracy on reviewed clips
         results                compare past runs
-    Clips come from Settings > Advanced > Save my dictation clips for benchmarking.
+        uncertain [--model <id>] [--glossary] [--below <percent>] [--min-clips <n>]
+                               the words the model is unsure of, the replacement suggestions they'd
+                               make, and how well that finds real mistakes on reviewed clips
+    Clips come from Settings > General > Advanced > Save my dictation clips for benchmarking.
 
-    The GPU model is available when the app has downloaded GPU support (Settings > GPU).
+    The GPU model is available when the app has downloaded GPU support (Settings > General >
+    Speech model > Download GPU support).
 
 .EXAMPLE
     pwsh bench.ps1 review

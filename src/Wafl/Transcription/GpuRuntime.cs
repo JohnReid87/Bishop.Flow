@@ -82,8 +82,12 @@ internal static class GpuRuntime
                 }
 
                 IntPtr sherpa = NativeLibrary.Load(Path.Combine(directory, SherpaNativeLibrary + ".dll"));
-                NativeLibrary.SetDllImportResolver(typeof(OfflineRecognizer).Assembly, (name, _, _) =>
-                    name.StartsWith(SherpaNativeLibrary, StringComparison.OrdinalIgnoreCase) ? sherpa : IntPtr.Zero);
+                DllImportResolver resolver = (name, _, _) =>
+                    name.StartsWith(SherpaNativeLibrary, StringComparison.OrdinalIgnoreCase) ? sherpa : IntPtr.Zero;
+                NativeLibrary.SetDllImportResolver(typeof(OfflineRecognizer).Assembly, resolver);
+                // Wafl's own calls into it too (SherpaResultJson), so they reach the same native library as
+                // the recognizer whose streams they're handed, not the CPU copy beside the exe.
+                NativeLibrary.SetDllImportResolver(typeof(GpuRuntime).Assembly, resolver);
                 IsAvailable = true;
                 Log.Information("GPU runtime {Build} activated from {Directory}", Build, directory);
             }

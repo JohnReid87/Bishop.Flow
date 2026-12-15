@@ -21,6 +21,12 @@ internal sealed record BenchOptions
 
     public string? Label { get; init; }
 
+    /// <summary>For <c>uncertain</c>: the confidence, in percent, under which a word counts as unsure.</summary>
+    public int Below { get; init; } = 70;
+
+    /// <summary>For <c>uncertain</c>: how many different clips a word must be unsure in.</summary>
+    public int MinClips { get; init; } = 2;
+
     public bool All { get; init; }
 
     public static BenchOptions Parse(IReadOnlyList<string> args)
@@ -40,6 +46,8 @@ internal sealed record BenchOptions
                 "--label" => options with { Label = Value(args, ref i) },
                 "--threads" => options with { Threads = Number(Value(args, ref i)) },
                 "--beam" => options with { Beam = Number(Value(args, ref i)) },
+                "--below" => options with { Below = Percent(Value(args, ref i)) },
+                "--min-clips" => options with { MinClips = Number(Value(args, ref i)) },
                 "--glossary" => options with { Glossary = true },
                 "--all" => options with { All = true },
                 _ => throw new BenchUsageException($"Unknown option: {args[i]}"),
@@ -53,5 +61,10 @@ internal sealed record BenchOptions
         ++i < args.Count ? args[i] : throw new BenchUsageException($"{args[i - 1]} needs a value");
 
     private static int Number(string text) =>
-        int.TryParse(text, out int n) && n >= 0 ? n : throw new BenchUsageException($"Not a thread count: {text}");
+        int.TryParse(text, out int n) && n >= 0 ? n : throw new BenchUsageException($"Not a count: {text}");
+
+    private static int Percent(string text) =>
+        int.TryParse(text.TrimEnd('%'), out int n) && n is > 0 and <= 100
+            ? n
+            : throw new BenchUsageException($"Not a percentage from 1 to 100: {text}");
 }

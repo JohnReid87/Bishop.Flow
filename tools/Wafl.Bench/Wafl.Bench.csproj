@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Benchmarks speech models on the dictation clips the app saves (Settings > Advanced). It runs
+  <!-- Benchmarks speech models on the dictation clips the app saves (Settings > General > Advanced). It runs
        the app's own transcription code, so a change there (chunking, decoding) is measured as
        shipped. Run it through bench.ps1 at the repo root, which also gives it the GPU runtime. -->
   <PropertyGroup>

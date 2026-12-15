@@ -23,6 +23,17 @@ public class BenchOptionsTests
     }
 
     [Fact]
+    public void Parse_ReadsTheUncertainOptions_WithDefaultsOtherwise()
+    {
+        BenchOptions.Parse(["uncertain", "--below", "60%", "--min-clips", "3"])
+            .Should().Be(new BenchOptions { Command = "uncertain", Below = 60, MinClips = 3 });
+
+        BenchOptions defaults = BenchOptions.Parse(["uncertain"]);
+        defaults.Below.Should().Be(70);
+        defaults.MinClips.Should().Be(2);
+    }
+
+    [Fact]
     public void Parse_NoArguments_HasNoCommand()
     {
         BenchOptions.Parse([]).Command.Should().BeEmpty();
@@ -32,6 +43,9 @@ public class BenchOptionsTests
     [InlineData("run", "--bogus")]
     [InlineData("run", "--model")]
     [InlineData("run", "--threads", "many")]
+    [InlineData("uncertain", "--below", "0")]
+    [InlineData("uncertain", "--below", "101")]
+    [InlineData("uncertain", "--min-clips", "-1")]
     public void Parse_Mistakes_AreReported(params string[] args)
     {
         Action act = () => BenchOptions.Parse(args);

@@ -448,7 +448,24 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         }
     }
 
-    private async Task<string> RunTranscription(byte[] wav)
+    /// <summary>
+    /// Transcribes like <see cref="TranscribeAsync"/>, and also returns how sure the model was of each
+    /// word (see <see cref="WordConfidence"/>); <c>null</c> when the model isn't ready. Used by the
+    /// benchmark's <c>uncertain</c> command; dictation doesn't pay for it.
+    /// </summary>
+    internal async Task<(string Text, IReadOnlyList<ScoredWord> Words)?> TranscribeScoredAsync(byte[] wav)
+    {
+        if (!_ready || _recognizer is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<ScoredWord> words = [];
+        string text = await Task.Run(() => RunTranscription(wav, stream => words = WordConfidence.FromResultJson(SherpaResultJson.Read(stream))));
+        return (text, words);
+    }
+
+    private async Task<string> RunTranscription(byte[] wav, Action<OfflineStream>? inspect = null)
     {
         await _transcribeLock.WaitAsync();
         try
@@ -459,6 +476,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             using OfflineStream stream = _recognizer!.CreateStream();
             stream.AcceptWaveform(16000, samples);
             _recognizer.Decode(stream);
+            inspect?.Invoke(stream);
 
             string transcript = TranscriptText.EnsureTerminalPunctuation(TranscriptText.Clean(
                 ParakeetHotwords.CollapseRepeats(stream.Result.Text, _activeHotwords)));

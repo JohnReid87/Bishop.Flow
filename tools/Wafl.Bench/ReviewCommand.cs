@@ -5,7 +5,8 @@ namespace Wafl.Bench;
 
 /// <summary>
 /// <c>review</c>: plays each unreviewed clip and asks for its correct text, which becomes the clip's
-/// reference for scoring accuracy. Enter accepts the model's text as correct.
+/// reference for scoring accuracy. Enter accepts the model's text as correct; a correction is either the
+/// whole text or just the fixes (<see cref="ReviewFixes"/>), which are shown applied before saving.
 /// </summary>
 internal static class ReviewCommand
 {
@@ -19,7 +20,9 @@ internal static class ReviewCommand
         }
 
         Console.WriteLine("""
-            For each clip: Enter if the text is right, or type the correct text.
+            For each clip: Enter if the text is right. Otherwise type just the fixes, wrong = right,
+            separated by semicolons (Roslin = Roslyn; new get = NuGet; an empty right side deletes),
+            or the whole correct text. Case, punctuation and filler words don't matter.
             /r replays, /s skips, /d deletes the clip, /q stops.
             """);
 
@@ -44,13 +47,16 @@ internal static class ReviewCommand
         return 0;
     }
 
-    // Plays the clip and handles answers until one settles it. Returns false to stop reviewing.
+    // Plays the clip and handles answers until one settles it. Returns false to stop reviewing. Fixes
+    // aren't saved straight away: the corrected text is shown, and Enter saves it (more fixes apply on
+    // top of it).
     private static bool Review(ClipLibrary library, string id, SavedClip clip, byte[] audio)
     {
         using var player = new ClipPlayer(audio);
+        string? pending = null;
         while (true)
         {
-            Console.Write("> ");
+            Console.Write(pending is null ? "> " : "  Enter saves it, or type more fixes > ");
             string? answer = Console.ReadLine();
             switch (answer?.Trim())
             {
@@ -66,9 +72,20 @@ internal static class ReviewCommand
                     Console.WriteLine("  Deleted.");
                     return true;
                 case "":
-                    // Accepting the model's text; a clip it heard nothing in is accepted as silence.
-                    library.SetReference(id, clip.Transcript ?? "");
+                    // The fixed text, or the model's own (a clip it heard nothing in is accepted as silence).
+                    library.SetReference(id, pending ?? clip.Transcript ?? "");
                     return true;
+                case { } fixes when ReviewFixes.AreFixes(fixes):
+                    (string? text, string? error) = ReviewFixes.Apply(pending ?? clip.Transcript ?? "", fixes);
+                    if (error is not null)
+                    {
+                        Console.WriteLine($"  {error}");
+                        continue;
+                    }
+
+                    pending = text;
+                    Console.WriteLine($"  Becomes:   {pending}");
+                    continue;
                 default:
                     library.SetReference(id, answer.Trim());
                     return true;

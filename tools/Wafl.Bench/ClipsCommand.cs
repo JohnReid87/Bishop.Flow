@@ -11,7 +11,7 @@ internal static class ClipsCommand
         Console.WriteLine($"Clips folder: {library.DirectoryPath}");
         if (clips.Count == 0)
         {
-            Console.WriteLine("No clips saved yet. Switch on Settings > Advanced > Save my dictation clips for benchmarking.");
+            Console.WriteLine("No clips saved yet. Switch on Settings > General > Advanced > Save my dictation clips for benchmarking.");
             return 0;
         }
 

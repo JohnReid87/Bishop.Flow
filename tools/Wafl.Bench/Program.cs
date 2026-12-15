@@ -13,7 +13,7 @@ try
 {
     var options = BenchOptions.Parse(args);
     AppPaths paths = AppPaths.CreateDefault();
-    // The same GPU runtime the app uses, if it has been downloaded (Settings > GPU).
+    // The same GPU runtime the app uses, if it has been downloaded (Settings > General > Speech model).
     Wafl.Transcription.GpuRuntime.Activate(Wafl.Transcription.GpuRuntime.DirectoryFor(paths));
     var clips = new ClipLibrary(options.ClipsFolder ?? paths.ClipsDirectory);
     string resultsFolder = Path.Combine(paths.LocalRoot, "bench");
@@ -22,6 +22,7 @@ try
     {
         "review" => ReviewCommand.Run(clips, options.All),
         "run" => await RunCommand.RunAsync(clips, paths, resultsFolder, options),
+        "uncertain" => await UncertainCommand.RunAsync(clips, paths, options),
         "results" => ResultsCommand.Run(resultsFolder),
         "clips" => ClipsCommand.Run(clips),
         _ => Usage(),
@@ -41,10 +42,11 @@ static int Usage()
 {
     Console.WriteLine("""
         Benchmarks speech models on the dictation clips the app saves
-        (Settings > Advanced > Save my dictation clips for benchmarking).
+        (Settings > General > Advanced > Save my dictation clips for benchmarking).
 
           clips                        How many clips are saved and reviewed.
-          review [--all]               Listen to each unreviewed clip and confirm or correct its text.
+          review [--all]               Listen to each unreviewed clip and confirm or correct its text,
+                                       in full or as fixes: Roslin = Roslyn; new get = NuGet.
                                        --all includes clips already reviewed.
           run [--model <id>] [--glossary] [--beam <n>] [--threads <n>] [--label <text>]
                                        Transcribe every clip and report speed, and accuracy on the
@@ -52,6 +54,11 @@ static int Usage()
                                        --beam sets the glossary's beam width (the app uses 2 on
                                        the GPU, 4 on the CPU).
           results                      Compare past runs.
+          uncertain [--model <id>] [--glossary] [--below <percent>] [--min-clips <n>]
+                                       Score how sure the model is of each word, and list the words
+                                       replacement suggestions would offer (under 70% in 2+ clips and
+                                       in half their uses, by default). With reviewed clips, also how
+                                       well low confidence finds real mistakes, and the ones it misses.
 
         Any command takes --clips <folder> to use another clips folder.
         """);

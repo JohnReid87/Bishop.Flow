@@ -41,6 +41,74 @@ internal static partial class WordErrors
         return (d[r.Length, h.Length], r.Length);
     }
 
+    /// <summary>
+    /// Which of the model's words are wrong against <paramref name="reference"/>: substituted or extra
+    /// in the closest alignment. Each word is normalised like <see cref="Count"/>, so case, punctuation
+    /// and fillers don't make it wrong; a word that normalises to nothing (a filler) is never wrong.
+    /// Reference words the model left out belong to no word of its own, so they aren't marked.
+    /// </summary>
+    public static bool[] WrongWords(string reference, IReadOnlyList<string> hypothesisWords)
+    {
+        string[] r = Normalize(reference);
+
+        // Flatten the hypothesis into normalised pieces, remembering which word each came from ("3pm"
+        // becomes "three pm", both owned by the one word).
+        var pieces = new List<(string Text, int Word)>();
+        for (int w = 0; w < hypothesisWords.Count; w++)
+        {
+            pieces.AddRange(Normalize(hypothesisWords[w]).Select(piece => (piece, w)));
+        }
+
+        int n = r.Length, m = pieces.Count;
+        int[,] d = new int[n + 1, m + 1];
+        for (int i = 0; i <= n; i++)
+        {
+            d[i, 0] = i;
+        }
+
+        for (int j = 0; j <= m; j++)
+        {
+            d[0, j] = j;
+        }
+
+        for (int i = 1; i <= n; i++)
+        {
+            for (int j = 1; j <= m; j++)
+            {
+                int substitute = d[i - 1, j - 1] + (r[i - 1] == pieces[j - 1].Text ? 0 : 1);
+                d[i, j] = Math.Min(substitute, Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1));
+            }
+        }
+
+        // Walk back through the cheapest alignment, marking substituted and inserted pieces' words.
+        bool[] wrong = new bool[hypothesisWords.Count];
+        int a = n, b = m;
+        while (a > 0 || b > 0)
+        {
+            if (a > 0 && b > 0 && d[a, b] == d[a - 1, b - 1] + (r[a - 1] == pieces[b - 1].Text ? 0 : 1))
+            {
+                if (r[a - 1] != pieces[b - 1].Text)
+                {
+                    wrong[pieces[b - 1].Word] = true;
+                }
+
+                a--;
+                b--;
+            }
+            else if (b > 0 && d[a, b] == d[a, b - 1] + 1)
+            {
+                wrong[pieces[b - 1].Word] = true;
+                b--;
+            }
+            else
+            {
+                a--;
+            }
+        }
+
+        return wrong;
+    }
+
     /// <summary>Lower-cases, spells out whole numbers, strips punctuation and filler words.</summary>
     public static string[] Normalize(string text)
     {

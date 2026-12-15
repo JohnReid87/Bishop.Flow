@@ -159,11 +159,12 @@ before and after any change to models, decoding or chunking.
 
 ```powershell
 pwsh bench.ps1 clips              # how many clips are saved and reviewed
-pwsh bench.ps1 review             # play each new clip; Enter if its text is right, or type the correction
+pwsh bench.ps1 review             # play each new clip; Enter if it's right, or fixes (Roslin = Roslyn; new get = NuGet) or the full text
 pwsh bench.ps1 run --label before # transcribe every clip with the model the app would pick
 pwsh bench.ps1 run --model parakeet-unified --glossary --label cpu-glossary
 pwsh bench.ps1 run --glossary --beam 4 --label wide-beam   # glossary beam width (the app: 2 on the GPU, 4 on the CPU)
 pwsh bench.ps1 results            # every run so far, side by side
+pwsh bench.ps1 uncertain          # words the model is unsure of, and how well that finds real mistakes
 ```
 
 A run reports speed (median, 95th percentile and slowest transcription, and the real-time factor)
@@ -174,6 +175,14 @@ as the app (see GPU runtime), so `--model parakeet-unified-gpu` works once it's 
 clip's `.json` holds the model, backend, timings, transcript and, once reviewed, a `reference` with
 the corrected text. For comparing other engines, the `spike/asr-models` branch holds
 `spikes/AsrBench` and `FINDINGS.md` (LibriSpeech results that led to Parakeet).
+
+`uncertain` scores each word with the model's confidence (`ParakeetTranscriptionService.TranscribeScoredAsync`,
+`WordConfidence`) and lists the words the planned replacement suggestions would offer: under
+`--below` (70%) in `--min-clips` (2) clips and in half their uses. Over reviewed clips it also shows,
+for each threshold from 50% to 90%, how many words are flagged, how many of those are really wrong
+and what share of all mistakes that catches, plus the mistakes the model was sure of. In `review`,
+fixes are whole-word and case-insensitive, an empty right side deletes, and the result is shown for
+Enter to save.
 
 ### Tests
 
@@ -259,6 +268,28 @@ the corrected text. For comparing other engines, the `spike/asr-models` branch h
   spike was seen at 60 s. Splitting long clips into ≤60 s chunks would bound it, and would speed up
   the CPU model too. **Shelved (Dec 2026):** with hold-to-talk, dictations rarely pass 20–30 s, and
   never 60 s in practice. Revisit if the app gains a tap-to-start mode or users who dictate at length.
+- **Suggesting replacements from the model's confidence (spiked 15 Dec 2026, not built).** The aim:
+  learn which words Wafl keeps getting wrong without watching what the user types afterwards, and
+  offer them as replacements on the Words tab (when the user looks, or one quiet notification),
+  never on the dictation path. sherpa-onnx 2.0.4's C# `OfflineRecognizerResult` doesn't expose
+  per-token log-probabilities, but the native result has them: `SherpaOnnxGetOfflineStreamResultAsJson(stream.Handle)`
+  (free with `SherpaOnnxDestroyOfflineStreamResultJson`) returns JSON whose `ys_log_probs` is filled
+  for Parakeet under both greedy and modified beam search. `SherpaResultJson` makes that call; the
+  GPU runtime's DLL resolver covers Wafl's assembly too, so it reaches the same native library as the
+  recognizer. `bench.ps1 uncertain` runs the whole analysis. A word's confidence = exp(min log-prob of
+  its pieces), **skipping punctuation pieces** (the model is often unsure of a full stop, not the
+  word). On 152 real clips (CPU model, ~3,000 words), 158 words fell under 70%; keeping only words
+  under 70% in **≥2 different clips and in ≥50% of their uses** left five, mostly real misses
+  (UberP, Flocal, Blabbed, realizing, F) with no everyday words. One-offs near the top were also real
+  (clawed→Claude 32%, VeloPack 48%, FlowC 51%) and would recur with use. That spike ran the CPU
+  model; on the GPU model (154 of the 161 clips were dictated on it) `bench.ps1 uncertain` suggests
+  only UberP, realizing and F, so the two models' confidence differs and thresholds should be tuned
+  on the model in use. Limit: confident mistakes
+  are invisible — "NuGet" heard as "new get" scored ~92%, while "Roslin" (Roslyn) scored 54%; that's
+  what Add replacement… is for. Not yet measured: recall against reviewed clips (none were reviewed
+  at the time — `bench.ps1 review` some first), and the extra call's cost (it only reads the finished
+  result, so expected negligible). Storing it would mean keeping flagged words and counts on disk,
+  opt-in like clip saving.
 - Saved clips plus `bench.ps1` give a test set of real dictation. Use it to measure a cheaper GPU
   glossary, and any later model or decoding change, before and after.
 

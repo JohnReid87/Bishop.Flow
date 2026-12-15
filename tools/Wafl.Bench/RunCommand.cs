@@ -30,25 +30,13 @@ internal static class RunCommand
             return 1;
         }
 
-        ParakeetModel model = options.Model is null
-            ? SpeechModels.Default
-            : SpeechModels.Find(options.Model)
-              ?? throw new BenchUsageException(
-                  $"No model '{options.Model}' on this machine. Offered: {string.Join(", ", SpeechModels.All.Select(m => m.Id))}");
-        int threads = ParakeetTranscriptionService.ResolveInferenceThreads(options.Threads, ProcessorTopology.PerformanceCoreCount());
-        IReadOnlyList<string> glossary = options.Glossary ? new GlossaryStore(paths).Load().Terms : [];
-
-        int beam = options.Beam > 0 ? options.Beam : ParakeetTranscriptionService.BeamWidthFor(model);
-        using var service = new ParakeetTranscriptionService(
-            new NoStatus(), paths, model, threads, glossary, beamWidth: beam);
-        Console.WriteLine($"Loading {model.Id}{(options.Glossary ? $" with the glossary ({glossary.Count} terms, beam {beam})" : "")}…");
-        await service.WarmUpAsync();
-        if (!service.IsReady)
+        (ParakeetTranscriptionService? loaded, ParakeetModel model, int threads) = await LoadAsync(paths, options);
+        if (loaded is null)
         {
-            Console.Error.WriteLine("The model didn't load; see the messages above.");
             return 1;
         }
 
+        using ParakeetTranscriptionService service = loaded;
         string backend = await service.BackendDescription;
         Console.WriteLine($"Running on {backend}, {clips.Count} clips.");
 
@@ -82,6 +70,37 @@ internal static class RunCommand
         ResultsCommand.PrintTable([report]);
         Console.WriteLine($"Saved to {path}");
         return 0;
+    }
+
+    /// <summary>
+    /// Loads the model the options ask for (the app's own pick by default), with the glossary and beam
+    /// width they set, through the app's <see cref="ParakeetTranscriptionService"/>. The service is null
+    /// when the model didn't load; the reason has been printed.
+    /// </summary>
+    internal static async Task<(ParakeetTranscriptionService? Service, ParakeetModel Model, int Threads)> LoadAsync(
+        AppPaths paths, BenchOptions options)
+    {
+        ParakeetModel model = options.Model is null
+            ? SpeechModels.Default
+            : SpeechModels.Find(options.Model)
+              ?? throw new BenchUsageException(
+                  $"No model '{options.Model}' on this machine. Offered: {string.Join(", ", SpeechModels.All.Select(m => m.Id))}");
+        int threads = ParakeetTranscriptionService.ResolveInferenceThreads(options.Threads, ProcessorTopology.PerformanceCoreCount());
+        IReadOnlyList<string> glossary = options.Glossary ? new GlossaryStore(paths).Load().Terms : [];
+
+        int beam = options.Beam > 0 ? options.Beam : ParakeetTranscriptionService.BeamWidthFor(model);
+        var service = new ParakeetTranscriptionService(
+            new NoStatus(), paths, model, threads, glossary, beamWidth: beam);
+        Console.WriteLine($"Loading {model.Id}{(options.Glossary ? $" with the glossary ({glossary.Count} terms, beam {beam})" : "")}…");
+        await service.WarmUpAsync();
+        if (!service.IsReady)
+        {
+            Console.Error.WriteLine("The model didn't load; see the messages above.");
+            service.Dispose();
+            return (null, model, threads);
+        }
+
+        return (service, model, threads);
     }
 
     private sealed class NoStatus : IStatusReporter

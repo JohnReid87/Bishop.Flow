@@ -38,4 +38,33 @@ public class WordErrorsTests
     {
         WordErrors.Normalize("'Don't' re-run it").Should().Equal("don't", "re", "run", "it");
     }
+
+    [Fact]
+    public void WrongWords_MarksSubstitutedAndExtraWords()
+    {
+        // "new get" for "NuGet": "new" substitutes, "get" is extra.
+        WordErrors.WrongWords("Push the NuGet package.", ["Push", "the", "new", "get", "package."])
+            .Should().Equal(false, false, true, true, false);
+    }
+
+    [Fact]
+    public void WrongWords_IgnoresCasePunctuationAndFillers()
+    {
+        WordErrors.WrongWords("so it works", ["So,", "um", "it", "WORKS."])
+            .Should().Equal(false, false, false, false);
+    }
+
+    [Fact]
+    public void WrongWords_AMissedWordMarksNothing()
+    {
+        WordErrors.WrongWords("the black cat sat", ["the", "cat", "sat"]).Should().Equal(false, false, false);
+    }
+
+    [Fact]
+    public void WrongWords_AWordThatBecomesSeveralIsWrongIfAnyPieceIs()
+    {
+        // "re-run" normalises to "re run".
+        WordErrors.WrongWords("re run it", ["re-run", "it"]).Should().Equal(false, false);
+        WordErrors.WrongWords("rerun it", ["re-run", "it"]).Should().Equal(true, false);
+    }
 }
