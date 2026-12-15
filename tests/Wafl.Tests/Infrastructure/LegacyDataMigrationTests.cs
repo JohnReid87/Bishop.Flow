@@ -53,18 +53,35 @@ public sealed class LegacyDataMigrationTests : IDisposable
     }
 
     [Fact]
-    public void MoveRoot_NewFolderAlreadyExists_MovesOnlyWhatItLacks()
+    public void MoveRoot_NewFolderAlreadyExists_MergesWhatItLacks_FolderByFolder()
     {
-        Write(Old, "models", "old-model.onnx");
-        Write(Old, "logs", "old.log");
-        Write(New, "logs", "new.log");
+        Write(Old, "clips", "a.wav");
+        Write(Old, "models", "gpu", "model.onnx");
+        Write(Old, "models", "cpu", "model.onnx");
+        Write(New, "models", "cpu", "model.onnx");
 
         IReadOnlyList<string> report = LegacyDataMigration.MoveRoot(Old, New);
 
-        File.Exists(Path.Combine(New, "models", "old-model.onnx")).Should().BeTrue();
-        File.Exists(Path.Combine(New, "logs", "new.log")).Should().BeTrue();
-        File.Exists(Path.Combine(Old, "logs", "old.log")).Should().BeTrue();
+        File.Exists(Path.Combine(New, "clips", "a.wav")).Should().BeTrue();
+        File.Exists(Path.Combine(New, "models", "gpu", "model.onnx")).Should().BeTrue();
+        File.Exists(Path.Combine(Old, "models", "cpu", "model.onnx")).Should().BeTrue("the copy already there is kept");
+        Directory.Exists(Path.Combine(Old, "clips")).Should().BeFalse();
         report.Should().Contain(r => r.StartsWith("Kept"));
+    }
+
+    [Fact]
+    public void MoveRoot_AFileStillOpen_MovesEverythingElse()
+    {
+        Write(Old, "clips", "a.wav");
+        Write(Old, "logs", "open.log");
+
+        using (File.Open(Path.Combine(Old, "logs", "open.log"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            LegacyDataMigration.MoveRoot(Old, New, attempts: 1, retryDelayMs: 0);
+        }
+
+        File.Exists(Path.Combine(New, "clips", "a.wav")).Should().BeTrue();
+        File.Exists(Path.Combine(Old, "logs", "open.log")).Should().BeTrue();
     }
 
     [Fact]

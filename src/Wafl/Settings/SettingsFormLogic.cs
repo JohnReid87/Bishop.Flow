@@ -85,7 +85,7 @@ internal static class SettingsFormLogic
     /// the GPU is already in use, there's no NVIDIA card, or that isn't known yet.
     /// </summary>
     internal static GpuRowView? DescribeGpuSupport(
-        GpuSupportState state, long bytesDownloaded, long downloadBytes, string? error) => state switch
+        GpuSupportState state, long bytesDownloaded, long downloadBytes, string? error, long bytesPerSecond = 0) => state switch
     {
         GpuSupportState.Available => new(
             $"Your NVIDIA graphics card can run dictation several times faster. GPU support is a one-off " +
@@ -94,7 +94,8 @@ internal static class SettingsFormLogic
             "Download GPU support",
             null),
         GpuSupportState.Downloading => new(
-            $"Downloading GPU support… {FormatDownloadSize(bytesDownloaded)} of {FormatDownloadSize(downloadBytes)}",
+            $"Downloading GPU support… {FormatProgress(bytesDownloaded, downloadBytes)}" +
+            FormatSpeed(downloadBytes - bytesDownloaded, bytesPerSecond),
             "Cancel",
             downloadBytes == 0 ? 0 : (int)(bytesDownloaded * 100 / downloadBytes)),
         GpuSupportState.Downloaded => new(
@@ -107,6 +108,31 @@ internal static class SettingsFormLogic
             null),
         _ => null,
     };
+
+    /// <summary>
+    /// Formats download progress as e.g. "1.23 of 2.20 GB", or "120 of 660 MB" for a smaller download:
+    /// fine enough that a multi-GB download visibly moves every ten megabytes.
+    /// </summary>
+    internal static string FormatProgress(long done, long total) =>
+        total >= 1_000_000_000
+            ? $"{done / 1_000_000_000.0:0.00} of {total / 1_000_000_000.0:0.00} GB"
+            : $"{done / 1_000_000} of {total / 1_000_000} MB";
+
+    /// <summary>
+    /// Formats the speed and time left as e.g. " · 12.3 MB/s · about 2 min left", or nothing while the
+    /// speed is still unknown.
+    /// </summary>
+    internal static string FormatSpeed(long bytesLeft, long bytesPerSecond)
+    {
+        if (bytesPerSecond <= 0)
+        {
+            return "";
+        }
+
+        double seconds = Math.Max(0, bytesLeft) / (double)bytesPerSecond;
+        string left = seconds < 60 ? "less than a minute left" : $"about {Math.Ceiling(seconds / 60)} min left";
+        return $" · {bytesPerSecond / 1_000_000.0:0.0} MB/s · {left}";
+    }
 
     /// <summary>Formats a byte count as e.g. "660 MB" or "1.6 GB" (decimal units, matching the tray).</summary>
     internal static string FormatDownloadSize(long bytes) =>

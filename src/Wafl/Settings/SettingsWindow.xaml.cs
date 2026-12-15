@@ -242,7 +242,8 @@ internal partial class SettingsWindow : Window
     {
         GpuRowView? view = _gpu is null
             ? null
-            : SettingsFormLogic.DescribeGpuSupport(_gpu.State, _gpu.BytesDownloaded, _gpu.DownloadBytes, _gpu.Error);
+            : SettingsFormLogic.DescribeGpuSupport(
+                _gpu.State, _gpu.BytesDownloaded, _gpu.DownloadBytes, _gpu.Error, _gpu.BytesPerSecond);
         if (view is null)
         {
             GpuRow.Visibility = Visibility.Collapsed;

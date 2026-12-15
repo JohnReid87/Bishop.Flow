@@ -50,9 +50,25 @@ public class SettingsFormLogicRestartTests
     {
         GpuRowView view = SettingsFormLogic.DescribeGpuSupport(GpuSupportState.Downloading, 550_000_000, 2_200_000_000, null)!;
 
-        view.Text.Should().Be("Downloading GPU support… 550 MB of 2.2 GB");
+        view.Text.Should().Be("Downloading GPU support… 0.55 of 2.20 GB");
         view.Button.Should().Be("Cancel");
         view.Percent.Should().Be(25);
+    }
+
+    [Theory]
+    [InlineData(1_650_000_000, 15_000_000, "Downloading GPU support… 0.55 of 2.20 GB · 15.0 MB/s · about 2 min left")]
+    [InlineData(150_000_000, 15_000_000, "Downloading GPU support… 2.05 of 2.20 GB · 15.0 MB/s · less than a minute left")]
+    public void DescribeGpuSupport_Downloading_ShowsTheSpeedAndTimeLeft(long bytesLeft, long bytesPerSecond, string expected)
+    {
+        SettingsFormLogic.DescribeGpuSupport(
+                GpuSupportState.Downloading, 2_200_000_000 - bytesLeft, 2_200_000_000, null, bytesPerSecond)!
+            .Text.Should().Be(expected);
+    }
+
+    [Fact]
+    public void FormatProgress_ASmallerDownload_CountsInMegabytes()
+    {
+        SettingsFormLogic.FormatProgress(120_000_000, 660_000_000).Should().Be("120 of 660 MB");
     }
 
     [Fact]

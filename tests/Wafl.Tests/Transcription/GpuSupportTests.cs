@@ -166,7 +166,46 @@ public sealed class GpuSupportTests : IDisposable
         changes.Should().Be(103);
     }
 
+    [Fact]
+    public async Task Download_MeasuresTheSpeed_AndRaisesChangedEachSecondBetweenPercents()
+    {
+        var clock = new ManualClock();
+        int changesAfterFirstReport = 0;
+        GpuSupport? gpu = null;
+        _install = (_, progress, _) =>
+        {
+            progress.Report(10_000);
+            changesAfterFirstReport = _changes;
+            clock.Advance(TimeSpan.FromSeconds(2));
+            progress.Report(10_400); // the same whole percent of 1,000,000 bytes
+            return Task.CompletedTask;
+        };
+        gpu = new GpuSupport(_dir, () => _active, () => _nvidia, (d, p, c) => _install(d, p, c), 1_000_000, clock);
+        await gpu.DetectAsync();
+        gpu.Changed += (_, _) => _changes++;
+        long speed = 0;
+        gpu.Changed += (_, _) => speed = gpu.State == GpuSupportState.Downloading ? gpu.BytesPerSecond : speed;
+
+        await gpu.DownloadAsync();
+
+        _changes.Should().Be(changesAfterFirstReport + 2, "a second passed, then the download finished");
+        speed.Should().Be(200);
+    }
+
+    private int _changes;
+
     private GpuSupport Create() => new(_dir, () => _active, () => _nvidia, (d, p, c) => _install(d, p, c), downloadBytes: 1000);
+
+    private sealed class ManualClock : TimeProvider
+    {
+        private long _ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => _ticks;
+
+        public void Advance(TimeSpan by) => _ticks += by.Ticks;
+    }
 
     private async Task<GpuSupport> DetectedAvailable()
     {

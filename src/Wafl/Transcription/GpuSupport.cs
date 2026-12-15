@@ -38,27 +38,39 @@ internal sealed class GpuSupport
     private readonly Func<bool> _isActive;
     private readonly Func<bool> _hasNvidiaGpu;
     private readonly Func<string, IProgress<long>, CancellationToken, Task> _install;
+    private readonly TimeProvider _clock;
     private readonly object _lock = new();
+    private readonly Queue<(long Timestamp, long Bytes)> _samples = new();
     private CancellationTokenSource? _download;
     private int _lastReportedPercent = -1;
+    private long _lastRaisedAt;
+
+    /// <summary>The speed is averaged over this long, so it doesn't jump with every buffer.</summary>
+    private static readonly TimeSpan SpeedWindow = TimeSpan.FromSeconds(5);
+
+    /// <summary>While downloading, Changed is raised at least this often, so the speed stays current.</summary>
+    private static readonly TimeSpan RaiseInterval = TimeSpan.FromSeconds(1);
 
     /// <param name="runtimeDirectory">Where the runtime is installed (<see cref="GpuRuntime.DirectoryFor"/>).</param>
     /// <param name="isActive">Whether the runtime is in use this run (<see cref="GpuRuntime.IsAvailable"/>).</param>
     /// <param name="hasNvidiaGpu">Looks for an NVIDIA card; slow, so it's run off the calling thread.</param>
     /// <param name="install">Downloads the runtime into a folder (<see cref="GpuRuntimeDownloader.InstallAsync"/>).</param>
     /// <param name="downloadBytes">The download's total size.</param>
+    /// <param name="clock">Times the download speed; the system clock unless a test supplies one.</param>
     public GpuSupport(
         string runtimeDirectory,
         Func<bool> isActive,
         Func<bool> hasNvidiaGpu,
         Func<string, IProgress<long>, CancellationToken, Task> install,
-        long downloadBytes)
+        long downloadBytes,
+        TimeProvider? clock = null)
     {
         _runtimeDirectory = runtimeDirectory;
         _isActive = isActive;
         _hasNvidiaGpu = hasNvidiaGpu;
         _install = install;
         DownloadBytes = downloadBytes;
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>Raised on any change of state or download progress, on a background thread.</summary>
@@ -70,6 +82,12 @@ internal sealed class GpuSupport
     public long BytesDownloaded { get; private set; }
 
     public long DownloadBytes { get; }
+
+    /// <summary>
+    /// The download's recent speed, while <see cref="State"/> is <see cref="GpuSupportState.Downloading"/>;
+    /// 0 until there's a second's worth to measure.
+    /// </summary>
+    public long BytesPerSecond { get; private set; }
 
     /// <summary>Why the last download failed, while <see cref="State"/> is <see cref="GpuSupportState.Failed"/>.</summary>
     public string? Error { get; private set; }
@@ -117,8 +135,11 @@ internal sealed class GpuSupport
 
             State = GpuSupportState.Downloading;
             BytesDownloaded = 0;
+            BytesPerSecond = 0;
             Error = null;
             _lastReportedPercent = -1;
+            _samples.Clear();
+            _lastRaisedAt = _clock.GetTimestamp();
             cancel = _download = new CancellationTokenSource();
         }
 
@@ -168,16 +189,36 @@ internal sealed class GpuSupport
 
     private void Raise() => Changed?.Invoke(this, EventArgs.Empty);
 
-    // Raises Changed once per whole percent, not for every buffer.
+    private void UpdateSpeed(long now, long bytes)
+    {
+        _samples.Enqueue((now, bytes));
+        while (_samples.Count > 1 && _clock.GetElapsedTime(_samples.Peek().Timestamp, now) > SpeedWindow)
+        {
+            _samples.Dequeue();
+        }
+
+        (long since, long bytesThen) = _samples.Peek();
+        TimeSpan elapsed = _clock.GetElapsedTime(since, now);
+        if (elapsed >= TimeSpan.FromSeconds(1))
+        {
+            BytesPerSecond = (long)((bytes - bytesThen) / elapsed.TotalSeconds);
+        }
+    }
+
+    // Raises Changed once per whole percent, and at least once a second, not for every buffer.
     private sealed class Progress(GpuSupport owner) : IProgress<long>
     {
         public void Report(long value)
         {
+            long now = owner._clock.GetTimestamp();
             owner.BytesDownloaded = value;
+            owner.UpdateSpeed(now, value);
             int percent = owner.DownloadBytes == 0 ? 100 : (int)(value * 100 / owner.DownloadBytes);
-            if (percent != owner._lastReportedPercent)
+            if (percent != owner._lastReportedPercent ||
+                owner._clock.GetElapsedTime(owner._lastRaisedAt, now) >= RaiseInterval)
             {
                 owner._lastReportedPercent = percent;
+                owner._lastRaisedAt = now;
                 owner.Raise();
             }
         }

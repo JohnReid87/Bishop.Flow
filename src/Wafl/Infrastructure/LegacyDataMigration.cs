@@ -21,10 +21,12 @@ internal static class LegacyDataMigration
 
     /// <summary>
     /// Moves <paramref name="from"/> to <paramref name="to"/> whole when <paramref name="to"/> doesn't
-    /// exist yet; otherwise moves each entry <paramref name="to"/> lacks and leaves the rest. Removes
+    /// exist yet. If that's refused (a file still open, often by an old copy that's only just exited)
+    /// or <paramref name="to"/> already exists, it merges instead: everything <paramref name="to"/>
+    /// lacks is moved across, folder by folder, and anything already there is kept as it is. Removes
     /// <paramref name="from"/>, and its parent, once they're empty.
     /// </summary>
-    internal static IReadOnlyList<string> MoveRoot(string from, string to)
+    internal static IReadOnlyList<string> MoveRoot(string from, string to, int attempts = 3, int retryDelayMs = 500)
     {
         var report = new List<string>();
         if (!Directory.Exists(from))
@@ -34,15 +36,15 @@ internal static class LegacyDataMigration
 
         try
         {
-            if (!Directory.Exists(to))
+            if (!Directory.Exists(to) && TryMoveWhole(from, to, attempts, retryDelayMs, report))
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-                Directory.Move(from, to);
                 report.Add($"Moved {from} to {to}");
             }
             else
             {
+                Directory.CreateDirectory(to);
                 MoveMissingEntries(from, to, report);
+                DeleteEmptyFolders(from);
             }
 
             DeleteIfEmpty(from);
@@ -56,11 +58,40 @@ internal static class LegacyDataMigration
         return report;
     }
 
+    private static bool TryMoveWhole(string from, string to, int attempts, int retryDelayMs, List<string> report)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(from, to);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= attempts)
+                {
+                    report.Add($"Couldn't move {from} in one go ({ex.Message}); moving what can be moved");
+                    return false;
+                }
+
+                Thread.Sleep(retryDelayMs);
+            }
+        }
+    }
+
     private static void MoveMissingEntries(string from, string to, List<string> report)
     {
         foreach (string entry in Directory.EnumerateFileSystemEntries(from))
         {
             string target = Path.Combine(to, Path.GetFileName(entry));
+            if (Directory.Exists(entry) && Directory.Exists(target))
+            {
+                MoveMissingEntries(entry, target, report);
+                continue;
+            }
+
             if (Path.Exists(target))
             {
                 report.Add($"Kept {entry}: {target} already exists");
@@ -84,6 +115,15 @@ internal static class LegacyDataMigration
             {
                 report.Add($"Couldn't move {entry} to {target}: {ex.Message}");
             }
+        }
+    }
+
+    private static void DeleteEmptyFolders(string directory)
+    {
+        foreach (string child in Directory.EnumerateDirectories(directory))
+        {
+            DeleteEmptyFolders(child);
+            DeleteIfEmpty(child);
         }
     }
 
