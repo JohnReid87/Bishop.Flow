@@ -14,6 +14,7 @@ public class SettingsViewModelTests : IDisposable
     private readonly AppPaths _paths;
     private readonly SettingsStore _store;
     private readonly GlossaryStore _glossaryStore;
+    private readonly ReplacementsStore _replacementsStore;
 
     public SettingsViewModelTests()
     {
@@ -22,12 +23,13 @@ public class SettingsViewModelTests : IDisposable
         _paths.EnsureDirectoriesExist();
         _store = new SettingsStore(_paths);
         _glossaryStore = new GlossaryStore(_paths);
+        _replacementsStore = new ReplacementsStore(_paths);
     }
 
     [Fact]
     public void Constructor_SeedsHotkeyFromSettings()
     {
-        var vm = new SettingsViewModel(Settings(pttKey: 0x42), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(pttKey: 0x42), _store, _glossaryStore, _replacementsStore);
 
         vm.PttKey.Should().Be(0x42);
         vm.IsCapturingHotkey.Should().BeFalse();
@@ -36,7 +38,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void Constructor_LeavesFreeTextFieldsEmpty()
     {
-        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore);
 
         vm.MinClipText.Should().Be(string.Empty);
         vm.CpuThreadsText.Should().Be(string.Empty);
@@ -46,7 +48,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void HotkeyButtonLabel_NotCapturing_DescribesBoundKey()
     {
-        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore, _replacementsStore);
 
         vm.HotkeyButtonLabel.Should().Be("Right Windows");
     }
@@ -54,7 +56,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void BeginHotkeyCapture_EntersCaptureAndPromptsForAKey()
     {
-        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore);
 
         vm.BeginHotkeyCapture();
 
@@ -65,7 +67,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void CaptureHotkey_NotCapturing_IgnoresKeyAndReportsUnhandled()
     {
-        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore, _replacementsStore);
 
         bool handled = vm.CaptureHotkey(Key.A, Key.None);
 
@@ -76,7 +78,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void CaptureHotkey_PrintableKey_RebindsAndEndsCapture()
     {
-        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore, _replacementsStore);
         vm.BeginHotkeyCapture();
 
         bool handled = vm.CaptureHotkey(Key.A, Key.None);
@@ -89,7 +91,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void CaptureHotkey_SystemKey_UnwrapsAndBindsTheRealKey()
     {
-        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore, _replacementsStore);
         vm.BeginHotkeyCapture();
 
         // Alt-combinations arrive as Key.System with the real key on SystemKey.
@@ -102,7 +104,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void CaptureHotkey_Escape_AbandonsCaptureKeepingPriorKey()
     {
-        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore, _replacementsStore);
         vm.BeginHotkeyCapture();
 
         bool handled = vm.CaptureHotkey(Key.Escape, Key.None);
@@ -115,7 +117,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void CaptureHotkey_UnmappedKey_KeepsPriorKeyButEndsCapture()
     {
-        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore, _replacementsStore);
         vm.BeginHotkeyCapture();
 
         // Key.None has no virtual-key code, so the prior binding must survive the guard.
@@ -129,7 +131,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void TrySave_PersistsFormValuesAndRaisesSettingsSaved()
     {
-        var vm = new SettingsViewModel(Settings(pttKey: 0x41), _store, _glossaryStore)
+        var vm = new SettingsViewModel(Settings(pttKey: 0x41), _store, _glossaryStore, _replacementsStore)
         {
             Model = ParakeetModel.Gpu,
             MinClipText = "500",
@@ -171,7 +173,7 @@ public class SettingsViewModelTests : IDisposable
         var failingStore = new SettingsStore(missing);
         var failingGlossaryStore = new GlossaryStore(missing);
 
-        var vm = new SettingsViewModel(Settings(), failingStore, failingGlossaryStore);
+        var vm = new SettingsViewModel(Settings(), failingStore, failingGlossaryStore, new ReplacementsStore(missing));
         bool raised = false;
         vm.SettingsSaved += (_, _) => raised = true;
 
@@ -190,7 +192,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void PasteHotkey_StartsAtTheSavedChord()
     {
-        var vm = new SettingsViewModel(Settings() with { PasteLastTranscriptHotkey = "Ctrl+Shift+F9" }, _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings() with { PasteLastTranscriptHotkey = "Ctrl+Shift+F9" }, _store, _glossaryStore, _replacementsStore);
 
         vm.PasteHotkeyButtonLabel.Should().Be("Ctrl+Shift+F9");
     }
@@ -198,7 +200,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void CapturePasteHotkey_NotCapturing_LeavesTheEventAlone()
     {
-        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore);
 
         vm.CapturePasteHotkey(Key.V, Key.None, ModifierKeys.Control).Should().BeFalse();
         vm.PasteHotkey.Should().Be(HotkeyChord.DefaultPasteLastTranscript);
@@ -207,7 +209,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void CapturePasteHotkey_WaitsThroughModifiers_ThenBindsTheChord()
     {
-        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore);
         vm.BeginPasteHotkeyCapture();
         vm.PasteHotkeyButtonLabel.Should().Be("Press a key combination…");
 
@@ -223,7 +225,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void CapturePasteHotkey_KeyWithoutModifier_KeepsWaiting()
     {
-        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore);
         vm.BeginPasteHotkeyCapture();
 
         vm.CapturePasteHotkey(Key.V, Key.None, ModifierKeys.None).Should().BeTrue();
@@ -235,7 +237,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void CapturePasteHotkey_Escape_KeepsThePriorChord()
     {
-        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore);
         vm.BeginPasteHotkeyCapture();
 
         vm.CapturePasteHotkey(Key.Escape, Key.None, ModifierKeys.None).Should().BeTrue();
@@ -249,7 +251,7 @@ public class SettingsViewModelTests : IDisposable
     [InlineData(Key.Delete)]
     public void CapturePasteHotkey_BackspaceOrDelete_ClearsIt_AndSavesNone(Key key)
     {
-        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore);
         vm.BeginPasteHotkeyCapture();
 
         vm.CapturePasteHotkey(key, Key.None, ModifierKeys.None);
@@ -261,9 +263,44 @@ public class SettingsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void TrySave_SavesTheReplacementRows_DroppingIncompleteOnes()
+    {
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore)
+        {
+            ReplacementRows = [new("waffle", "Wafl"), new("half", ""), new("", "")],
+        };
+        SettingsSavedEventArgs? raised = null;
+        vm.SettingsSaved += (_, e) => raised = e;
+
+        vm.TrySave().Should().BeTrue();
+
+        _replacementsStore.Load().Rules.Should().Equal(new ReplacementRule("waffle", "Wafl"));
+        raised!.Replacements.Rules.Should().Equal(new ReplacementRule("waffle", "Wafl"));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void TrySave_SavesTheUseCheckboxes_WithoutARestart(bool glossary, bool replacements)
+    {
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore)
+        {
+            GlossaryEnabled = glossary,
+            ReplacementsEnabled = replacements,
+        };
+
+        vm.RequiresRestart().Should().BeFalse();
+        vm.TrySave().Should().BeTrue();
+
+        AppSettings saved = _store.Load().Value;
+        saved.GlossaryEnabled.Should().Be(glossary);
+        saved.ReplacementsEnabled.Should().Be(replacements);
+    }
+
+    [Fact]
     public void TrySave_KeepsTheTrayGlossaryToggle_AndGlossaryEditsNeedNoRestart()
     {
-        var vm = new SettingsViewModel(Settings() with { GlossaryEnabled = false }, _store, _glossaryStore)
+        var vm = new SettingsViewModel(Settings() with { GlossaryEnabled = false }, _store, _glossaryStore, _replacementsStore)
         {
             GlossaryText = "MediatR",
         };
@@ -280,7 +317,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void RequiresRestart_UntouchedForm_IsFalse()
     {
-        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore);
 
         vm.RequiresRestart().Should().BeFalse();
     }
@@ -288,7 +325,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void RequiresRestart_OnlyTheMicrophoneChanged_IsFalse()
     {
-        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore)
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore)
         {
             AudioDevice = new AudioDeviceOption("Headset", "Headset Microphone"),
         };
@@ -299,7 +336,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void RequiresRestart_ModelChanged_IsTrue()
     {
-        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore) { Model = ParakeetModel.Gpu };
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore) { Model = ParakeetModel.Gpu };
 
         vm.RequiresRestart().Should().BeTrue();
     }
@@ -307,7 +344,7 @@ public class SettingsViewModelTests : IDisposable
     [Fact]
     public void RequiresRestart_CapturedNewHotkey_IsTrue()
     {
-        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore);
+        var vm = new SettingsViewModel(Settings(pttKey: 0x5C), _store, _glossaryStore, _replacementsStore);
         vm.BeginHotkeyCapture();
         vm.CaptureHotkey(Key.F9, Key.None);
 

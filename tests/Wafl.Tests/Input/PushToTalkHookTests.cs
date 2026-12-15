@@ -14,6 +14,7 @@ public class PushToTalkHookTests
     private const int VK_RWIN = 0x5C;
     private const int VK_MENU = 0x12; // Alt — a non-Windows PTT binding
     private const int VK_A = 0x41;
+    private const int VK_ESCAPE = 0x1B;
     private const int LLKHF_INJECTED = 0x10;
 
     /// <summary>Records the keys passed to <see cref="IKeyReleaser.Release"/> so tests can assert the
@@ -23,43 +24,6 @@ public class PushToTalkHookTests
         public List<IReadOnlyList<ushort>> Releases { get; } = [];
 
         public void Release(IReadOnlyList<ushort> virtualKeys) => Releases.Add([.. virtualKeys]);
-    }
-
-    /// <summary>A fake native hook that records install/uninstall/chain calls and returns canned
-    /// handles, so the install/dispose/callback paths run without touching the real keyboard hook.</summary>
-    private sealed class FakeKeyboardHook : IKeyboardHook
-    {
-        public IntPtr HandleToReturn { get; init; } = (IntPtr)0x1234;
-        public bool ThrowOnInstall { get; init; }
-        public IntPtr CallNextResult { get; init; } = (IntPtr)0x99;
-
-        public int InstallCount { get; private set; }
-        public int UninstallCount { get; private set; }
-        public int CallNextCount { get; private set; }
-        public IntPtr LastUninstalled { get; private set; }
-
-        public IntPtr Install(LowLevelKeyboardProc proc)
-        {
-            InstallCount++;
-            if (ThrowOnInstall)
-            {
-                throw new Win32Exception(5);
-            }
-
-            return HandleToReturn;
-        }
-
-        public void Uninstall(IntPtr handle)
-        {
-            UninstallCount++;
-            LastUninstalled = handle;
-        }
-
-        public IntPtr CallNext(IntPtr handle, int nCode, IntPtr wParam, IntPtr lParam)
-        {
-            CallNextCount++;
-            return CallNextResult;
-        }
     }
 
     private static PushToTalkHook CreateHook(RecordingKeyReleaser releaser, int pttKey = VK_RWIN) =>
@@ -487,4 +451,52 @@ public class PushToTalkHookTests
         otherInput.Should().Be(0);
     }
 
+    [Fact]
+    public void ProcessKey_EscWhilePttHeld_RaisesCancelledAndSwallowsTheWholePress()
+    {
+        var hook = CreateHook(new RecordingKeyReleaser());
+        int cancelled = 0;
+        int otherInput = 0;
+        hook.PttCancelled += (_, _) => cancelled++;
+        hook.OtherInput += (_, _) => otherInput++;
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+
+        bool downSwallowed = hook.ProcessKey(WM_KEYDOWN, VK_ESCAPE);
+        bool repeatSwallowed = hook.ProcessKey(WM_KEYDOWN, VK_ESCAPE);
+        bool upSwallowed = hook.ProcessKey(WM_KEYUP, VK_ESCAPE);
+
+        (downSwallowed, repeatSwallowed, upSwallowed).Should().Be((true, true, true));
+        cancelled.Should().Be(1);
+        otherInput.Should().Be(0); // the app never saw the Esc, so the caret didn't move
+    }
+
+    [Fact]
+    public void ProcessKey_EscWithoutPttHeld_PassesThroughAsOtherInput()
+    {
+        var hook = CreateHook(new RecordingKeyReleaser());
+        int cancelled = 0;
+        int otherInput = 0;
+        hook.PttCancelled += (_, _) => cancelled++;
+        hook.OtherInput += (_, _) => otherInput++;
+
+        hook.ProcessKey(WM_KEYDOWN, VK_ESCAPE).Should().BeFalse();
+        hook.ProcessKey(WM_KEYUP, VK_ESCAPE).Should().BeFalse();
+
+        cancelled.Should().Be(0);
+        otherInput.Should().Be(1);
+    }
+
+    [Fact]
+    public void ProcessKey_PttReleaseAfterCancel_StillRaisesReleased()
+    {
+        var hook = CreateHook(new RecordingKeyReleaser());
+        int released = 0;
+        hook.PttReleased += (_, _) => released++;
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+        hook.ProcessKey(WM_KEYDOWN, VK_ESCAPE);
+
+        hook.ProcessKey(WM_KEYUP, VK_RWIN);
+
+        released.Should().Be(1);
+    }
 }

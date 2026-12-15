@@ -15,6 +15,12 @@ internal interface IPushToTalkHook : IDisposable
     event EventHandler? PttReleased;
 
     /// <summary>
+    /// Raised when Esc is pressed while the trigger is held: the dictation should be thrown away. The
+    /// trigger's release still follows, raising <see cref="PttReleased"/> as usual. Esc is swallowed.
+    /// </summary>
+    event EventHandler? PttCancelled;
+
+    /// <summary>
     /// Raised for any other physical key-down (keyboard hook) or mouse-button press (mouse hook) the
     /// hook sees: input that may have moved the caret or sent a message, so the next dictation no
     /// longer continues the last one (see <see cref="Injection.DictationSpacing"/>). The app's own

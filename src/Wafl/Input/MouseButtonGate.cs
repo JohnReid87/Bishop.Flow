@@ -23,6 +23,9 @@ internal sealed class MouseButtonGate
 
     public MouseButtonGate(PttMouseButton button) => _button = button;
 
+    /// <summary>Whether the push-to-talk button is held down right now.</summary>
+    public bool IsHeld => _isHeld;
+
     /// <summary>
     /// Decides what to do with one mouse message. Mutates the held state so successive calls implement
     /// the press/repeat/release sequence.

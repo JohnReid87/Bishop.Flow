@@ -55,6 +55,9 @@ internal sealed class AppPaths
     /// <summary>Holds the user glossary.</summary>
     public string GlossaryDirectory => Path.Combine(RoamingRoot, "glossary");
 
+    /// <summary>Holds the user's replacements.</summary>
+    public string ReplacementsDirectory => Path.Combine(RoamingRoot, "replacements");
+
     /// <summary>Holds downloaded models.</summary>
     public string ModelsDirectory => Path.Combine(LocalRoot, "models");
 
@@ -81,6 +84,7 @@ internal sealed class AppPaths
     {
         Directory.CreateDirectory(SettingsDirectory);
         Directory.CreateDirectory(GlossaryDirectory);
+        Directory.CreateDirectory(ReplacementsDirectory);
         Directory.CreateDirectory(ModelsDirectory);
         Directory.CreateDirectory(LogsDirectory);
     }

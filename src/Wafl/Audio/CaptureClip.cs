@@ -109,12 +109,7 @@ internal static class CaptureClip
     {
         const int bytesPerSample = 2;
 
-        int peak = 0;
-        for (int offset = 0; offset + bytesPerSample <= pcm.Length; offset += bytesPerSample)
-        {
-            peak = Math.Max(peak, Math.Abs((int)ReadSample(pcm, offset)));
-        }
-
+        int peak = PeakOf(pcm);
         if (peak < SilenceThreshold)
         {
             return pcm;
@@ -135,6 +130,27 @@ internal static class CaptureClip
         }
 
         return conditioned;
+    }
+
+    /// <summary>
+    /// Whether no sample in <paramref name="pcm"/> reaches <see cref="SilenceThreshold"/>: nothing but
+    /// room tone, or a muted or dead microphone. Dec 2026, across 99 real saved dictations, the quietest
+    /// speech (a one-word "Sure.") peaked at ~950, while a clip from a muted mic peaked at 3.
+    /// </summary>
+    internal static bool IsSilent(byte[] pcm) => PeakOf(pcm) < SilenceThreshold;
+
+    private static int PeakOf(byte[] pcm)
+    {
+        const int bytesPerSample = 2;
+
+        int peak = 0;
+        for (int offset = 0; offset + bytesPerSample <= pcm.Length; offset += bytesPerSample)
+        {
+            // Widen before Math.Abs: short.MinValue has no positive short (see TrimSilence).
+            peak = Math.Max(peak, Math.Abs((int)ReadSample(pcm, offset)));
+        }
+
+        return peak;
     }
 
     private static short ReadSample(byte[] pcm, int offset) => (short)(pcm[offset] | (pcm[offset + 1] << 8));
@@ -165,23 +181,32 @@ internal static class CaptureClip
     }
 
     /// <summary>
-    /// Applies the post-recording policy to <paramref name="pcm"/>: returns the deliverable WAV, or
-    /// <c>null</c> when the recording errored or fell short of <paramref name="minimumClipDuration"/>
-    /// (logging the reason in either case).
+    /// Applies the post-recording policy to <paramref name="pcm"/>: the deliverable WAV, or no WAV when
+    /// the recording errored, fell short of <paramref name="minimumClipDuration"/> or was silent
+    /// (logging the reason in each case). Only a silent clip sets <see cref="CaptureOutcome.Silent"/>,
+    /// so the user can be told to check their microphone: a tap or an error isn't their mic's fault.
     /// </summary>
-    internal static byte[]? FromRecording(byte[] pcm, Exception? error, TimeSpan minimumClipDuration)
+    internal static CaptureOutcome FromRecording(byte[] pcm, Exception? error, TimeSpan minimumClipDuration)
     {
         if (error is not null)
         {
             Log.Error(error, "Recording stopped with an error");
-            return null;
+            return CaptureOutcome.Dropped;
         }
 
         TimeSpan duration = DurationOf(pcm.LongLength);
         if (duration < minimumClipDuration)
         {
             Log.Information("Clip too short ({Milliseconds:F0} ms); skipping", duration.TotalMilliseconds);
-            return null;
+            return CaptureOutcome.Dropped;
+        }
+
+        // Nothing over the speech threshold: the model would return an empty transcript at best, so skip
+        // it and let the caller say why nothing was pasted.
+        if (IsSilent(pcm))
+        {
+            Log.Information("Clip was silent ({Milliseconds:F0} ms); skipping", duration.TotalMilliseconds);
+            return CaptureOutcome.SilentClip;
         }
 
         byte[] trimmed = TrimSilence(pcm);
@@ -199,6 +224,19 @@ internal static class CaptureClip
             "Captured {Milliseconds:F0} ms ({Bytes} bytes WAV)",
             DurationOf(conditioned.LongLength).TotalMilliseconds,
             wav.Length);
-        return wav;
+        return new CaptureOutcome(wav, Silent: false);
     }
+}
+
+/// <summary>
+/// What <see cref="CaptureClip.FromRecording"/> made of a recording: the WAV to transcribe, or none,
+/// with <see cref="Silent"/> set when there was none because nothing was heard.
+/// </summary>
+internal readonly record struct CaptureOutcome(byte[]? Wav, bool Silent)
+{
+    /// <summary>No WAV, for a recording that errored or was too short.</summary>
+    public static CaptureOutcome Dropped => new(null, Silent: false);
+
+    /// <summary>No WAV, because the recording held nothing over the speech threshold.</summary>
+    public static CaptureOutcome SilentClip => new(null, Silent: true);
 }

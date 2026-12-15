@@ -43,6 +43,10 @@ internal sealed class DictationPipeline : IDisposable
     private readonly Func<bool> _isDiscordForeground;
     private readonly IClipRecorder? _clipRecorder;
 
+    // Read on each dictation, so a tray toggle or a Settings save applies to the next one. Returns
+    // TranscriptReplacer.None while replacements are switched off.
+    private readonly Func<TranscriptReplacer> _replacements;
+
     private readonly Channel<PttSignal> _signals =
         // Stryker disable once all : SingleReader is a fast-path hint; one reader either way (equivalent mutant)
         Channel.CreateUnbounded<PttSignal>(new UnboundedChannelOptions { SingleReader = true });
@@ -90,9 +94,11 @@ internal sealed class DictationPipeline : IDisposable
         ITextInjector injector,
         Func<bool> isDiscordModeEnabled,
         Func<bool> isDiscordForeground,
-        IClipRecorder? clipRecorder = null)
+        IClipRecorder? clipRecorder = null,
+        Func<TranscriptReplacer>? replacements = null)
     {
         _capture = capture;
+        _replacements = replacements ?? (static () => TranscriptReplacer.None);
         _clipRecorder = clipRecorder;
         _transcription = transcription;
         _injector = injector;
@@ -106,7 +112,8 @@ internal sealed class DictationPipeline : IDisposable
     }
 
     /// <summary>
-    /// Wires the push-to-talk hook so a press starts capture and a release stops it. Takes the
+    /// Wires the push-to-talk hook so a press starts capture, a release stops it and Esc (a cancel)
+    /// throws it away. Takes the
     /// <see cref="IPushToTalkHook"/> contract so a keyboard or mouse hook attaches identically. The hook
     /// is not installed here — the host owns that — only its events are subscribed.
     /// </summary>
@@ -115,6 +122,7 @@ internal sealed class DictationPipeline : IDisposable
         _hook = hook;
         hook.PttPressed += OnPttPressed;
         hook.PttReleased += OnPttReleased;
+        hook.PttCancelled += OnPttCancelled;
     }
 
     /// <summary>Unsubscribes from the attached hook. A no-op when nothing is attached.</summary>
@@ -127,6 +135,7 @@ internal sealed class DictationPipeline : IDisposable
 
         _hook.PttPressed -= OnPttPressed;
         _hook.PttReleased -= OnPttReleased;
+        _hook.PttCancelled -= OnPttCancelled;
         _hook = null;
     }
 
@@ -148,6 +157,10 @@ internal sealed class DictationPipeline : IDisposable
 
     private void OnPttReleased(object? sender, EventArgs e) => _signals.Writer.TryWrite(PttSignal.Stop);
 
+    // Queued like press and release, so a cancel lands after the Start it cancels; the release that
+    // follows then finds nothing recording.
+    private void OnPttCancelled(object? sender, EventArgs e) => _signals.Writer.TryWrite(PttSignal.Cancel);
+
     // Drains press/release signals in order on a dedicated background thread, so the capture start/stop
     // work never runs on the keyboard-hook (UI) thread. A faulting Start/Stop is logged and the worker
     // keeps draining — one bad capture must not wedge every later press.
@@ -157,13 +170,17 @@ internal sealed class DictationPipeline : IDisposable
         {
             try
             {
-                if (signal == PttSignal.Start)
+                switch (signal)
                 {
-                    _capture.Start();
-                }
-                else
-                {
-                    _capture.Stop();
+                    case PttSignal.Start:
+                        _capture.Start();
+                        break;
+                    case PttSignal.Stop:
+                        _capture.Stop();
+                        break;
+                    default:
+                        _capture.Cancel();
+                        break;
                 }
             }
             catch (Exception ex)
@@ -210,7 +227,8 @@ internal sealed class DictationPipeline : IDisposable
         string? raw = await _transcription.TranscribeAsync(wav);
         TimeSpan transcribeTime = Stopwatch.GetElapsedTime(started);
 
-        string? transcript = raw;
+        // Replacements first, so Discord mode's lowercasing applies to their output too.
+        string? transcript = _replacements().Apply(raw);
         if (transcript is not null && _isDiscordModeEnabled() && discordForeground)
         {
             transcript = DiscordModeFormatter.Apply(transcript);
@@ -234,7 +252,7 @@ internal sealed class DictationPipeline : IDisposable
         _injector.Inject(transcript);
 
         // Saved after the paste so it never adds to dictation latency, and with the model's own text
-        // (before Discord-mode formatting), since the clip is for measuring the model.
+        // (before replacements and Discord-mode formatting), since the clip is for measuring the model.
         if (_clipRecorder is not null)
         {
             await _clipRecorder.RecordAsync(wav, raw, transcribeTime);
@@ -291,5 +309,6 @@ internal sealed class DictationPipeline : IDisposable
     {
         Start,
         Stop,
+        Cancel,
     }
 }

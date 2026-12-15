@@ -1,8 +1,10 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Wafl.Audio;
 using Wafl.Clips;
 using Wafl.Infrastructure;
@@ -12,8 +14,9 @@ namespace Wafl.Settings;
 
 /// <summary>
 /// Tray "Settings…" window. Edits an in-memory copy of <see cref="AppSettings"/> and writes it through
-/// <see cref="SettingsStore"/> on Save. Only the microphone applies live; everything else is wired at
-/// startup, so when a change needs it the Save button reads "Save &amp; restart" and relaunches the app.
+/// <see cref="SettingsStore"/> on Save. Two tabs: General, and Words (the glossary and replacements,
+/// each with a Use checkbox kept in step with the tray). Settings that are wired at startup need a
+/// restart, so when one changes the Save button reads "Save &amp; restart" and relaunches the app.
 /// </summary>
 /// <remarks>
 /// This code-behind is pure view glue over <see cref="SettingsViewModel"/>: it binds controls to the
@@ -28,6 +31,9 @@ internal partial class SettingsWindow : Window
     private static readonly Brush FailedBrush = new SolidColorBrush(Color.FromRgb(0xE5, 0x73, 0x73));
 
     private readonly SettingsViewModel _vm;
+
+    // The replacements table's rows, edited in place by the row text boxes' bindings.
+    private readonly ObservableCollection<ReplacementRow> _replacementRows = [];
 
     // The saved-clips folder, or null when the dictation graph isn't up (the delete row is hidden).
     private readonly ClipLibrary? _clips;
@@ -66,12 +72,14 @@ internal partial class SettingsWindow : Window
         SettingsStore store,
         Glossary glossary,
         GlossaryStore glossaryStore,
+        Replacements replacements,
+        ReplacementsStore replacementsStore,
         Task<string> backendResolved,
         ClipLibrary? clips,
         GpuSupport? gpu,
         bool updatesSupported)
     {
-        _vm = new SettingsViewModel(settings, store, glossaryStore);
+        _vm = new SettingsViewModel(settings, store, glossaryStore, replacementsStore);
         _clips = clips;
         _gpu = gpu;
         _runningModel = SpeechModels.FromId(settings.Model);
@@ -122,6 +130,17 @@ internal partial class SettingsWindow : Window
 
         // The glossary edits as plain text, one term per line — no extra collection plumbing.
         GlossaryBox.Text = string.Join(Environment.NewLine, glossary.Terms);
+        UseGlossaryCheck.IsChecked = settings.GlossaryEnabled;
+
+        foreach (ReplacementRule rule in replacements.Rules)
+        {
+            _replacementRows.Add(new ReplacementRow { Replace = rule.Replace, With = rule.With });
+        }
+
+        ReplacementsList.ItemsSource = _replacementRows;
+        UseReplacementsCheck.IsChecked = settings.ReplacementsEnabled;
+
+        GeneralTab.IsChecked = true;
 
         PreviewKeyDown += OnPreviewKeyDown;
 
@@ -193,6 +212,78 @@ internal partial class SettingsWindow : Window
 
     private void GlossaryBox_TextChanged(object sender, TextChangedEventArgs e) => Refresh();
 
+    private void ReplacementText_Changed(object sender, TextChangedEventArgs e) => Refresh();
+
+    /// <summary>
+    /// Brings the Use glossary and Use replacements checkboxes in line with a tray toggle made while
+    /// the window is open, so saving the window doesn't undo it.
+    /// </summary>
+    public void SetWordToggles(bool glossaryEnabled, bool replacementsEnabled)
+    {
+        UseGlossaryCheck.IsChecked = glossaryEnabled;
+        UseReplacementsCheck.IsChecked = replacementsEnabled;
+    }
+
+    // Raised while InitializeComponent is still building the window, before the pages exist.
+    private void Tab_Checked(object sender, RoutedEventArgs e)
+    {
+        if (GeneralPage is null || WordsPage is null)
+        {
+            return;
+        }
+
+        bool words = WordsTab.IsChecked == true;
+        GeneralPage.Visibility = words ? Visibility.Hidden : Visibility.Visible;
+        WordsPage.Visibility = words ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    /// <summary>Adds an empty row and puts the cursor in its Replace box.</summary>
+    private void AddReplacement_Click(object sender, RoutedEventArgs e)
+    {
+        var row = new ReplacementRow();
+        _replacementRows.Add(row);
+        Refresh();
+
+        // The row's controls only exist once the list has laid it out.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (ReplacementsList.ItemContainerGenerator.ContainerFromItem(row) is FrameworkElement container
+                && FindDescendant<TextBox>(container) is { } box)
+            {
+                box.BringIntoView();
+                box.Focus();
+            }
+        });
+    }
+
+    private void RemoveReplacement_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is ReplacementRow row)
+        {
+            _replacementRows.Remove(row);
+            Refresh();
+        }
+    }
+
+    private static T? FindDescendant<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match)
+            {
+                return match;
+            }
+
+            if (FindDescendant<T>(child) is { } nested)
+            {
+                return nested;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Re-derives everything that depends on other fields: the key row (keyboard trigger only), the
     /// model description, the glossary hint, and the Save button's label.
@@ -212,6 +303,8 @@ internal partial class SettingsWindow : Window
 
         GlossaryHint.Text = GlossaryFormLogic.DescribeHint(
             GlossaryBox.Text, gpu: _vm.Model?.UsesGpu == true, enabled: _vm.GlossaryEnabled);
+        ReplacementsHint.Text = ReplacementsFormLogic.DescribeHint(_vm.ReplacementRows, _vm.ReplacementsEnabled);
+        ReplacementsHeader.Visibility = _replacementRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         ShowStatus();
 
         SaveOutcome outcome = DecideSave();
@@ -238,6 +331,9 @@ internal partial class SettingsWindow : Window
         _vm.SaveClips = SaveClipsCheck.IsChecked;
         _vm.AudioDevice = AudioDeviceCombo.SelectedItem as AudioDeviceOption;
         _vm.GlossaryText = GlossaryBox.Text;
+        _vm.GlossaryEnabled = UseGlossaryCheck.IsChecked == true;
+        _vm.ReplacementsEnabled = UseReplacementsCheck.IsChecked == true;
+        _vm.ReplacementRows = [.. _replacementRows.Select(row => new ReplacementRule(row.Replace, row.With))];
     }
 
     // GpuSupport raises Changed on a background thread.

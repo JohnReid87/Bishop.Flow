@@ -54,14 +54,22 @@ One dictation, end to end:
    (`MousePushToTalkHook`) raises press/release on the UI thread. The hook handler only enqueues;
    the pipeline's background worker does the real work, because a slow hook callback makes Windows
    time the hook out and leaves the PTT key logically stuck (see `DictationPipeline` remarks).
-   The foreground process is snapshotted at press, for Discord mode.
+   The foreground process is snapshotted at press, for Discord mode. Esc while the trigger is held
+   raises `PttCancelled` (`EscapeCancelGate`, which swallows the whole Esc press); the mouse hook
+   installs a keyboard hook too, for that alone. A cancel goes through the same ordered queue and
+   calls `IAudioCaptureService.Cancel`, which discards the clip.
 2. **Audio** (`Audio/`) — NAudio records 16 kHz mono while held. `CaptureClip` drops clips under
-   the minimum duration, trims silence, peak-normalises (capped gain) and pads 200 ms of silence
-   either side.
+   the minimum duration, drops silent ones (no sample over the speech threshold; the app then shows
+   a "didn't hear anything" balloon via `SilentRecording`), trims silence, peak-normalises (capped
+   gain) and pads 200 ms of silence either side.
 3. **Transcription** (`Transcription/`) — `ILocalTranscriptionService`, implemented by
    `ParakeetTranscriptionService` (sherpa-onnx, CPU or CUDA). It downloads its model on first use,
    warms it at startup and serialises decodes.
-   `TranscriptText` cleans the output; `DiscordModeFormatter` restyles it when Discord is focused.
+   `TranscriptText` cleans the output. `DictationPipeline` then applies the user's replacements
+   (`TranscriptReplacer`: one case-insensitive, whole-word, longest-first regex over all rules,
+   rebuilt by the app when they're saved and read per dictation, `None` while switched off), and
+   `DiscordModeFormatter` restyles the result when Discord is focused. Saved clips keep the model's
+   raw text.
 4. **Injection** (`Injection/`) — `TextInjector` pastes via clipboard + synthesised Ctrl+V and
    restores the clipboard; terminals (Windows Terminal, conhost) get the text typed as Unicode
    keystrokes instead, since they don't bind Ctrl+V. Clipboard writes carry the
@@ -73,8 +81,9 @@ One dictation, end to end:
 Around it: `Tray/` (icon state machine, menu, balloons — each service reports through its own
 `TrayIconStateMachine.CreateSource()` and the highest-priority state wins, so an overlapping
 recording isn't hidden by a transcription going idle), `Overlay/` (the pulsing recording dot at
-the cursor), `Settings/` (JSON-persisted settings + glossary, the settings window and its
-view-model), `Infrastructure/` (paths, Serilog, single-instance mutex, fatal-exception handler,
+the cursor), `Settings/` (JSON-persisted settings, glossary and replacements, the settings window —
+General and Words tabs, the hidden page kept `Hidden` rather than `Collapsed` so the window sizes to
+the taller one — and its view-model), `Infrastructure/` (paths, Serilog, single-instance mutex, fatal-exception handler,
 P-core detection), `Input/GlobalHotkey` (the Win+Alt+V "paste last transcript" chord), and
 `Clips/` (opt-in saving of dictation clips for benchmarking: `DictationPipeline` hands each finished
 dictation to `ClipRecorder` after the paste, which writes a `.wav` + `.json` pair through
@@ -82,14 +91,16 @@ dictation to `ClipRecorder` after the paste, which writes a `.wav` + `.json` pai
 `reference` — the corrected text — are never pruned).
 
 Settings live in `AppSettings` (the `settings.json` keys are its property names; README's table
-names each by its label in the Settings window). They are read once at startup, with four live
-exceptions: clip saving (read on each dictation),
+names each by its label in the Settings window). They are read once at startup, with these live
+exceptions: clip saving and replacements (read on each dictation),
 the microphone (read on each press),
 the start/stop sounds (`Audio/RecordingCues`, which follows the tray's Recording state and plays
 `%WINDIR%\Media\Speech On/Off.wav` through `WindowsCuePlayer`), and the glossary, which `ILocalTranscriptionService.SetGlossaryAsync` swaps into the running model
 (Parakeet builds a new recognizer in a few seconds and swaps it in while the old one keeps
-serving). The tray's Use Glossary toggle and glossary edits in Settings
-both use it. Changing anything else saves and relaunches the app (`Startup/RelaunchCoordinator`);
+serving). The tray's Use Glossary toggle and the Words tab (its terms and Use glossary checkbox)
+both use it. Use Glossary / Use Replacements exist in both the tray and Settings; the app keeps them
+in step (`TrayIconController.SetWordToggles`, `SettingsWindow.SetWordToggles`) so saving an open
+window never undoes a tray toggle. Changing anything else saves and relaunches the app (`Startup/RelaunchCoordinator`);
 the settings window's Save button turns into "Save & restart" when a change needs it
 (`SettingsFormLogic.RequiresRestart`).
 
@@ -104,7 +115,7 @@ changing behaviour.
 ```powershell
 dotnet tool restore                      # slopwatch + Stryker (once per clone)
 dotnet build
-dotnet test                              # ~760 tests, a few seconds (+~11 s for the real-model test; the GPU one skips: the test process doesn't activate the GPU runtime)
+dotnet test                              # ~830 tests, a few seconds (+~11 s for the real-model test; the GPU one skips: the test process doesn't activate the GPU runtime)
 dotnet tool run slopwatch -- analyze     # must report 0 issues
 pwsh install.ps1                         # publish + install + launch, to try a change for real
 ```

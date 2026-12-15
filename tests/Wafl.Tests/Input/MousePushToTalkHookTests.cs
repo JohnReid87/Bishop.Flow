@@ -10,6 +10,10 @@ public class MousePushToTalkHookTests
     private const int WM_XBUTTONDOWN = 0x020B;
     private const int WM_XBUTTONUP = 0x020C;
     private const int WM_LBUTTONDOWN = 0x0201;
+    private const int WM_KEYDOWN = 0x0100;
+    private const int WM_KEYUP = 0x0101;
+    private const int VK_ESCAPE = 0x1B;
+    private const int VK_A = 0x41;
 
     // The XBUTTON discriminator lives in the high word of mouseData: 1 = MB4 (XButton1), 2 = MB5.
     private const int Mb4MouseData = 0x0001 << 16;
@@ -216,7 +220,7 @@ public class MousePushToTalkHookTests
     public void Install_StoresHandleFromHook_AndIsIdempotent()
     {
         var hookSeam = new FakeMouseHook();
-        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam);
+        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam, new FakeKeyboardHook());
 
         hook.Install();
         hook.Install();
@@ -229,7 +233,7 @@ public class MousePushToTalkHookTests
     public void Install_WhenSeamThrows_PropagatesWin32Exception()
     {
         var hookSeam = new FakeMouseHook { ThrowOnInstall = true };
-        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam);
+        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam, new FakeKeyboardHook());
 
         Assert.Throws<Win32Exception>(hook.Install);
     }
@@ -238,7 +242,7 @@ public class MousePushToTalkHookTests
     public void HookCallback_ActionButtonDown_SwallowsAndRaisesPressed()
     {
         var hookSeam = new FakeMouseHook();
-        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam);
+        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam, new FakeKeyboardHook());
         var pressed = 0;
         hook.PttPressed += (_, _) => pressed++;
 
@@ -257,7 +261,7 @@ public class MousePushToTalkHookTests
     public void HookCallback_ActionOtherThumbButton_ChainsToNextHook()
     {
         var hookSeam = new FakeMouseHook();
-        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam);
+        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam, new FakeKeyboardHook());
         var pressed = 0;
         hook.PttPressed += (_, _) => pressed++;
 
@@ -276,7 +280,7 @@ public class MousePushToTalkHookTests
     public void HookCallback_NonActionCode_ChainsWithoutProcessing()
     {
         var hookSeam = new FakeMouseHook();
-        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam);
+        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam, new FakeKeyboardHook());
         var pressed = 0;
         hook.PttPressed += (_, _) => pressed++;
 
@@ -295,7 +299,7 @@ public class MousePushToTalkHookTests
     public void Dispose_AfterInstall_Uninstalls()
     {
         var hookSeam = new FakeMouseHook();
-        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam);
+        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam, new FakeKeyboardHook());
         hook.Install();
 
         hook.Dispose();
@@ -308,7 +312,7 @@ public class MousePushToTalkHookTests
     public void Dispose_WithoutInstall_DoesNotUninstall()
     {
         var hookSeam = new FakeMouseHook();
-        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam);
+        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam, new FakeKeyboardHook());
 
         hook.Dispose();
 
@@ -319,7 +323,7 @@ public class MousePushToTalkHookTests
     public void Dispose_CalledTwice_UninstallsOnce()
     {
         var hookSeam = new FakeMouseHook();
-        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam);
+        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, hookSeam, new FakeKeyboardHook());
         hook.Install();
 
         hook.Dispose();
@@ -373,4 +377,96 @@ public class MousePushToTalkHookTests
         otherInput.Should().Be(0);
     }
 
+    [Fact]
+    public void Install_AlsoInstallsTheKeyboardHook_AndDisposeRemovesIt()
+    {
+        var keyboard = new FakeKeyboardHook();
+        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, new FakeMouseHook(), keyboard);
+
+        hook.Install();
+        hook.Dispose();
+
+        keyboard.InstallCount.Should().Be(1);
+        keyboard.UninstallCount.Should().Be(1);
+        keyboard.LastUninstalled.Should().Be(keyboard.HandleToReturn);
+    }
+
+    [Fact]
+    public void ProcessKey_EscWhileButtonHeld_RaisesCancelledAndSwallows()
+    {
+        var hook = CreateHook();
+        int cancelled = 0;
+        hook.PttCancelled += (_, _) => cancelled++;
+        hook.ProcessMouse(WM_XBUTTONDOWN, Mb4MouseData);
+
+        hook.ProcessKey(WM_KEYDOWN, VK_ESCAPE).Should().BeTrue();
+        hook.ProcessKey(WM_KEYUP, VK_ESCAPE).Should().BeTrue();
+
+        cancelled.Should().Be(1);
+    }
+
+    [Fact]
+    public void ProcessKey_WithoutButtonHeld_PassesEverythingThroughAndRaisesNothing()
+    {
+        var hook = CreateHook();
+        int events = 0;
+        hook.PttCancelled += (_, _) => events++;
+        hook.OtherInput += (_, _) => events++;
+
+        hook.ProcessKey(WM_KEYDOWN, VK_ESCAPE).Should().BeFalse();
+        hook.ProcessKey(WM_KEYDOWN, VK_A).Should().BeFalse();
+
+        // With a mouse trigger, typing still doesn't count as other input.
+        events.Should().Be(0);
+    }
+
+    [Fact]
+    public void KeyboardHookCallback_EscWhileButtonHeld_SwallowsWithoutChaining()
+    {
+        var keyboard = new FakeKeyboardHook();
+        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, new FakeMouseHook(), keyboard);
+        hook.ProcessMouse(WM_XBUTTONDOWN, Mb4MouseData);
+
+        WithKeyboardHookStruct(VK_ESCAPE, lParam =>
+        {
+            hook.KeyboardHookCallback(HC_ACTION, (IntPtr)WM_KEYDOWN, lParam).Should().Be((IntPtr)1);
+        });
+
+        keyboard.CallNextCount.Should().Be(0);
+    }
+
+    [Fact]
+    public void KeyboardHookCallback_OtherKey_ChainsToNextHook()
+    {
+        var keyboard = new FakeKeyboardHook();
+        var hook = new MousePushToTalkHook(PttMouseButton.XButton1, new FakeMouseHook(), keyboard);
+        hook.ProcessMouse(WM_XBUTTONDOWN, Mb4MouseData);
+
+        WithKeyboardHookStruct(VK_A, lParam =>
+        {
+            hook.KeyboardHookCallback(HC_ACTION, (IntPtr)WM_KEYDOWN, lParam).Should().Be(keyboard.CallNextResult);
+        });
+
+        keyboard.CallNextCount.Should().Be(1);
+    }
+
+    /// <summary>A zeroed KBDLLHOOKSTRUCT (24 bytes on x64) carrying <paramref name="vkCode"/>.</summary>
+    private static void WithKeyboardHookStruct(int vkCode, Action<IntPtr> body)
+    {
+        IntPtr lParam = Marshal.AllocHGlobal(24);
+        try
+        {
+            for (int offset = 0; offset < 24; offset += 4)
+            {
+                Marshal.WriteInt32(lParam, offset, 0);
+            }
+
+            Marshal.WriteInt32(lParam, vkCode);
+            body(lParam);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(lParam);
+        }
+    }
 }

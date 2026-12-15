@@ -29,15 +29,15 @@ internal static class GlossaryFormLogic
     }
 
     /// <summary>
-    /// The hint under the glossary box: when the glossary is switched off, how to switch it on;
-    /// otherwise the term count and its speed cost, which is far higher with the GPU model on long
+    /// The status line under the glossary box: that it's off (the Use glossary checkbox is beside it),
+    /// or the term count and its speed cost, which is far higher with the GPU model on long
     /// dictation (sherpa-onnx only applies hotwords in beam search).
     /// </summary>
     internal static string DescribeHint(string text, bool gpu, bool enabled)
     {
         if (!enabled)
         {
-            return "The glossary is off. Turn it on with Use Glossary in the tray menu.";
+            return "The glossary is off.";
         }
 
         int count = Parse(text).Count;
@@ -50,6 +50,6 @@ internal static class GlossaryFormLogic
         string cost = gpu
             ? "On the GPU a glossary makes long dictation much slower"
             : "Dictation is slightly slower with a glossary";
-        return $"{terms}. {cost}; Use Glossary in the tray menu turns it off.";
+        return $"{terms}. {cost}.";
     }
 }

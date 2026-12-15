@@ -33,7 +33,7 @@ and Settings can turn the automatic check off.
 ### Uninstall
 
 Uninstall **Wafl** from **Settings → Apps → Installed apps** in Windows. Your settings, glossary,
-speech models and logs are kept, in case you reinstall; to remove them too, delete
+replacements, speech models and logs are kept, in case you reinstall; to remove them too, delete
 `%APPDATA%\Wafl` and `%LOCALAPPDATA%\Wafl`.
 
 ## GPU support
@@ -56,7 +56,7 @@ carries on with the CPU model.
 2. **Speak.** Wafl records while you hold it, from the Windows default microphone or the one
    chosen in Settings.
 3. **Let go.** The speech model transcribes the clip, biased toward the spellings in your
-   [glossary](#glossary).
+   [glossary](#glossary), and your [replacements](#replacements) fix any words it always gets wrong.
 4. **It's pasted** into the app you're typing in. Your clipboard is put back afterwards, and the
    transcript is kept out of Windows clipboard history (Win+V) and cloud clipboard sync.
    Terminals don't paste on Ctrl+V, so there the text is typed instead.
@@ -69,6 +69,13 @@ mouse button it doesn't see typing.)
 If a paste lands in the wrong window, **Win+Alt+V** pastes the last transcript again wherever the
 focus now is (configurable in Settings), and the tray's **Copy last transcription** puts it on the
 clipboard.
+
+Changed your mind? Press **Esc** while still holding the key or button and the recording is
+thrown away: nothing is transcribed or pasted, and the Esc doesn't reach the app you're in. Then
+let go as usual.
+
+If a recording is completely silent, Wafl says it didn't hear anything instead of pasting nothing,
+so a muted microphone doesn't go unnoticed.
 
 A tap shorter than the minimum length is ignored, so a stray press does nothing. A recording
 stops by itself at 5 minutes, so a stuck key can't record forever; what was captured is still
@@ -83,6 +90,7 @@ Everything is driven from the tray icon's right-click menu, top to bottom:
 - **Copy last transcription**: put the most recent transcript back on the clipboard. Greyed out
   until the first dictation of the session. (Win+Alt+V pastes it directly instead.)
 - **Use Glossary**: switch the [glossary](#glossary) on or off, straight away.
+- **Use Replacements**: switch the [replacements](#replacements) on or off, from the next dictation.
 - **Discord Mode**: toggle the casual style for Discord (see [Discord Mode](#discord-mode)).
 - **Settings…**: open the settings window.
 - **Check for updates**: check for a new version now. Once one has downloaded it reads
@@ -98,9 +106,12 @@ animated.
 
 ## Settings
 
-Open **Settings…** from the tray menu. The microphone, glossary, sounds, clip saving and update
-checks apply straight away; for anything else the Save button reads **Save & restart** and
+Open **Settings…** from the tray menu. It has two tabs: **General**, and **Words** for the
+glossary and replacements. The microphone, sounds, clip saving, update checks and everything on
+the Words tab apply straight away; for anything else the Save button reads **Save & restart** and
 relaunches Wafl. **Status** shows what the running model loaded on.
+
+**General**
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -112,12 +123,20 @@ relaunches Wafl. **Status** shows what the running model loaded on.
 | **Start Wafl when I sign in to Windows** | On | Starts Wafl in the tray when you sign in |
 | **Check for updates automatically** | On | Checks GitHub for a new version shortly after starting and once a day. The only network use besides downloading the speech model and GPU support |
 | **Model** | The GPU model once GPU support is downloaded, otherwise the CPU model | The speech model; see [Models](#models) |
-| **Glossary** | A set of common .NET terms | Terms to spell your way, one per line; see [Glossary](#glossary) |
 | **Ignore taps under** (Advanced) | 300 ms | Recordings shorter than this are ignored |
 | **CPU threads** (Advanced) | Auto | How many CPU threads the model uses. Auto picks the performance cores on Intel's hybrid CPUs |
 | **Save my dictation clips for benchmarking** (Advanced) | Off | Keeps the audio and transcript of everything you dictate, on this PC only, for testing speech models against real dictation. The oldest clips are removed past 500 MB. **Delete saved clips** removes them all |
 
-Discord Mode and Use Glossary are switched from the tray menu, and remembered.
+**Words**
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Glossary** / **Use glossary** | A set of common .NET terms; on | Terms to spell your way, one per line; see [Glossary](#glossary) |
+| **Replacements** / **Use replacements** | `C sharp` → `C#`; on | Words to change after transcription; see [Replacements](#replacements) |
+
+**Use glossary** and **Use replacements** are the same switches as **Use Glossary** and **Use
+Replacements** in the tray menu: change either and the other follows. Discord Mode is switched
+from the tray menu only. All of them are remembered.
 
 ### Models
 
@@ -136,14 +155,36 @@ model uses about 4 GB of the card's memory while Wafl runs.
 
 The glossary steers the model toward words it would otherwise spell wrongly, such as product names
 and jargon. It starts with common .NET terms (.NET, MediatR, EF Core and so on), and you edit it in
-Settings, one term per line. **Use Glossary** in the tray menu switches it on and off; either change
-takes a few seconds to apply, and dictation keeps working meanwhile.
+Settings (**Words** tab), one term per line. **Use glossary** there, or **Use Glossary** in the tray
+menu, switches it on and off; either change takes a few seconds to apply, and dictation keeps
+working meanwhile.
 
 The glossary slows transcription, more so the longer you speak and far more on the GPU: 60 seconds
 of speech takes ~11 s instead of ~4 s on the CPU, and ~12 s instead of ~0.6 s on the GPU. A
 sentence at a time it's barely noticeable (about 1.5 s for an 8-second sentence); for long
 dictation, turn it off. Terms with characters the model can't write (such as `C#`, or accented
-letters) are skipped.
+letters) are skipped; a [replacement](#replacements) can do those instead.
+
+### Replacements
+
+Replacements fix words the speech model always gets wrong the same way: for each one, a word or
+phrase as Wafl writes it (**Replace**) and what to write instead (**With**). For example `waffle` →
+`Wafl`, or `C sharp` → `C#`. Edit them on the **Words** tab in Settings: **+ Add replacement** adds
+a row, ✕ removes one, and a row with either side empty is ignored.
+
+They're applied to the text after transcription, so unlike the glossary they cost no time and can
+write anything, including characters like `#`. Matching is on whole words and ignores case:
+`waffle` changes "Waffle." but not "waffles". When two replacements could apply at the same place,
+the longer one wins. Replacements apply before Discord Mode, so in Discord their output is
+lowercased too.
+
+The two work well together. The glossary is best for a word the model hears in many different
+ways; replacements for one it gets wrong the same way every time, for anything the glossary can't
+spell, and when you keep the glossary off for speed. Be careful with a replacement for an everyday
+word: `waffle` → `Wafl` also changes a breakfast waffle.
+
+**Use replacements** in Settings, or **Use Replacements** in the tray menu, switches them on and off
+from the next dictation.
 
 ### Discord Mode
 
@@ -161,6 +202,7 @@ leaving it on is harmless everywhere else. It doesn't apply to Discord in a brow
 |---|---|
 | Settings | `%APPDATA%\Wafl\settings\settings.json` |
 | Glossary | `%APPDATA%\Wafl\glossary\glossary.json` |
+| Replacements | `%APPDATA%\Wafl\replacements\replacements.json` |
 | Speech models | `%LOCALAPPDATA%\Wafl\models\` |
 | Logs (daily, 14 days kept) | `%LOCALAPPDATA%\Wafl\logs\` |
 | GPU support (once downloaded) | `%LOCALAPPDATA%\Wafl\gpu-runtime\` |

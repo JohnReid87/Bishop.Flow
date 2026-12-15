@@ -130,6 +130,13 @@ public class SettingsFormLogicRestartTests
     }
 
     [Fact]
+    public void RequiresRestart_TheUseGlossaryAndUseReplacementsTogglesAreLive_IsFalse()
+    {
+        SettingsFormLogic.RequiresRestart(Saved, Saved with { GlossaryEnabled = false, ReplacementsEnabled = false })
+            .Should().BeFalse();
+    }
+
+    [Fact]
     public void RequiresRestart_ClipSavingIsLive_IsFalse()
     {
         SettingsFormLogic.RequiresRestart(Saved, Saved with { SaveClips = true }).Should().BeFalse();

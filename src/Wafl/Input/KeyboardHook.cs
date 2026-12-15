@@ -12,6 +12,38 @@ namespace Wafl.Input;
 internal delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
 /// <summary>
+/// The fields a push-to-talk hook reads from a <c>KBDLLHOOKSTRUCT</c>: the key, and whether this app
+/// synthesised the event. Shared by every hook that watches the keyboard.
+/// </summary>
+internal readonly record struct KeyboardHookEvent(int VkCode, bool IsSelfInjected)
+{
+    // KBDLLHOOKSTRUCT.flags bit set when the event was synthesised (e.g. our own SendInput releases)
+    // rather than typed on a physical keyboard. Set for both our own and foreign injected input, so on
+    // its own it can't tell the two apart — the dwExtraInfo signature below does.
+    private const int LLKHF_INJECTED = 0x10;
+
+    // Byte offset of the flags field in KBDLLHOOKSTRUCT: vkCode (4) + scanCode (4) = 8.
+    private const int FlagsOffset = 8;
+
+    // Byte offset of the dwExtraInfo field in KBDLLHOOKSTRUCT (x64): vkCode (4) + scanCode (4) +
+    // flags (4) + time (4) = 16. Carries the app's signature on our own SendInput events (see
+    // KeyboardInput.InjectedEventSignature) and zero on foreign injected input.
+    private const int ExtraInfoOffset = 16;
+
+    /// <summary>
+    /// Reads the hook struct at <paramref name="lParam"/>. vkCode is its first field. Self-injected
+    /// means injected AND carrying our signature; foreign injected input (unsigned) counts as typed.
+    /// </summary>
+    public static KeyboardHookEvent Read(IntPtr lParam)
+    {
+        int vkCode = Marshal.ReadInt32(lParam);
+        bool isInjected = (Marshal.ReadInt32(lParam, FlagsOffset) & LLKHF_INJECTED) != 0;
+        IntPtr extraInfo = Marshal.ReadIntPtr(lParam, ExtraInfoOffset);
+        return new KeyboardHookEvent(vkCode, isInjected && extraInfo == KeyboardInput.InjectedEventSignature);
+    }
+}
+
+/// <summary>
 /// Abstracts the three Win32 calls a low-level keyboard hook needs — install, uninstall and
 /// chain-to-next. Split behind an interface so <see cref="PushToTalkHook"/>'s install/dispose/callback
 /// paths can be unit-tested with a fake instead of touching the real keyboard subsystem.

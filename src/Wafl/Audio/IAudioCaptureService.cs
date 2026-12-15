@@ -15,4 +15,7 @@ internal interface IAudioCaptureService
 
     /// <summary>Stops capturing; the buffered audio is finalized and raised via <see cref="CaptureCompleted"/>.</summary>
     void Stop();
+
+    /// <summary>Stops capturing and discards the recording. A no-op if not recording.</summary>
+    void Cancel();
 }

@@ -163,6 +163,14 @@ internal sealed class WpfTrayIconSurface : ITrayIconSurface
         }
     }
 
+    public void SetItemChecked(TrayCommand command, bool isChecked)
+    {
+        if (_commandItems.TryGetValue(command, out MenuItem? item))
+        {
+            item.IsChecked = isChecked;
+        }
+    }
+
     public void SetItemHeader(TrayCommand command, string header)
     {
         if (_commandItems.TryGetValue(command, out MenuItem? item))

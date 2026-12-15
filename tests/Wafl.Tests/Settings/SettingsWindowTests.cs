@@ -148,6 +148,17 @@ public class SettingsWindowTests
         BuildWithDefaults(glossaryEnabled: enabled).GlossaryEnabled.Should().Be(enabled);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildSettings_CarriesTheReplacementsToggleThrough(bool enabled)
+    {
+        SettingsFormLogic.BuildSettings(
+                0x5C, null, "300", true, null, discordModeEnabled: false, cpuThreadsText: "0",
+                replacementsEnabled: enabled)
+            .ReplacementsEnabled.Should().Be(enabled);
+    }
+
     private static AppSettings BuildWithDefaults(
         int pttKey = 0x5C,
         ParakeetModel? model = null,

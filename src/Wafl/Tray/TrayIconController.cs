@@ -42,6 +42,10 @@ internal sealed class TrayIconController : IDisposable
     /// checked state so the host can persist it and swap the glossary in or out of the model live.</summary>
     public event EventHandler<bool>? GlossaryToggled;
 
+    /// <summary>Raised when the user toggles the checkable <c>Use Replacements</c> item, carrying the new
+    /// checked state so the host can persist it; the next dictation reads it.</summary>
+    public event EventHandler<bool>? ReplacementsToggled;
+
     /// <summary>Raised when the user toggles the checkable <c>Verbose logging</c> menu item, carrying the
     /// new checked state so the host can flip the Serilog level at runtime. Unlike Discord Mode this is
     /// a session-only diagnostic and is never persisted.</summary>
@@ -58,8 +62,9 @@ internal sealed class TrayIconController : IDisposable
     // Excluded from coverage like the app's other WPF shell entry points (App.xaml.cs).
     [ExcludeFromCodeCoverage]
     public TrayIconController(
-        TrayIconStateMachine stateMachine, bool discordModeEnabled, bool glossaryEnabled, bool updatesSupported)
-        : this(stateMachine, discordModeEnabled, new WpfTrayIconSurface(), glossaryEnabled, updatesSupported)
+        TrayIconStateMachine stateMachine, bool discordModeEnabled, bool glossaryEnabled, bool replacementsEnabled,
+        bool updatesSupported)
+        : this(stateMachine, discordModeEnabled, new WpfTrayIconSurface(), glossaryEnabled, updatesSupported, replacementsEnabled)
     {
     }
 
@@ -68,13 +73,14 @@ internal sealed class TrayIconController : IDisposable
         bool discordModeEnabled,
         ITrayIconSurface surface,
         bool glossaryEnabled = true,
-        bool updatesSupported = false)
+        bool updatesSupported = false,
+        bool replacementsEnabled = true)
     {
         _stateMachine = stateMachine;
         _surface = surface;
 
         _surface.ToolTipText = DefaultToolTip;
-        _surface.BuildMenu(BuildMenuModel(discordModeEnabled, glossaryEnabled, updatesSupported));
+        _surface.BuildMenu(BuildMenuModel(discordModeEnabled, glossaryEnabled, updatesSupported, replacementsEnabled));
         _surface.CommandInvoked += OnCommandInvoked;
         _surface.AnimationTick += OnAnimationTick;
         _surface.TaskbarThemeChanged += OnTaskbarThemeChanged;
@@ -87,14 +93,15 @@ internal sealed class TrayIconController : IDisposable
     /// <summary>
     /// The fixed tray context-menu structure, in groups: the status line, the dictation action, the
     /// dictation toggles, the app items (with the diagnostics tucked into a Troubleshooting submenu, and
-    /// <c>Check for updates</c> in a copy that can update itself), and Quit. The <c>Use Glossary</c> and
-    /// <c>Discord Mode</c> ticks reflect
-    /// <paramref name="glossaryEnabled"/> and <paramref name="discordModeEnabled"/>. The
+    /// <c>Check for updates</c> in a copy that can update itself), and Quit. The <c>Use Glossary</c>,
+    /// <c>Use Replacements</c> and <c>Discord Mode</c> ticks reflect <paramref name="glossaryEnabled"/>,
+    /// <paramref name="replacementsEnabled"/> and <paramref name="discordModeEnabled"/>. The
     /// <c>Verbose logging</c> tick is always seeded off — it is an ephemeral diagnostic that resets
     /// every launch and is never persisted.
     /// </summary>
     internal static IReadOnlyList<TrayMenuItem> BuildMenuModel(
-        bool discordModeEnabled, bool glossaryEnabled = true, bool updatesSupported = false) =>
+        bool discordModeEnabled, bool glossaryEnabled = true, bool updatesSupported = false,
+        bool replacementsEnabled = true) =>
     [
         TrayMenuItem.Status(LoadingStatus),
         TrayMenuItem.Separator,
@@ -103,6 +110,7 @@ internal sealed class TrayIconController : IDisposable
         TrayMenuItem.Action("Copy last transcription", TrayCommand.CopyLastTranscription, isEnabled: false),
         TrayMenuItem.Separator,
         TrayMenuItem.Checkable("Use Glossary", TrayCommand.Glossary, glossaryEnabled),
+        TrayMenuItem.Checkable("Use Replacements", TrayCommand.Replacements, replacementsEnabled),
         TrayMenuItem.Checkable("Discord Mode", TrayCommand.DiscordMode, discordModeEnabled),
         TrayMenuItem.Separator,
         TrayMenuItem.Action("Settings…", TrayCommand.Settings),
@@ -140,6 +148,17 @@ internal sealed class TrayIconController : IDisposable
     /// </summary>
     public void EnableCopyLastTranscription() =>
         _surface.Post(() => _surface.SetItemEnabled(TrayCommand.CopyLastTranscription, true));
+
+    /// <summary>
+    /// Brings the <c>Use Glossary</c> and <c>Use Replacements</c> ticks in line with a change made in
+    /// Settings, which has its own checkboxes for them.
+    /// </summary>
+    public void SetWordToggles(bool glossaryEnabled, bool replacementsEnabled) =>
+        _surface.Post(() =>
+        {
+            _surface.SetItemChecked(TrayCommand.Glossary, glossaryEnabled);
+            _surface.SetItemChecked(TrayCommand.Replacements, replacementsEnabled);
+        });
 
     /// <summary>Shows an informational tray balloon.</summary>
     public void ShowBalloon(string title, string message) => _surface.ShowBalloon(title, message);
@@ -211,6 +230,9 @@ internal sealed class TrayIconController : IDisposable
                 break;
             case TrayCommand.Glossary:
                 GlossaryToggled?.Invoke(this, command.IsChecked);
+                break;
+            case TrayCommand.Replacements:
+                ReplacementsToggled?.Invoke(this, command.IsChecked);
                 break;
             case TrayCommand.VerboseLogging:
                 VerboseLoggingToggled?.Invoke(this, command.IsChecked);

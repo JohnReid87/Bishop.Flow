@@ -3,6 +3,7 @@ using Wafl.Clips;
 using Wafl.Injection;
 using Wafl.Input;
 using Wafl.Pipeline;
+using Wafl.Settings;
 using Wafl.Transcription;
 using Serilog;
 using Serilog.Core;
@@ -15,6 +16,7 @@ public class DictationPipelineTests
     private const int WM_KEYDOWN = 0x0100;
     private const int WM_KEYUP = 0x0101;
     private const int VK_RWIN = 0x5C;
+    private const int VK_ESCAPE = 0x1B;
 
     // Discord mode disabled — the default for every test that isn't exercising the transform.
     private static readonly Func<bool> DiscordModeOff = () => false;
@@ -70,6 +72,61 @@ public class DictationPipelineTests
 
         capture.WaitForStop().Should().BeTrue();
         capture.StopCount.Should().Be(1);
+    }
+
+    [Fact]
+    public void EscWhileHeld_CancelsCapture_AndTheReleaseStillStops()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true };
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), DiscordModeOff, DiscordForeground);
+        var hook = new PushToTalkHook();
+        pipeline.Attach(hook);
+
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+        hook.ProcessKey(WM_KEYDOWN, VK_ESCAPE);
+        hook.ProcessKey(WM_KEYUP, VK_RWIN);
+
+        // The queue is ordered, so once Stop has drained, Start and Cancel have too. Stopping an
+        // already-cancelled capture is the capture service's no-op.
+        capture.WaitForStop().Should().BeTrue();
+        capture.StartCount.Should().Be(1);
+        capture.CancelCount.Should().Be(1);
+    }
+
+    [Fact]
+    public void Detach_StopsRespondingToCancel()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true };
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), DiscordModeOff, DiscordForeground);
+        var hook = new PushToTalkHook();
+        pipeline.Attach(hook);
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+        capture.WaitForStart().Should().BeTrue();
+
+        pipeline.Detach();
+        hook.ProcessKey(WM_KEYDOWN, VK_ESCAPE);
+
+        capture.WaitForCancel(TimeSpan.FromMilliseconds(200)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ProcessCapture_AppliesReplacementsBeforeDiscordMode_AndSavesTheRawText()
+    {
+        var transcription = new FakeTranscription { IsReady = true, Result = "Moving to Waffle." };
+        var injector = new FakeInjector();
+        var clips = new FakeClipRecorder(injector);
+        var replacer = new TranscriptReplacer([new ReplacementRule("waffle", "Wafl")]);
+        using var pipeline = new DictationPipeline(
+            new FakeCapture(), transcription, injector, () => true, DiscordForeground, clips, () => replacer);
+
+        await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: true);
+
+        // Discord mode lowercases the replacement's output too, and drops the final full stop.
+        Assert.Single(injector.Injected).Should().Be("moving to wafl");
+        pipeline.LastTranscription.Should().Be("moving to wafl");
+        clips.Transcript.Should().Be("Moving to Waffle.");
     }
 
     [Fact]
@@ -469,13 +526,17 @@ public class DictationPipelineTests
         // semaphores let a test block until the worker has actually processed a signal.
         private readonly SemaphoreSlim _started = new(0);
         private readonly SemaphoreSlim _stopped = new(0);
+        private readonly SemaphoreSlim _cancelled = new(0);
 
         private int _startCount;
         private int _stopCount;
+        private int _cancelCount;
 
         public int StartCount => Volatile.Read(ref _startCount);
 
         public int StopCount => Volatile.Read(ref _stopCount);
+
+        public int CancelCount => Volatile.Read(ref _cancelCount);
 
         public event EventHandler<byte[]>? CaptureCompleted;
 
@@ -490,6 +551,14 @@ public class DictationPipelineTests
             Interlocked.Increment(ref _stopCount);
             _stopped.Release();
         }
+
+        public void Cancel()
+        {
+            Interlocked.Increment(ref _cancelCount);
+            _cancelled.Release();
+        }
+
+        public bool WaitForCancel(TimeSpan timeout) => _cancelled.Wait(timeout);
 
         public bool WaitForStart() => WaitForStart(TimeSpan.FromSeconds(2));
 

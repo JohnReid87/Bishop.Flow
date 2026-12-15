@@ -60,6 +60,12 @@ internal partial class App : Application
     private AppSettings _settings = new();
     private GlossaryStore? _glossaryStore;
     private Glossary _glossary = new();
+    private ReplacementsStore? _replacementsStore;
+    private Replacements _replacements = new();
+
+    // The compiled rules the pipeline applies, rebuilt whenever they're saved. Read on the
+    // transcription thread; swapped whole (a reference write), so a dictation sees old or new rules.
+    private volatile TranscriptReplacer _replacer = TranscriptReplacer.None;
     private SettingsWindow? _settingsWindow;
 
     // The global "paste last transcript" chord and the injector it re-pastes through. The chord is
@@ -326,6 +332,10 @@ internal partial class App : Application
         _glossaryStore = new GlossaryStore(paths);
         _glossary = _glossaryStore.Load();
 
+        _replacementsStore = new ReplacementsStore(paths);
+        _replacements = _replacementsStore.Load();
+        _replacer = new TranscriptReplacer(_replacements.Rules);
+
         return load.Status;
     }
 
@@ -333,12 +343,14 @@ internal partial class App : Application
     private void BuildTray()
     {
         _tray = new TrayIconController(
-            TrayState, _discordMode, _settings.GlossaryEnabled, _updates?.IsSupported ?? false);
+            TrayState, _discordMode, _settings.GlossaryEnabled, _settings.ReplacementsEnabled,
+            _updates?.IsSupported ?? false);
         _tray.UpdatesRequested += OnUpdatesRequested;
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.QuitRequested += (_, _) => Shutdown();
         _tray.DiscordModeToggled += OnDiscordModeToggled;
         _tray.GlossaryToggled += OnGlossaryToggled;
+        _tray.ReplacementsToggled += OnReplacementsToggled;
         _tray.VerboseLoggingToggled += OnVerboseLoggingToggled;
         _tray.OpenLogsFolderRequested += OnOpenLogsFolderRequested;
         _tray.CopyLastTranscriptionRequested += OnCopyLastTranscriptionRequested;
@@ -378,11 +390,13 @@ internal partial class App : Application
             () => _discordMode,
             () => ForegroundWindow.IsDiscord(ForegroundWindow.ProcessName()),
             () => _settings.SaveClips,
-            () => _settings.GlossaryEnabled);
+            () => _settings.GlossaryEnabled,
+            () => _settings.ReplacementsEnabled ? _replacer : TranscriptReplacer.None);
 
         _audioCapture = _services.Capture;
         _audioCapture.MicrophoneUnavailable += OnMicrophoneUnavailable;
         _audioCapture.MaximumDurationReached += OnMaximumDurationReached;
+        _audioCapture.SilentRecording += OnSilentRecording;
 
         _transcription = _services.Transcription;
         _transcription.DownloadStarted += OnDownloadStarted;
@@ -592,6 +606,14 @@ internal partial class App : Application
             "Wafl",
             $"Recording stopped at {AudioCaptureService.MaximumClipDuration.TotalMinutes:F0} minutes — transcribing what was captured"));
 
+    // Shown on every silent recording, not rate-limited: nothing was pasted, so each press deserves to
+    // say why. Worded for both causes: a muted mic, or a press with nothing said.
+    private void OnSilentRecording(object? sender, EventArgs e) =>
+        // Raised on the capture thread; BeginInvoke so it never waits on the UI thread.
+        Dispatcher.BeginInvoke(() => _tray?.ShowBalloon(
+            "Wafl",
+            "Didn't hear anything. If you spoke, check your microphone isn't muted."));
+
     private void OnSecondInstanceAttempted(object? sender, EventArgs e) =>
         Dispatcher.Invoke(() =>
         {
@@ -601,7 +623,7 @@ internal partial class App : Application
 
     private void OnSettingsRequested(object? sender, EventArgs e)
     {
-        if (_settingsStore is null || _glossaryStore is null)
+        if (_settingsStore is null || _glossaryStore is null || _replacementsStore is null)
         {
             return;
         }
@@ -619,7 +641,8 @@ internal partial class App : Application
         Task<string> backendResolved =
             _transcription?.BackendDescription ?? new TaskCompletionSource<string>().Task;
         _settingsWindow = new SettingsWindow(
-            _settings, _settingsStore, _glossary, _glossaryStore, backendResolved, _services?.Clips, _gpuSupport,
+            _settings, _settingsStore, _glossary, _glossaryStore, _replacements, _replacementsStore,
+            backendResolved, _services?.Clips, _gpuSupport,
             _updates?.IsSupported ?? false);
         // Release the paste chord while Settings is open so its capture box can receive that chord,
         // and take it back when the window closes.
@@ -636,20 +659,55 @@ internal partial class App : Application
         _settingsWindow.GpuRestartRequested += (_, _) => RestartOntoGpu();
         // Keep our cached copies current so reopening the window reflects the just-saved values,
         // even without a restart. The settings still only take effect live on the next launch.
-        _settingsWindow.SettingsSaved += (_, args) =>
-        {
-            bool termsChanged = !args.Glossary.Terms.SequenceEqual(_glossary.Terms);
-            _settings = args.Settings;
-            AutoStart.ForCurrentUser().Apply(_settings.StartWithWindows);
-            _glossary = args.Glossary;
-
-            // Glossary edits apply live (unless this save is about to restart the app anyway).
-            if (termsChanged && _settings.GlossaryEnabled && !args.RequiresRestart)
-            {
-                _ = ApplyGlossaryAsync(_glossary.Terms, "Glossary updated");
-            }
-        };
+        _settingsWindow.SettingsSaved += (_, args) => OnSettingsSaved(args);
         _settingsWindow.Show();
+    }
+
+    /// <summary>
+    /// Refreshes the cached settings, glossary and replacements after a save, and applies the Words tab
+    /// live: the glossary is swapped into the model when its terms or its Use checkbox changed (unless
+    /// the save is about to restart the app anyway), replacements apply from the next dictation, and
+    /// the tray's ticks follow the Use checkboxes.
+    /// </summary>
+    private void OnSettingsSaved(SettingsSavedEventArgs args)
+    {
+        bool termsChanged = !args.Glossary.Terms.SequenceEqual(_glossary.Terms);
+        bool glossaryToggled = args.Settings.GlossaryEnabled != _settings.GlossaryEnabled;
+        _settings = args.Settings;
+        AutoStart.ForCurrentUser().Apply(_settings.StartWithWindows);
+        _glossary = args.Glossary;
+        _replacements = args.Replacements;
+        _replacer = new TranscriptReplacer(_replacements.Rules);
+        _tray?.SetWordToggles(_settings.GlossaryEnabled, _settings.ReplacementsEnabled);
+
+        if (args.RequiresRestart)
+        {
+            return;
+        }
+
+        if (glossaryToggled)
+        {
+            _ = ApplyGlossaryAsync(
+                _settings.GlossaryEnabled ? _glossary.Terms : [],
+                _settings.GlossaryEnabled ? $"Glossary on ({_glossary.Terms.Count} terms)" : "Glossary off");
+        }
+        else if (termsChanged && _settings.GlossaryEnabled)
+        {
+            _ = ApplyGlossaryAsync(_glossary.Terms, "Glossary updated");
+        }
+    }
+
+    /// <summary>
+    /// Applies a tray "Use Replacements" toggle: persists it; the next dictation reads it. Mirrored into
+    /// an open Settings window so saving that doesn't undo it.
+    /// </summary>
+    private void OnReplacementsToggled(object? sender, bool enabled)
+    {
+        _settings = _settings with { ReplacementsEnabled = enabled };
+        _settingsStore?.Save(_settings);
+        _settingsWindow?.SetWordToggles(_settings.GlossaryEnabled, enabled);
+        _tray?.ShowBalloon(
+            "Wafl", enabled ? $"Replacements on ({_replacer.Count})" : "Replacements off");
     }
 
     /// <summary>
@@ -674,6 +732,7 @@ internal partial class App : Application
     {
         _settings = _settings with { GlossaryEnabled = enabled };
         _settingsStore?.Save(_settings);
+        _settingsWindow?.SetWordToggles(enabled, _settings.ReplacementsEnabled);
         _ = ApplyGlossaryAsync(
             enabled ? _glossary.Terms : [],
             enabled ? $"Glossary on ({_glossary.Terms.Count} terms)" : "Glossary off");

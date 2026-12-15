@@ -59,6 +59,9 @@ internal sealed record AppSettings
     /// <summary>The glossary is on by default.</summary>
     public const bool DefaultGlossaryEnabled = true;
 
+    /// <summary>Replacements are on by default.</summary>
+    public const bool DefaultReplacementsEnabled = true;
+
     /// <summary>Saving dictation clips is off by default: it keeps a copy of everything dictated.</summary>
     public const bool DefaultSaveClips = false;
 
@@ -156,6 +159,12 @@ internal sealed record AppSettings
     /// GPU. The terms are kept either way.
     /// </summary>
     public bool GlossaryEnabled { get; init; } = DefaultGlossaryEnabled;
+
+    /// <summary>
+    /// Whether the replacements are applied to each transcript. Toggled from the tray or Settings and
+    /// applied live; the rules are kept either way.
+    /// </summary>
+    public bool ReplacementsEnabled { get; init; } = DefaultReplacementsEnabled;
 
     /// <summary>
     /// Whether to save each dictation's audio and transcript to the clips folder, to benchmark speech

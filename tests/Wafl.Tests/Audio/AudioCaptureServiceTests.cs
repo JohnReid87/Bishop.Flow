@@ -119,12 +119,12 @@ public class AudioCaptureServiceTests
         service.CaptureCompleted += (_, wav) => completed = wav;
 
         service.Start();
-        device.EmitData(new byte[32000]); // one second — well above the 300 ms gate
+        device.EmitData(Speech(32000)); // one second — well above the 300 ms gate
         device.CompleteRecording();
 
         completed.Should().NotBeNull();
         using var reader = new WaveFileReader(new MemoryStream(completed!));
-        reader.Length.Should().Be(32000);
+        reader.Length.Should().Be(32000 + (2 * 6_400)); // padded with 200 ms of silence either side
         device.Disposed.Should().BeTrue();
         status.Reported[^1].Should().Be(TrayIconState.Idle);
     }
@@ -172,12 +172,12 @@ public class AudioCaptureServiceTests
         service.CaptureCompleted += (_, wav) => completed = wav;
 
         service.Start();
-        device.EmitData(new byte[20000]);
-        device.EmitData(new byte[20000]);
+        device.EmitData(Speech(20000));
+        device.EmitData(Speech(20000));
         device.CompleteRecording();
 
         using var reader = new WaveFileReader(new MemoryStream(completed!));
-        reader.Length.Should().Be(40000);
+        reader.Length.Should().Be(40000 + (2 * 6_400));
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public class AudioCaptureServiceTests
         service.CaptureCompleted += (_, wav) => completed = wav;
 
         service.Start();
-        device.EmitData(new byte[2000]); // ~62 ms: above the 50 ms override, below the 300 ms default gate
+        device.EmitData(Speech(2000)); // ~62 ms: above the 50 ms override, below the 300 ms default gate
         device.CompleteRecording();
 
         completed.Should().NotBeNull(); // only passes if the custom duration replaced the 300 ms default
@@ -208,17 +208,17 @@ public class AudioCaptureServiceTests
         service.CaptureCompleted += (_, wav) => completed = wav;
 
         service.Start();
-        device.EmitData(new byte[32000]);
+        device.EmitData(Speech(32000));
         device.CompleteRecording();
 
         service.Start();
-        device.EmitData(new byte[32000]);
+        device.EmitData(Speech(32000));
         device.CompleteRecording();
 
         // A leaked/duplicated handler would re-write the chunk and re-report Idle: assert on the
         // outcome (one cycle's bytes, one Idle per cycle), not on whether teardown called -=.
         using var reader = new WaveFileReader(new MemoryStream(completed!));
-        reader.Length.Should().Be(32000);
+        reader.Length.Should().Be(32000 + (2 * 6_400));
         status.Reported.Count(s => s == TrayIconState.Idle).Should().Be(2);
     }
 
@@ -329,6 +329,111 @@ public class AudioCaptureServiceTests
 
         reached.Should().Be(2);
         device.Stopped.Should().BeTrue();
+    }
+
+    [Fact]
+    public void RecordingStopped_WhenSilent_RaisesSilentRecordingInsteadOfCaptureCompleted()
+    {
+        var status = new RecordingStatusReporter();
+        var device = new FakeCaptureDevice();
+        using var service = new AudioCaptureService(status, new FakeCaptureDeviceFactory(device));
+        bool completed = false;
+        int silent = 0;
+        service.CaptureCompleted += (_, _) => completed = true;
+        service.SilentRecording += (_, _) => silent++;
+
+        service.Start();
+        device.EmitData(new byte[32000]); // a second of digital silence: a muted mic
+        device.CompleteRecording();
+
+        completed.Should().BeFalse();
+        silent.Should().Be(1);
+        status.Reported[^1].Should().Be(TrayIconState.Idle);
+    }
+
+    [Fact]
+    public void RecordingStopped_BelowMinDuration_IsNotReportedAsSilent()
+    {
+        var device = new FakeCaptureDevice();
+        using var service = new AudioCaptureService(new RecordingStatusReporter(), new FakeCaptureDeviceFactory(device));
+        bool silent = false;
+        service.SilentRecording += (_, _) => silent = true;
+
+        service.Start();
+        device.EmitData(new byte[100]); // a tap: dropped for being short, not blamed on the mic
+        device.CompleteRecording();
+
+        silent.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Cancel_StopsTheDevice_AndDiscardsTheRecording()
+    {
+        var status = new RecordingStatusReporter();
+        var device = new FakeCaptureDevice();
+        using var service = new AudioCaptureService(status, new FakeCaptureDeviceFactory(device));
+        bool completed = false;
+        bool silent = false;
+        service.CaptureCompleted += (_, _) => completed = true;
+        service.SilentRecording += (_, _) => silent = true;
+
+        service.Start();
+        device.EmitData(Speech(32000));
+        service.Cancel();
+        device.CompleteRecording();
+
+        device.Stopped.Should().BeTrue();
+        completed.Should().BeFalse();
+        silent.Should().BeFalse();
+        device.Disposed.Should().BeTrue();
+        status.Reported[^1].Should().Be(TrayIconState.Idle);
+    }
+
+    [Fact]
+    public void Cancel_WhenNotRecording_IsNoOp()
+    {
+        var device = new FakeCaptureDevice();
+        using var service = new AudioCaptureService(new RecordingStatusReporter(), new FakeCaptureDeviceFactory(device));
+
+        service.Cancel();
+
+        device.Stopped.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Cancel_DoesNotCarryOverToTheNextRecording()
+    {
+        var device = new FakeCaptureDevice();
+        using var service = new AudioCaptureService(new RecordingStatusReporter(), new FakeCaptureDeviceFactory(device));
+        int completed = 0;
+        service.CaptureCompleted += (_, _) => completed++;
+
+        service.Start();
+        service.Cancel();
+        device.CompleteRecording();
+
+        service.Start();
+        device.EmitData(Speech(32000));
+        device.CompleteRecording();
+
+        completed.Should().Be(1);
+    }
+
+    /// <summary>
+    /// <paramref name="bytes"/> of 16-bit mono PCM held at an amplitude well over the silence threshold,
+    /// so the clip counts as speech. All-zero buffers are silence, which is dropped.
+    /// </summary>
+    private static byte[] Speech(int bytes)
+    {
+        const short loud = 5000;
+        byte[] pcm = new byte[bytes];
+        for (int offset = 0; offset + 2 <= bytes; offset += 2)
+        {
+            pcm[offset] = (byte)(loud & 0xFF);
+            pcm[offset + 1] = (byte)((loud >> 8) & 0xFF);
+        }
+
+        return pcm;
     }
 
     private sealed class FakeCaptureDevice : ICaptureDevice

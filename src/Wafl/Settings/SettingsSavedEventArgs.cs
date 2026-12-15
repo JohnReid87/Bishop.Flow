@@ -7,10 +7,12 @@ namespace Wafl.Settings;
 /// </summary>
 internal sealed class SettingsSavedEventArgs : EventArgs
 {
-    public SettingsSavedEventArgs(AppSettings settings, Glossary glossary, bool requiresRestart = false)
+    public SettingsSavedEventArgs(
+        AppSettings settings, Glossary glossary, Replacements replacements, bool requiresRestart = false)
     {
         Settings = settings;
         Glossary = glossary;
+        Replacements = replacements;
         RequiresRestart = requiresRestart;
     }
 
@@ -25,4 +27,7 @@ internal sealed class SettingsSavedEventArgs : EventArgs
 
     /// <summary>The glossary just written through the store.</summary>
     public Glossary Glossary { get; }
+
+    /// <summary>The replacements just written through the store.</summary>
+    public Replacements Replacements { get; }
 }

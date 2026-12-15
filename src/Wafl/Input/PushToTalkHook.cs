@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Serilog;
 
 namespace Wafl.Input;
@@ -29,19 +28,6 @@ internal sealed class PushToTalkHook : IPushToTalkHook
     private const int WM_KEYDOWN = 0x0100;
     private const int WM_SYSKEYDOWN = 0x0104;
 
-    // KBDLLHOOKSTRUCT.flags bit set when the event was synthesised (e.g. our own SendInput releases)
-    // rather than typed on a physical keyboard. Set for both our own and foreign injected input, so on
-    // its own it can't tell the two apart — the dwExtraInfo signature below does.
-    private const int LLKHF_INJECTED = 0x10;
-
-    // Byte offset of the flags field in KBDLLHOOKSTRUCT: vkCode (4) + scanCode (4) = 8.
-    private const int KbdLlHookStructFlagsOffset = 8;
-
-    // Byte offset of the dwExtraInfo field in KBDLLHOOKSTRUCT (x64): vkCode (4) + scanCode (4) +
-    // flags (4) + time (4) = 16. Carries the app's signature on our own SendInput events (see
-    // KeyboardInput.InjectedEventSignature) and zero on foreign injected input.
-    private const int KbdLlHookStructExtraInfoOffset = 16;
-
     // Windows silently removes a low-level hook whose callback overruns LowLevelHooksTimeout (300 ms by
     // default) and then delivers the keystroke un-swallowed — which is how a slow callback leaves the
     // PTT key logically stuck. The callback only raises events, so it should return in microseconds;
@@ -52,6 +38,9 @@ internal sealed class PushToTalkHook : IPushToTalkHook
     // The push-to-talk key state machine (down/up/auto-repeat decisions). Owns the held state and the
     // configurable PTT key; this hook acts on its decisions (raise events, release keys, swallow).
     private readonly PttKeyGate _gate;
+
+    // Esc pressed while the PTT key is held: cancel the dictation.
+    private readonly EscapeCancelGate _cancelGate = new();
 
     // The configured PTT virtual-key code — the only key a hook timeout can leak, so the only one the
     // auto-release below clears after each PTT release and on dispose.
@@ -79,6 +68,9 @@ internal sealed class PushToTalkHook : IPushToTalkHook
 
     /// <summary>Raised once when Right Windows is released after a press.</summary>
     public event EventHandler? PttReleased;
+
+    /// <inheritdoc />
+    public event EventHandler? PttCancelled;
 
     /// <inheritdoc />
     public event EventHandler? OtherInput;
@@ -132,17 +124,12 @@ internal sealed class PushToTalkHook : IPushToTalkHook
         long startTimestamp = Stopwatch.GetTimestamp();
         try
         {
-            // KBDLLHOOKSTRUCT.vkCode is the first field, so it sits at the start of lParam; the flags
-            // field (carrying LLKHF_INJECTED) sits a further two DWORDs in, and dwExtraInfo two DWORDs
-            // beyond that. Self-injected = injected AND carrying our signature, which is the only input
-            // the gate ignores; foreign injected input (unsigned) is treated as a real press.
+            // Self-injected input is the only input the gates ignore; foreign injected input (unsigned)
+            // is treated as a real press.
             if (nCode == HC_ACTION)
             {
-                int vkCode = Marshal.ReadInt32(lParam);
-                bool isInjected = (Marshal.ReadInt32(lParam, KbdLlHookStructFlagsOffset) & LLKHF_INJECTED) != 0;
-                IntPtr extraInfo = Marshal.ReadIntPtr(lParam, KbdLlHookStructExtraInfoOffset);
-                bool isSelfInjected = isInjected && extraInfo == KeyboardInput.InjectedEventSignature;
-                if (ProcessKey((int)wParam, vkCode, isSelfInjected))
+                KeyboardHookEvent key = KeyboardHookEvent.Read(lParam);
+                if (ProcessKey((int)wParam, key.VkCode, key.IsSelfInjected))
                 {
                     // Non-zero swallows the key: it never reaches the focused app or the shell,
                     // which is what suppresses the Start-menu-on-tap.
@@ -196,6 +183,16 @@ internal sealed class PushToTalkHook : IPushToTalkHook
                 return true;
 
             default:
+                switch (_cancelGate.Evaluate(message, vkCode, isSelfInjected, _gate.IsHeld))
+                {
+                    case CancelKeyAction.Cancel:
+                        PttCancelled?.Invoke(this, EventArgs.Empty);
+                        return true;
+
+                    case CancelKeyAction.Swallow:
+                        return true;
+                }
+
                 if (!isSelfInjected && vkCode != _pushToTalkKey && message is WM_KEYDOWN or WM_SYSKEYDOWN)
                 {
                     OtherInput?.Invoke(this, EventArgs.Empty);

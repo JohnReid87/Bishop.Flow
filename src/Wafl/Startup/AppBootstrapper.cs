@@ -37,7 +37,8 @@ internal static class AppBootstrapper
         Func<bool> isDiscordModeEnabled,
         Func<bool> isDiscordForeground,
         Func<bool> isSaveClipsEnabled,
-        Func<bool> isGlossaryEnabled)
+        Func<bool> isGlossaryEnabled,
+        Func<TranscriptReplacer> replacements)
     {
         // Reads the saved device fresh on each Start so a device change applies on the next recording.
         var capture = new AudioCaptureService(
@@ -60,7 +61,7 @@ internal static class AppBootstrapper
             transcription.BackendDescription, isGlossaryEnabled);
 
         DictationPipeline pipeline = AssemblePipeline(
-            capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground, clipRecorder);
+            capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground, clipRecorder, replacements);
 
         return new AppServices(capture, transcription, pipeline, clips);
     }
@@ -96,6 +97,7 @@ internal static class AppBootstrapper
         ITextInjector injector,
         Func<bool> isDiscordModeEnabled,
         Func<bool> isDiscordForeground,
-        IClipRecorder? clipRecorder = null) =>
-        new(capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground, clipRecorder);
+        IClipRecorder? clipRecorder = null,
+        Func<TranscriptReplacer>? replacements = null) =>
+        new(capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground, clipRecorder, replacements);
 }

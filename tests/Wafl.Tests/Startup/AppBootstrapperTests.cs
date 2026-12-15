@@ -67,6 +67,10 @@ public class AppBootstrapperTests
         {
         }
 
+        public void Cancel()
+        {
+        }
+
         public void RaiseCaptureCompleted(byte[] wav) => CaptureCompleted?.Invoke(this, wav);
     }
 

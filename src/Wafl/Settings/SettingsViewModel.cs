@@ -9,8 +9,9 @@ namespace Wafl.Settings;
 /// <summary>
 /// View-independent presenter behind <see cref="SettingsWindow"/>. Holds the window's editable state
 /// (the captured hotkey and whether a capture is in progress, the chosen model/device/indicator, and
-/// the raw min-clip and glossary text), runs the hotkey-capture state machine, and orchestrates the
-/// save through the injected <see cref="SettingsStore"/>/<see cref="GlossaryStore"/> seams. Keeping
+/// the raw min-clip and glossary text, the replacement rows), runs the hotkey-capture state machine,
+/// and orchestrates the save through the injected <see cref="SettingsStore"/>,
+/// <see cref="GlossaryStore"/> and <see cref="ReplacementsStore"/> seams. Keeping
 /// this off the <see cref="System.Windows.Window"/> lets the behaviour be unit-tested without driving
 /// a live window, so the code-behind reduces to view wiring.
 /// </summary>
@@ -18,6 +19,7 @@ internal sealed class SettingsViewModel
 {
     private readonly SettingsStore _store;
     private readonly GlossaryStore _glossaryStore;
+    private readonly ReplacementsStore _replacementsStore;
 
     // Discord mode is toggled from the tray, not this window; carry the current value through Save
     // so a settings save doesn't reset it to false and lose it on the next launch.
@@ -27,10 +29,12 @@ internal sealed class SettingsViewModel
     // window can tell whether the user's edits need a restart to apply.
     private readonly AppSettings _saved;
 
-    public SettingsViewModel(AppSettings settings, SettingsStore store, GlossaryStore glossaryStore)
+    public SettingsViewModel(
+        AppSettings settings, SettingsStore store, GlossaryStore glossaryStore, ReplacementsStore replacementsStore)
     {
         _store = store;
         _glossaryStore = glossaryStore;
+        _replacementsStore = replacementsStore;
         _saved = settings;
 
         PttKey = settings.PushToTalkKey;
@@ -38,13 +42,17 @@ internal sealed class SettingsViewModel
         MouseButton = settings.PushToTalkTrigger.MouseButton;
         _discordModeEnabled = settings.DiscordModeEnabled;
         GlossaryEnabled = settings.GlossaryEnabled;
+        ReplacementsEnabled = settings.ReplacementsEnabled;
     }
 
-    /// <summary>
-    /// Whether the glossary is on. Toggled from the tray, not this window; carried through a save
-    /// unchanged and shown in the glossary hint.
-    /// </summary>
-    public bool GlossaryEnabled { get; }
+    /// <summary>Whether the glossary is on: the Use glossary checkbox, kept in step with the tray.</summary>
+    public bool GlossaryEnabled { get; set; }
+
+    /// <summary>Whether replacements are on: the Use replacements checkbox, kept in step with the tray.</summary>
+    public bool ReplacementsEnabled { get; set; }
+
+    /// <summary>The replacements table as typed, blank and half-filled rows included; parsed on save.</summary>
+    public IReadOnlyList<ReplacementRule> ReplacementRows { get; set; } = [];
 
     /// <summary>The captured push-to-talk virtual-key code.</summary>
     public int PttKey { get; private set; }
@@ -189,18 +197,20 @@ internal sealed class SettingsViewModel
     {
         AppSettings settings = BuildSettings();
         var glossary = new Glossary { Terms = GlossaryFormLogic.Parse(GlossaryText) };
+        var replacements = new Replacements { Rules = ReplacementsFormLogic.Parse(ReplacementRows) };
         bool restart = SettingsFormLogic.RequiresRestart(_saved, settings);
 
         try
         {
             _store.Save(settings);
             _glossaryStore.Save(glossary);
+            _replacementsStore.Save(replacements);
             Log.Information(
-                "Settings saved (key {Key}, model {Model}, device {Device}, minClip {MinClip} ms, {GlossaryCount} glossary terms)",
+                "Settings saved (key {Key}, model {Model}, device {Device}, minClip {MinClip} ms, {GlossaryCount} glossary terms, {ReplacementCount} replacements)",
                 settings.PushToTalkKey, settings.Model,
                 DescribeAudioDevice(settings.AudioDevice),
-                settings.MinimumClipDurationMs, glossary.Terms.Count);
-            SettingsSaved?.Invoke(this, new SettingsSavedEventArgs(settings, glossary, restart));
+                settings.MinimumClipDurationMs, glossary.Terms.Count, replacements.Rules.Count);
+            SettingsSaved?.Invoke(this, new SettingsSavedEventArgs(settings, glossary, replacements, restart));
             return true;
         }
         catch (Exception ex)
@@ -221,7 +231,7 @@ internal sealed class SettingsViewModel
         SettingsFormLogic.BuildSettings(
             PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText,
             MouseButton, PasteHotkey, pasteHotkeyCleared: PasteHotkey is null, GlossaryEnabled, PlaySounds,
-            SaveClips, StartWithWindows, CheckForUpdates);
+            SaveClips, StartWithWindows, CheckForUpdates, ReplacementsEnabled);
 
     /// <summary>
     /// The log-friendly label for a chosen audio device: the empty string (system default) reads as

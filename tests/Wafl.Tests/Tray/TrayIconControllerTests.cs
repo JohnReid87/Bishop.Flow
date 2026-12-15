@@ -64,6 +64,7 @@ public class TrayIconControllerTests
             i => AssertCommand(i, "Copy last transcription", TrayCommand.CopyLastTranscription),
             AssertSeparator,
             i => AssertCommand(i, "Use Glossary", TrayCommand.Glossary, isCheckable: true),
+            i => AssertCommand(i, "Use Replacements", TrayCommand.Replacements, isCheckable: true),
             i => AssertCommand(i, "Discord Mode", TrayCommand.DiscordMode, isCheckable: true),
             AssertSeparator,
             i => AssertCommand(i, "Settings…", TrayCommand.Settings),
@@ -155,7 +156,7 @@ public class TrayIconControllerTests
         using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: true, surface);
 
         surface.Menu.Should().NotBeNull();
-        surface.Menu!.Count.Should().Be(11);
+        surface.Menu!.Count.Should().Be(12);
         surface.Menu.Single(i => i.Command == TrayCommand.DiscordMode && i.Kind == TrayMenuItemKind.Command).IsChecked.Should().BeTrue();
     }
 
@@ -266,6 +267,44 @@ public class TrayIconControllerTests
         surface.Click(TrayCommand.Glossary, isChecked: newChecked);
 
         reported.Should().Be(newChecked);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Click_Replacements_RaisesToggledWithNewCheckedState(bool newChecked)
+    {
+        var surface = new FakeTrayIconSurface();
+        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        bool? reported = null;
+        controller.ReplacementsToggled += (_, isChecked) => reported = isChecked;
+
+        surface.Click(TrayCommand.Replacements, isChecked: newChecked);
+
+        reported.Should().Be(newChecked);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildMenuModel_ReplacementsTickReflectsCurrentState(bool enabled)
+    {
+        IReadOnlyList<TrayMenuItem> items = TrayIconController.BuildMenuModel(
+            discordModeEnabled: false, replacementsEnabled: enabled);
+
+        items.Single(i => i.Command == TrayCommand.Replacements).IsChecked.Should().Be(enabled);
+    }
+
+    [Fact]
+    public void SetWordToggles_TicksBothItemsToMatchSettings()
+    {
+        var surface = new FakeTrayIconSurface();
+        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+
+        controller.SetWordToggles(glossaryEnabled: false, replacementsEnabled: true);
+
+        surface.ItemChecked[TrayCommand.Glossary].Should().BeFalse();
+        surface.ItemChecked[TrayCommand.Replacements].Should().BeTrue();
     }
 
     [Theory]
@@ -558,6 +597,10 @@ public class TrayIconControllerTests
         public void SetItemEnabled(TrayCommand command, bool enabled) => ItemEnabled[command] = enabled;
 
         public void SetItemHeader(TrayCommand command, string header) => ItemHeader[command] = header;
+
+        public Dictionary<TrayCommand, bool> ItemChecked { get; } = [];
+
+        public void SetItemChecked(TrayCommand command, bool isChecked) => ItemChecked[command] = isChecked;
 
         public void StartAnimation() => AnimationRunning = true;
 

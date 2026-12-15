@@ -45,6 +45,10 @@ internal interface ITrayIconSurface : IDisposable
     /// item exists. Set only from the UI thread (callers marshal via <see cref="Post"/>).</summary>
     void SetItemHeader(TrayCommand command, string header);
 
+    /// <summary>Ticks or unticks the built checkable item for <paramref name="command"/>. A no-op when
+    /// no such item exists. Set only from the UI thread (callers marshal via <see cref="Post"/>).</summary>
+    void SetItemChecked(TrayCommand command, bool isChecked);
+
     /// <summary>Raised when the user clicks a menu item, carrying its command and (for a checkable item)
     /// the new checked state.</summary>
     event EventHandler<TrayMenuCommand>? CommandInvoked;

@@ -54,11 +54,21 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     private bool _limitReached;
     private bool _disposed;
 
+    // Set by Cancel on the pipeline's worker and read in OnRecordingStopped on the capture thread, so
+    // the clip the device flushes after a cancel is thrown away instead of transcribed.
+    private volatile bool _cancelled;
+
     /// <summary>Raised on release with an in-memory WAV (capture-format header) ready to transcribe.</summary>
     public event EventHandler<byte[]>? CaptureCompleted;
 
     /// <summary>Raised when no microphone is available — a blocking failure for capture.</summary>
     public event EventHandler? MicrophoneUnavailable;
+
+    /// <summary>
+    /// Raised, on the capture thread, when a recording long enough to keep held nothing over the speech
+    /// threshold (a muted or dead microphone, most likely). The clip is not transcribed.
+    /// </summary>
+    public event EventHandler? SilentRecording;
 
     /// <summary>
     /// Raised, on the capture thread, when a recording hits <see cref="MaximumClipDuration"/> and is
@@ -127,6 +137,7 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 
         _buffer = new MemoryStream();
         _limitReached = false;
+        _cancelled = false;
         _device = _deviceFactory.Create(deviceNumber);
         _device.DataAvailable += OnDataAvailable;
         _device.RecordingStopped += OnRecordingStopped;
@@ -154,6 +165,21 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     /// once the device flushes. A no-op if not currently recording.
     /// </summary>
     public void Stop() => _device?.Stop();
+
+    /// <summary>
+    /// Stops capturing and throws the recording away: nothing is transcribed or pasted. A no-op if not
+    /// currently recording, so the push-to-talk release that follows a cancel does nothing.
+    /// </summary>
+    public void Cancel()
+    {
+        if (_device is not { } device)
+        {
+            return;
+        }
+
+        _cancelled = true;
+        device.Stop();
+    }
 
     private void OnDataAvailable(byte[] chunk)
     {
@@ -187,9 +213,20 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
         TeardownRecorder();
         _status.Report(TrayIconState.Idle);
 
-        if (CaptureClip.FromRecording(pcm, error, _minimumClipDuration) is { } wav)
+        if (_cancelled)
+        {
+            Log.Information("Recording cancelled ({Milliseconds:F0} ms discarded)", DurationOf(pcm.LongLength).TotalMilliseconds);
+            return;
+        }
+
+        CaptureOutcome outcome = CaptureClip.FromRecording(pcm, error, _minimumClipDuration);
+        if (outcome.Wav is { } wav)
         {
             CaptureCompleted?.Invoke(this, wav);
+        }
+        else if (outcome.Silent)
+        {
+            SilentRecording?.Invoke(this, EventArgs.Empty);
         }
     }
 

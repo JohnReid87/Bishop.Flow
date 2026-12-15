@@ -43,31 +43,32 @@ public class CaptureClipTests
     [Fact]
     public void FromRecording_AboveMinDuration_ReturnsTheWavWithCaptureFormat()
     {
-        byte[] pcm = new byte[32000]; // one second — well above the 300 ms gate
+        byte[] pcm = PcmWithSpeech(32000, 0, 32000); // one second — well above the 300 ms gate
 
-        byte[]? wav = CaptureClip.FromRecording(pcm, error: null, TimeSpan.FromMilliseconds(300));
+        byte[]? wav = CaptureClip.FromRecording(pcm, error: null, TimeSpan.FromMilliseconds(300)).Wav;
 
         wav.Should().NotBeNull();
         using var reader = new WaveFileReader(new MemoryStream(wav!));
-        reader.Length.Should().Be(pcm.Length);
+        reader.Length.Should().Be(pcm.Length + (2 * 6_400)); // padded with 200 ms of silence either side
     }
 
     [Fact]
     public void FromRecording_BelowMinDuration_ReturnsNull()
     {
-        byte[] pcm = new byte[100]; // a tap — under the 300 ms / 9600-byte gate
+        byte[] pcm = PcmWithSpeech(100, 0, 100); // a tap — under the 300 ms / 9600-byte gate
 
-        byte[]? wav = CaptureClip.FromRecording(pcm, error: null, TimeSpan.FromMilliseconds(300));
+        CaptureOutcome outcome = CaptureClip.FromRecording(pcm, error: null, TimeSpan.FromMilliseconds(300));
 
-        wav.Should().BeNull();
+        outcome.Wav.Should().BeNull();
+        outcome.Silent.Should().BeFalse();
     }
 
     [Fact]
     public void FromRecording_AtTheGateBoundary_ReturnsTheWav()
     {
-        byte[] pcm = new byte[9600]; // exactly 300 ms — the gate is inclusive of the minimum
+        byte[] pcm = PcmWithSpeech(9600, 0, 9600); // exactly 300 ms — the gate is inclusive of the minimum
 
-        byte[]? wav = CaptureClip.FromRecording(pcm, error: null, TimeSpan.FromMilliseconds(300));
+        byte[]? wav = CaptureClip.FromRecording(pcm, error: null, TimeSpan.FromMilliseconds(300)).Wav;
 
         wav.Should().NotBeNull();
     }
@@ -77,10 +78,35 @@ public class CaptureClipTests
     {
         byte[] pcm = new byte[32000]; // long enough, but the device faulted
 
-        byte[]? wav = CaptureClip.FromRecording(
+        CaptureOutcome outcome = CaptureClip.FromRecording(
             pcm, new InvalidOperationException("device fault"), TimeSpan.FromMilliseconds(300));
 
-        wav.Should().BeNull();
+        outcome.Wav.Should().BeNull();
+        outcome.Silent.Should().BeFalse(); // a device fault isn't blamed on a muted mic
+    }
+
+    [Fact]
+    public void FromRecording_WhenSilent_ReturnsNoWavAndSaysSo()
+    {
+        byte[] pcm = PcmWithSpeech(32000, 0, 32000, loud: 499); // a second just under the threshold
+
+        CaptureOutcome outcome = CaptureClip.FromRecording(pcm, error: null, TimeSpan.FromMilliseconds(300));
+
+        outcome.Wav.Should().BeNull();
+        outcome.Silent.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(499, true)]
+    [InlineData(500, false)] // the threshold itself counts as speech
+    [InlineData(-500, false)]
+    [InlineData(short.MinValue, false)]
+    public void IsSilent_ComparesThePeakWithTheThreshold(short amplitude, bool expected)
+    {
+        byte[] pcm = PcmWithSpeech(3200, 1600, 1602, loud: amplitude); // one sample at the amplitude
+
+        CaptureClip.IsSilent(pcm).Should().Be(expected);
     }
 
     [Fact]
@@ -143,7 +169,7 @@ public class CaptureClipTests
         // Three seconds captured, speech only in the first second — the rest is release-lag dead air.
         byte[] pcm = PcmWithSpeech(96000, speechStartByte: 0, speechEndByte: 32000);
 
-        byte[]? wav = CaptureClip.FromRecording(pcm, error: null, TimeSpan.FromMilliseconds(300));
+        byte[]? wav = CaptureClip.FromRecording(pcm, error: null, TimeSpan.FromMilliseconds(300)).Wav;
 
         wav.Should().NotBeNull();
         using var reader = new WaveFileReader(new MemoryStream(wav!));

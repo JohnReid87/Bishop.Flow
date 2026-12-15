@@ -1,4 +1,4 @@
-<Window x:Class="Wafl.Settings.SettingsWindow" x:ClassModifier="internal"
+﻿<Window x:Class="Wafl.Settings.SettingsWindow" x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Wafl Settings"
@@ -36,6 +36,39 @@
         <!-- Spacing between rows inside a section. -->
         <Style x:Key="Row" TargetType="Grid">
             <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+
+        <!-- A page tab across the top of the window: muted text, white with an accent underline when
+             selected. A RadioButton, so the two tabs are mutually exclusive for free. The label is an
+             explicit TextBlock bound to the tab's Foreground, since App.xaml's implicit TextBlock style
+             would otherwise paint a generated one white whatever the state. -->
+        <Style x:Key="Tab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,0,20,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Underline"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                BorderThickness="0,0,0,2"
+                                Padding="2,6,2,8">
+                            <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                                       Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                                <Setter TargetName="Underline" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <!-- A chrome-less "▸ Advanced" disclosure in the app's dark palette (WPF's default Expander
@@ -109,7 +142,23 @@
             </DockPanel>
         </Border>
 
-        <StackPanel Margin="20,0,20,16" Grid.IsSharedSizeScope="True">
+        <!-- Tabs. Both pages share one grid cell and the hidden one is Hidden, not Collapsed, so it
+             still takes part in layout: the window is sized for the taller page and doesn't jump in
+             height when switching. -->
+        <Border DockPanel.Dock="Top"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="20,8,20,0">
+            <StackPanel Orientation="Horizontal">
+                <RadioButton x:Name="GeneralTab" Style="{StaticResource Tab}" GroupName="Tabs"
+                             Content="General" Checked="Tab_Checked" />
+                <RadioButton x:Name="WordsTab" Style="{StaticResource Tab}" GroupName="Tabs"
+                             Content="Words" Checked="Tab_Checked" />
+            </StackPanel>
+        </Border>
+
+        <Grid Margin="20,0,20,16" Grid.IsSharedSizeScope="True">
+        <StackPanel x:Name="GeneralPage">
 
             <!-- DICTATION -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="DICTATION" />
@@ -259,19 +308,6 @@
             </Grid>
 
 
-            <!-- GLOSSARY -->
-            <TextBlock Style="{StaticResource SectionHeader}" Text="GLOSSARY" />
-            <TextBox x:Name="GlossaryBox"
-                     Height="96"
-                     Padding="4,2"
-                     AcceptsReturn="True"
-                     TextWrapping="NoWrap"
-                     VerticalScrollBarVisibility="Auto"
-                     HorizontalScrollBarVisibility="Auto"
-                     TextChanged="GlossaryBox_TextChanged"
-                     ToolTip="One term per line — spellings to bias dictation toward (e.g. MediatR, CQRS)." />
-            <TextBlock x:Name="GlossaryHint" Style="{StaticResource Hint}" Margin="0,6,0,0" />
-
             <!-- ADVANCED -->
             <Expander x:Name="AdvancedExpander"
                       Style="{StaticResource Disclosure}"
@@ -332,5 +368,99 @@
                 </StackPanel>
             </Expander>
         </StackPanel>
+
+        <StackPanel x:Name="WordsPage" Visibility="Hidden">
+
+            <!-- GLOSSARY -->
+            <DockPanel Margin="0,20,0,0">
+                <CheckBox x:Name="UseGlossaryCheck"
+                          DockPanel.Dock="Right"
+                          Content="Use glossary"
+                          VerticalAlignment="Center"
+                          Checked="OnFormChanged"
+                          Unchecked="OnFormChanged"
+                          ToolTip="Also in the tray menu as Use Glossary." />
+                <TextBlock Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center"
+                           Text="GLOSSARY" />
+            </DockPanel>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
+                       Text="Helps the speech model recognise names and jargon it doesn't know. One term per line." />
+            <TextBox x:Name="GlossaryBox"
+                     Height="100"
+                     Padding="4,2"
+                     AcceptsReturn="True"
+                     TextWrapping="NoWrap"
+                     VerticalScrollBarVisibility="Auto"
+                     HorizontalScrollBarVisibility="Auto"
+                     TextChanged="GlossaryBox_TextChanged" />
+            <TextBlock x:Name="GlossaryHint" Style="{StaticResource Hint}" />
+
+            <!-- REPLACEMENTS -->
+            <DockPanel Margin="0,28,0,0">
+                <CheckBox x:Name="UseReplacementsCheck"
+                          DockPanel.Dock="Right"
+                          Content="Use replacements"
+                          VerticalAlignment="Center"
+                          Checked="OnFormChanged"
+                          Unchecked="OnFormChanged"
+                          ToolTip="Also in the tray menu as Use Replacements." />
+                <TextBlock Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center"
+                           Text="REPLACEMENTS" />
+            </DockPanel>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
+                       Text="Changes a word Wafl always gets wrong into what you meant, after transcription. Matches whole words, ignoring case." />
+
+            <!-- Column headings, hidden while there are no rows. Same columns as each row below. -->
+            <Grid x:Name="ReplacementsHeader" Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="30" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="11" Text="Replace" />
+                <TextBlock Grid.Column="2" Foreground="{StaticResource MutedBrush}" FontSize="11" Text="With" />
+            </Grid>
+            <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="ReplacementsList" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="24" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="30" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Padding="4,2"
+                                         Text="{Binding Replace, UpdateSourceTrigger=PropertyChanged}"
+                                         TextChanged="ReplacementText_Changed"
+                                         ToolTip="The word or phrase as Wafl writes it, e.g. c sharp" />
+                                <TextBlock Grid.Column="1" Text="→" HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                                <TextBox Grid.Column="2"
+                                         Padding="4,2"
+                                         Text="{Binding With, UpdateSourceTrigger=PropertyChanged}"
+                                         TextChanged="ReplacementText_Changed"
+                                         ToolTip="What to write instead, e.g. C#" />
+                                <Button Grid.Column="3"
+                                        Content="✕"
+                                        Margin="6,0,0,0"
+                                        Padding="0,2"
+                                        Click="RemoveReplacement_Click"
+                                        ToolTip="Remove this replacement" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <Button Content="+ Add replacement"
+                    HorizontalAlignment="Left"
+                    Padding="8,4"
+                    Margin="0,2,0,0"
+                    Click="AddReplacement_Click" />
+            <TextBlock x:Name="ReplacementsHint" Style="{StaticResource Hint}" />
+        </StackPanel>
+        </Grid>
     </DockPanel>
 </Window>

@@ -9,6 +9,7 @@ internal enum TrayCommand
     CopyLastTranscription,
     DiscordMode,
     Glossary,
+    Replacements,
     VerboseLogging,
     OpenLogsFolder,
     Updates,

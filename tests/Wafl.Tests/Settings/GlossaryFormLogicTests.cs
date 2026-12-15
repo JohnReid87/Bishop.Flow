@@ -30,10 +30,11 @@ public class GlossaryFormLogicTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void DescribeHint_GlossaryOff_SaysHowToTurnItOn(bool gpu)
+    public void DescribeHint_GlossaryOff_SaysSo(bool gpu)
     {
+        // The Use glossary checkbox sits beside the status line, so it needn't say how to turn it on.
         GlossaryFormLogic.DescribeHint("MediatR", gpu, enabled: false)
-            .Should().Contain("off").And.Contain("Use Glossary");
+            .Should().Be("The glossary is off.");
     }
 
     [Theory]
@@ -47,7 +48,7 @@ public class GlossaryFormLogicTests
         hint.Should().StartWith(expected);
         if (text.Length > 0)
         {
-            hint.Should().Contain("slightly slower").And.Contain("Use Glossary");
+            hint.Should().Contain("slightly slower");
         }
     }
 
@@ -55,6 +56,6 @@ public class GlossaryFormLogicTests
     public void DescribeHint_Gpu_WarnsThatLongDictationIsMuchSlower()
     {
         GlossaryFormLogic.DescribeHint("MediatR\nCQRS", gpu: true, enabled: true)
-            .Should().Be("2 terms. On the GPU a glossary makes long dictation much slower; Use Glossary in the tray menu turns it off.");
+            .Should().Be("2 terms. On the GPU a glossary makes long dictation much slower.");
     }
 }

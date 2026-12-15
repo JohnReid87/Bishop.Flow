@@ -48,6 +48,9 @@ internal sealed class PttKeyGate
 
     public PttKeyGate(int pttKey) => _pttKey = pttKey;
 
+    /// <summary>Whether the push-to-talk key is held down right now.</summary>
+    public bool IsHeld => _isHeld;
+
     /// <summary>
     /// Decides what to do with one keyboard message. Mutates the held state so successive calls
     /// implement the press/auto-repeat/release sequence.

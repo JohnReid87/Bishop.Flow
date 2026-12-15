@@ -23,6 +23,12 @@ namespace Wafl.Input;
 /// system. Subscribers must marshal to their own thread.
 /// </para>
 /// <para>
+/// It also installs a low-level keyboard hook, only to turn Esc pressed while the button is held into
+/// <see cref="PttCancelled"/> (see <see cref="EscapeCancelGate"/>). That hook passes every other key
+/// straight on and raises nothing else: with a mouse trigger, typing still doesn't count as
+/// <see cref="OtherInput"/>.
+/// </para>
+/// <para>
 /// Unlike <see cref="PushToTalkHook"/> there is no defensive key-releaser: the app never synthesises
 /// mouse input, and a physical button naturally emits its own up, so a swallowed button can't leave
 /// anything logically stuck the way a leaked keyboard key-down can.
@@ -54,11 +60,20 @@ internal sealed class MousePushToTalkHook : IPushToTalkHook
     // install/dispose/callback paths with a fake instead of the real mouse subsystem.
     private readonly IMouseHook _hook;
 
+    // The keyboard hook seam, for Esc-to-cancel while the button is held.
+    private readonly IKeyboardHook _keyboardHook;
+
+    private readonly EscapeCancelGate _cancelGate = new();
+
     // Held in a field so the GC can't collect the delegate while the native hook still holds a pointer
     // to it — otherwise the callback would be reclaimed and crash the process on the next mouse event.
     private readonly LowLevelMouseProc _proc;
 
+    // Held in a field for the same reason as _proc.
+    private readonly LowLevelKeyboardProc _keyboardProc;
+
     private IntPtr _hookHandle;
+    private IntPtr _keyboardHookHandle;
     private bool _disposed;
 
     /// <summary>Raised once when the configured mouse button is first pressed.</summary>
@@ -68,21 +83,26 @@ internal sealed class MousePushToTalkHook : IPushToTalkHook
     public event EventHandler? PttReleased;
 
     /// <inheritdoc />
+    public event EventHandler? PttCancelled;
+
+    /// <inheritdoc />
     public event EventHandler? OtherInput;
 
     /// <summary>Creates a hook bound to <paramref name="button"/> (e.g. <see cref="PttMouseButton.XButton1"/>).</summary>
     public MousePushToTalkHook(PttMouseButton button)
-        : this(button, new Win32MouseHook())
+        : this(button, new Win32MouseHook(), new Win32KeyboardHook())
     {
     }
 
-    // Test seam: fakes the native hook so Install/Dispose/HookCallback can run without touching the real
-    // mouse subsystem.
-    internal MousePushToTalkHook(PttMouseButton button, IMouseHook hook)
+    // Test seam: fakes the native hooks so Install/Dispose/HookCallback can run without touching the
+    // real mouse or keyboard subsystem.
+    internal MousePushToTalkHook(PttMouseButton button, IMouseHook hook, IKeyboardHook keyboardHook)
     {
         _gate = new MouseButtonGate(button);
         _hook = hook;
+        _keyboardHook = keyboardHook;
         _proc = HookCallback;
+        _keyboardProc = KeyboardHookCallback;
     }
 
     /// <summary>
@@ -98,6 +118,7 @@ internal sealed class MousePushToTalkHook : IPushToTalkHook
         }
 
         _hookHandle = _hook.Install(_proc);
+        _keyboardHookHandle = _keyboardHook.Install(_keyboardProc);
     }
 
     // Internal (not private) so tests can drive the marshalling + timing wrapper directly with a crafted
@@ -129,6 +150,42 @@ internal sealed class MousePushToTalkHook : IPushToTalkHook
                     "Mouse-hook callback took {ElapsedMs:F1} ms to return (warn threshold {ThresholdMs:F0} ms); the PTT button risks being delivered un-swallowed",
                     elapsed.TotalMilliseconds, CallbackWarnThreshold.TotalMilliseconds);
             }
+        }
+    }
+
+    // Internal so tests can drive it with a crafted KBDLLHOOKSTRUCT pointer, like HookCallback. Runs for
+    // every keystroke on the machine, so it only reads the struct and asks the gate.
+    internal IntPtr KeyboardHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode == HC_ACTION)
+        {
+            KeyboardHookEvent key = KeyboardHookEvent.Read(lParam);
+            if (ProcessKey((int)wParam, key.VkCode, key.IsSelfInjected))
+            {
+                return 1;
+            }
+        }
+
+        return _keyboardHook.CallNext(_keyboardHookHandle, nCode, wParam, lParam);
+    }
+
+    /// <summary>
+    /// Decision logic for a single keyboard message: Esc while the button is held cancels the
+    /// dictation. Returns <c>true</c> when the key should be swallowed.
+    /// </summary>
+    internal bool ProcessKey(int message, int vkCode, bool isSelfInjected = false)
+    {
+        switch (_cancelGate.Evaluate(message, vkCode, isSelfInjected, _gate.IsHeld))
+        {
+            case CancelKeyAction.Cancel:
+                PttCancelled?.Invoke(this, EventArgs.Empty);
+                return true;
+
+            case CancelKeyAction.Swallow:
+                return true;
+
+            default:
+                return false;
         }
     }
 
@@ -176,6 +233,12 @@ internal sealed class MousePushToTalkHook : IPushToTalkHook
         {
             _hook.Uninstall(_hookHandle);
             _hookHandle = IntPtr.Zero;
+        }
+
+        if (_keyboardHookHandle != IntPtr.Zero)
+        {
+            _keyboardHook.Uninstall(_keyboardHookHandle);
+            _keyboardHookHandle = IntPtr.Zero;
         }
     }
 }
