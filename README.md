@@ -143,6 +143,7 @@ relaunches Wafl. **Status** shows what the running model loaded on.
 | **Glossary** / **Use glossary** | A set of common .NET terms; on | Terms to spell your way, one per line; see [Glossary](#glossary) |
 | **Replacements** / **Use replacements** | `C sharp` → `C#`; on | Words to change after transcription; see [Replacements](#replacements) |
 | **Suggestions** / **Suggest replacements** | On | Suggests replacements for words Wafl keeps being unsure of; see [Suggested replacements](#suggested-replacements). **Forget unsure words** deletes what it has counted |
+| **Share** / **Export…**, **Import…** | | Copies your glossary and replacements to Wafl on another PC; see [Sharing your words](#sharing-your-words) |
 
 **Use glossary** and **Use replacements** are the same switches as **Use Glossary** and **Use
 Replacements** in the tray menu: change either and the other follows. Discord Mode is switched
@@ -224,6 +225,21 @@ This happens after your text has been pasted, so dictation is no slower. Wafl ke
 the model was unsure of and how often, never what you said, on this PC in
 `%LOCALAPPDATA%\Wafl\suggestions\`. **Suggest replacements** switches it off, and **Forget unsure
 words** deletes everything it has counted, dismissed words included.
+
+### Sharing your words
+
+To use your glossary and replacements on another PC, click **Export…** under **Share** on the
+**Words** tab and save the file somewhere the other PC can reach. It saves both lists as the tab
+shows them, changes you haven't saved included.
+
+On the other PC, click **Import…** and choose the file. Wafl shows what's in it and how much is new,
+with a checkbox for **Glossary** and one for **Replacements**, so you can bring in just one of them.
+**Import** only adds: terms and replacements you already have are left alone, and where both have a
+replacement for the same words but with a different fix, yours is kept. The new entries go into the
+lists for you to look over, then **Save** keeps them or **Cancel** drops them.
+
+Whether the glossary is on is up to each PC (**Use glossary**), so importing it doesn't switch it on.
+Suggestions aren't shared: they come from what each PC's model was unsure of.
 
 ### Discord Mode
 

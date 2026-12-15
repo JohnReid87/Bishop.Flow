@@ -5,9 +5,13 @@ GitHub release notes.
 
 ## Unreleased
 
+## 0.4.0 (15 Dec 2026)
+
 - **Join** on a replacement removes the spaces either side, so `slash` → `/` turns "GPU slash CPU"
   into "GPU/CPU". It ticks itself for symbols like `/`, `.`, `@` and `-`.
-
+- **Export…** and **Import…** on the Words tab copy your glossary and replacements to Wafl on
+  another PC. Importing lets you pick the glossary, the replacements or both, and only adds: what you
+  already have is kept.
 - Wafl no longer brings settings across from **Bishop Flow**, its old name. If you still have Bishop
   Flow, uninstall it before installing Wafl; your settings and glossary start fresh.
 

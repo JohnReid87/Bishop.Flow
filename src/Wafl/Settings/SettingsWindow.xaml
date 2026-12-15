@@ -559,6 +559,42 @@
                         ToolTip="Deletes the words Wafl has kept count of, dismissed suggestions included" />
                 <TextBlock x:Name="SuggestionsHint" Style="{StaticResource Hint}" Margin="0" VerticalAlignment="Center" />
             </DockPanel>
+
+            <!-- SHARE -->
+            <TextBlock Style="{StaticResource SectionHeader}" Margin="0,28,0,0" Text="SHARE" />
+            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
+                       Text="Copy your glossary and replacements to Wafl on another PC. Importing only adds: anything you already have stays as it is." />
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Export…"
+                        Padding="10,4"
+                        Click="ExportWords_Click"
+                        ToolTip="Save the glossary and replacements above, as they are now, to a file" />
+                <Button x:Name="ImportWordsButton"
+                        Content="Import…"
+                        Padding="10,4"
+                        Margin="8,0,0,0"
+                        Click="ImportWords_Click"
+                        ToolTip="Choose a file exported from Wafl, then what to bring in from it" />
+            </StackPanel>
+
+            <!-- Shown once a file is chosen: what's in it, to pick what to bring in. -->
+            <Border x:Name="ImportPanel"
+                    Visibility="Collapsed"
+                    BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1"
+                    Padding="10,8"
+                    Margin="0,10,0,0">
+                <StackPanel>
+                    <TextBlock x:Name="ImportFileText" Style="{StaticResource Hint}" Margin="0,0,0,8" />
+                    <CheckBox x:Name="ImportGlossaryCheck" Margin="0,0,0,6" Checked="ImportChoice_Changed" Unchecked="ImportChoice_Changed" />
+                    <CheckBox x:Name="ImportReplacementsCheck" Margin="0,0,0,10" Checked="ImportChoice_Changed" Unchecked="ImportChoice_Changed" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="ImportConfirmButton" Content="Import" Padding="14,4" Click="ImportConfirm_Click" />
+                        <Button Content="Cancel" Padding="10,4" Margin="8,0,0,0" Click="ImportCancel_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <TextBlock x:Name="ShareHint" Style="{StaticResource Hint}" />
         </StackPanel>
         </Grid>
         </ScrollViewer>
