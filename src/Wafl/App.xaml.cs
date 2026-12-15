@@ -354,6 +354,7 @@ internal partial class App : Application
         _tray.VerboseLoggingToggled += OnVerboseLoggingToggled;
         _tray.OpenLogsFolderRequested += OnOpenLogsFolderRequested;
         _tray.CopyLastTranscriptionRequested += OnCopyLastTranscriptionRequested;
+        _tray.AddReplacementRequested += OnAddReplacementRequested;
     }
 
     /// <summary>
@@ -413,7 +414,7 @@ internal partial class App : Application
             TaskContinuationOptions.OnlyOnFaulted);
 
         _pipeline = _services.Pipeline;
-        // Ungrey the tray's "Copy last transcription" item once a transcript exists to recall.
+        // Ungrey the tray's "Copy last transcription" and "Add replacement…" once a transcript exists.
         _pipeline.LastTranscriptionUpdated += OnLastTranscriptionUpdated;
     }
 
@@ -637,18 +638,29 @@ internal partial class App : Application
             _tray?.ShowBalloon("Wafl", "Wafl is already running");
         });
 
-    private void OnSettingsRequested(object? sender, EventArgs e)
+    private void OnSettingsRequested(object? sender, EventArgs e) => OpenSettings();
+
+    /// <summary>
+    /// Opens Settings on the Words tab with the last dictation's words to click into a replacement. Offers
+    /// the model's own text, not the pasted one: that's what a replacement is matched against.
+    /// </summary>
+    private void OnAddReplacementRequested(object? sender, EventArgs e) =>
+        OpenSettings()?.ShowWordsToReplace(_pipeline?.LastRawTranscription);
+
+    /// <summary>Shows the Settings window, opening it or re-focusing the open one; <c>null</c> before the
+    /// stores are loaded.</summary>
+    private SettingsWindow? OpenSettings()
     {
         if (_settingsStore is null || _glossaryStore is null || _replacementsStore is null)
         {
-            return;
+            return null;
         }
 
         // Keep a single window: re-focus the open one rather than stacking duplicates.
         if (_settingsWindow is not null)
         {
             _settingsWindow.Activate();
-            return;
+            return _settingsWindow;
         }
 
         // Hand the window the transcription service's resolved-backend task so it can show which
@@ -677,6 +689,7 @@ internal partial class App : Application
         // even without a restart. The settings still only take effect live on the next launch.
         _settingsWindow.SettingsSaved += (_, args) => OnSettingsSaved(args);
         _settingsWindow.Show();
+        return _settingsWindow;
     }
 
     /// <summary>
@@ -812,10 +825,11 @@ internal partial class App : Application
         }
     }
 
-    /// <summary>Enables the tray's <c>Copy last transcription</c> item the moment a transcript exists to
-    /// recall. Fires from the transcription thread; the controller marshals to the UI thread itself.</summary>
+    /// <summary>Enables the tray's <c>Copy last transcription</c> and <c>Add replacement…</c> items the
+    /// moment a transcript exists to work from. Fires from the transcription thread; the controller
+    /// marshals to the UI thread itself.</summary>
     private void OnLastTranscriptionUpdated(object? sender, EventArgs e) =>
-        _tray?.EnableCopyLastTranscription();
+        _tray?.EnableLastTranscriptionItems();
 
     /// <summary>
     /// Places the last injected transcript back on the clipboard so a mis-targeted paste is recoverable

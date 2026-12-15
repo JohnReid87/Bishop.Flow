@@ -93,6 +93,9 @@ Everything is driven from the tray icon's right-click menu, top to bottom:
   (with progress), ready on the CPU or the NVIDIA GPU, or failed.
 - **Copy last transcription**: put the most recent transcript back on the clipboard. Greyed out
   until the first dictation of the session. (Win+Alt+V pastes it directly instead.)
+- **Add replacement…**: open Settings on the **Words** tab with your last dictation's words, to
+  click the one Wafl got wrong into a new [replacement](#replacements). Also greyed out until the
+  first dictation.
 - **Use Glossary**: switch the [glossary](#glossary) on or off, straight away.
 - **Use Replacements**: switch the [replacements](#replacements) on or off, from the next dictation.
 - **Discord Mode**: toggle the casual style for Discord (see [Discord Mode](#discord-mode)).
@@ -175,6 +178,12 @@ Replacements fix words the speech model always gets wrong the same way: for each
 phrase as Wafl writes it (**Replace**) and what to write instead (**With**). For example `waffle` →
 `Wafl`, or `C sharp` → `C#`. Edit them on the **Words** tab in Settings: **+ Add replacement** adds
 a row, ✕ removes one, and a row with either side empty is ignored.
+
+The quickest way to add one is straight after Wafl gets a word wrong: choose **Add replacement…**
+from the tray menu. The **Words** tab opens with the words of your last dictation, as Wafl wrote
+them before any replacements. Click the wrong word and it goes into **Replace**, with the cursor in
+**With** to type what you meant. For a phrase, click the words after it too: clicking "new" then
+"get" makes `new get`, ready to become `NuGet`. Then **Save**.
 
 They're applied to the text after transcription, so unlike the glossary they cost no time and can
 write anything, including characters like `#`. Matching is on whole words and ignores case:

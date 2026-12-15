@@ -75,6 +75,17 @@ internal sealed class DictationPipeline : IDisposable
     /// </summary>
     public string? LastTranscription => _lastTranscription;
 
+    // The model's own text for the same dictation, before replacements and Discord mode: what a
+    // replacement's Replace side is matched against, so it's what "Add replacement…" offers words from.
+    // In-memory only, like _lastTranscription.
+    private volatile string? _lastRawTranscription;
+
+    /// <summary>
+    /// The speech model's own text for <see cref="LastTranscription"/>, before replacements and Discord
+    /// mode, or <c>null</c> before the first non-empty transcript of the session.
+    /// </summary>
+    public string? LastRawTranscription => _lastRawTranscription;
+
     /// <summary>Raised after <see cref="LastTranscription"/> is set to a new non-empty transcript, so the
     /// host can enable the tray's <c>Copy last transcription</c> item.</summary>
     public event EventHandler? LastTranscriptionUpdated;
@@ -245,6 +256,7 @@ internal sealed class DictationPipeline : IDisposable
         // wipe the last recoverable text (and the injector no-ops on those anyway).
         if (!string.IsNullOrWhiteSpace(transcript))
         {
+            _lastRawTranscription = raw;
             _lastTranscription = transcript;
             LastTranscriptionUpdated?.Invoke(this, EventArgs.Empty);
         }

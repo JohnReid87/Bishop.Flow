@@ -126,6 +126,7 @@ public class DictationPipelineTests
         // Discord mode lowercases the replacement's output too, and drops the final full stop.
         Assert.Single(injector.Injected).Should().Be("moving to wafl");
         pipeline.LastTranscription.Should().Be("moving to wafl");
+        pipeline.LastRawTranscription.Should().Be("Moving to Waffle.");
         clips.Transcript.Should().Be("Moving to Waffle.");
     }
 
@@ -216,6 +217,7 @@ public class DictationPipelineTests
         using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), DiscordModeOff, DiscordForeground);
 
         pipeline.LastTranscription.Should().BeNull();
+        pipeline.LastRawTranscription.Should().BeNull();
     }
 
     [Fact]
@@ -253,6 +255,7 @@ public class DictationPipelineTests
         await pipeline.ProcessCaptureAsync([4, 5, 6], discordForeground: true);
 
         pipeline.LastTranscription.Should().Be("keep me");
+        pipeline.LastRawTranscription.Should().Be("keep me");
         updates.Should().Be(1);
     }
 

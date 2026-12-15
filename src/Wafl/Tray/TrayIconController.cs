@@ -34,6 +34,10 @@ internal sealed class TrayIconController : IDisposable
     /// place the last injected transcript back on the clipboard.</summary>
     public event EventHandler? CopyLastTranscriptionRequested;
 
+    /// <summary>Raised when the user clicks <c>Add replacement…</c>, so the host can open Settings on the
+    /// Words tab with the last transcript's words ready to pick.</summary>
+    public event EventHandler? AddReplacementRequested;
+
     /// <summary>Raised when the user toggles the checkable <c>Discord Mode</c> menu item, carrying the
     /// new checked state so the host can apply it live and persist it.</summary>
     public event EventHandler<bool>? DiscordModeToggled;
@@ -105,9 +109,10 @@ internal sealed class TrayIconController : IDisposable
     [
         TrayMenuItem.Status(LoadingStatus),
         TrayMenuItem.Separator,
-        // Starts greyed out — nothing has been dictated yet. EnableCopyLastTranscription flips it on
-        // after the first non-empty transcript of the session.
+        // Both start greyed out — nothing has been dictated yet. EnableLastTranscriptionItems flips them
+        // on after the first non-empty transcript of the session.
         TrayMenuItem.Action("Copy last transcription", TrayCommand.CopyLastTranscription, isEnabled: false),
+        TrayMenuItem.Action("Add replacement…", TrayCommand.AddReplacement, isEnabled: false),
         TrayMenuItem.Separator,
         TrayMenuItem.Checkable("Use Glossary", TrayCommand.Glossary, glossaryEnabled),
         TrayMenuItem.Checkable("Use Replacements", TrayCommand.Replacements, replacementsEnabled),
@@ -142,12 +147,16 @@ internal sealed class TrayIconController : IDisposable
     private void SetStatus(string text) => _surface.Post(() => _surface.StatusText = text);
 
     /// <summary>
-    /// Enables the (initially greyed-out) <c>Copy last transcription</c> item once a transcript exists to
-    /// recall. Marshals to the UI thread because transcription completes off it. Idempotent — re-enabling
-    /// an already-enabled item is harmless.
+    /// Enables the (initially greyed-out) <c>Copy last transcription</c> and <c>Add replacement…</c> items
+    /// once a transcript exists to work from. Marshals to the UI thread because transcription completes off
+    /// it. Idempotent — re-enabling an already-enabled item is harmless.
     /// </summary>
-    public void EnableCopyLastTranscription() =>
-        _surface.Post(() => _surface.SetItemEnabled(TrayCommand.CopyLastTranscription, true));
+    public void EnableLastTranscriptionItems() =>
+        _surface.Post(() =>
+        {
+            _surface.SetItemEnabled(TrayCommand.CopyLastTranscription, true);
+            _surface.SetItemEnabled(TrayCommand.AddReplacement, true);
+        });
 
     /// <summary>
     /// Brings the <c>Use Glossary</c> and <c>Use Replacements</c> ticks in line with a change made in
@@ -224,6 +233,9 @@ internal sealed class TrayIconController : IDisposable
                 break;
             case TrayCommand.CopyLastTranscription:
                 CopyLastTranscriptionRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case TrayCommand.AddReplacement:
+                AddReplacementRequested?.Invoke(this, EventArgs.Empty);
                 break;
             case TrayCommand.DiscordMode:
                 DiscordModeToggled?.Invoke(this, command.IsChecked);

@@ -7,6 +7,7 @@ internal enum TrayCommand
     None,
     Settings,
     CopyLastTranscription,
+    AddReplacement,
     DiscordMode,
     Glossary,
     Replacements,

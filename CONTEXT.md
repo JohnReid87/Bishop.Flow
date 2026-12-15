@@ -74,7 +74,10 @@ One dictation, end to end:
    (`TranscriptReplacer`: one case-insensitive, whole-word, longest-first regex over all rules,
    rebuilt by the app when they're saved and read per dictation, `None` while switched off), and
    `DiscordModeFormatter` restyles the result when Discord is focused. Saved clips keep the model's
-   raw text.
+   raw text. The pipeline keeps the last dictation in memory both ways: `LastTranscription` (as
+   pasted, for Copy last transcription and Win+Alt+V) and `LastRawTranscription` (the model's text,
+   which the tray's Add replacement… offers on the Words tab through `ReplacementWordPicker`, since
+   that's what a rule's Replace side is matched against).
 4. **Injection** (`Injection/`) — `TextInjector` pastes via clipboard + synthesised Ctrl+V and
    restores the clipboard; terminals (Windows Terminal, conhost) get the text typed as Unicode
    keystrokes instead, since they don't bind Ctrl+V. Clipboard writes carry the

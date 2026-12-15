@@ -35,6 +35,11 @@ internal partial class SettingsWindow : Window
     // The replacements table's rows, edited in place by the row text boxes' bindings.
     private readonly ObservableCollection<ReplacementRow> _replacementRows = [];
 
+    // The last dictation's words offered by the tray's "Add replacement…", and the row being filled
+    // from them; null until the window is asked to show them.
+    private ReplacementWordPicker? _wordPicker;
+    private ReplacementRow? _pickedRow;
+
     // The saved-clips folder, or null when the dictation graph isn't up (the delete row is hidden).
     private readonly ClipLibrary? _clips;
 
@@ -243,19 +248,67 @@ internal partial class SettingsWindow : Window
         var row = new ReplacementRow();
         _replacementRows.Add(row);
         Refresh();
+        FocusRowBox(row, with: false);
+    }
 
-        // The row's controls only exist once the list has laid it out.
+    /// <summary>
+    /// Switches to the Words tab and offers the words of <paramref name="transcript"/> (the last
+    /// dictation, as the model wrote it) to click into a new replacement. Called by the tray's
+    /// <c>Add replacement…</c>, on a fresh or an already-open window.
+    /// </summary>
+    public void ShowWordsToReplace(string? transcript)
+    {
+        _wordPicker = new ReplacementWordPicker(transcript);
+        _pickedRow = null;
+        PickWordsList.ItemsSource = _wordPicker.Words.Select((word, index) => new PickableWord(index, word)).ToList();
+        PickWordsPanel.Visibility = _wordPicker.Words.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        WordsTab.IsChecked = true;
+    }
+
+    /// <summary>
+    /// A word from the last dictation was clicked: it starts a replacement (reusing an empty last row
+    /// rather than piling up blanks) or, for the next word along, extends the phrase in the same row.
+    /// The cursor goes to the With box, ready to type the fix.
+    /// </summary>
+    private void PickWord_Click(object sender, RoutedEventArgs e)
+    {
+        if (_wordPicker is null || ((FrameworkElement)sender).DataContext is not PickableWord word)
+        {
+            return;
+        }
+
+        ReplacementRow? current = _pickedRow is not null && _replacementRows.Contains(_pickedRow) ? _pickedRow : null;
+        (string replace, bool extends) = _wordPicker.Pick(word.Index, current?.Replace);
+
+        if (!extends || current is null)
+        {
+            current = _replacementRows.LastOrDefault() is { Replace.Length: 0, With.Length: 0 } empty
+                ? empty
+                : new ReplacementRow();
+            if (!_replacementRows.Contains(current))
+            {
+                _replacementRows.Add(current);
+            }
+        }
+
+        current.Replace = replace;
+        _pickedRow = current;
+        Refresh();
+        FocusRowBox(current, with: true);
+    }
+
+    /// <summary>Puts the cursor in <paramref name="row"/>'s Replace or With box, once it's laid out.</summary>
+    private void FocusRowBox(ReplacementRow row, bool with) =>
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (ReplacementsList.ItemContainerGenerator.ContainerFromItem(row) is FrameworkElement container
-                && FindDescendant<TextBox>(container) is { } box)
+                && FindDescendants<TextBox>(container).ElementAtOrDefault(with ? 1 : 0) is { } box)
             {
                 box.BringIntoView();
                 box.Focus();
+                box.SelectAll();
             }
         });
-    }
-
     private void RemoveReplacement_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is ReplacementRow row)
@@ -265,23 +318,22 @@ internal partial class SettingsWindow : Window
         }
     }
 
-    private static T? FindDescendant<T>(DependencyObject parent) where T : DependencyObject
+    // Depth-first, in visual order: a replacement row's Replace box comes before its With box.
+    private static IEnumerable<T> FindDescendants<T>(DependencyObject parent) where T : DependencyObject
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
         {
             DependencyObject child = VisualTreeHelper.GetChild(parent, i);
             if (child is T match)
             {
-                return match;
+                yield return match;
             }
 
-            if (FindDescendant<T>(child) is { } nested)
+            foreach (T nested in FindDescendants<T>(child))
             {
-                return nested;
+                yield return nested;
             }
         }
-
-        return null;
     }
 
     /// <summary>
