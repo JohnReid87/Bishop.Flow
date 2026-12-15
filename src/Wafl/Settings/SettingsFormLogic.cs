@@ -85,8 +85,13 @@ internal static class SettingsFormLogic
     /// the GPU is already in use, there's no NVIDIA card, or that isn't known yet.
     /// </summary>
     internal static GpuRowView? DescribeGpuSupport(
-        GpuSupportState state, long bytesDownloaded, long downloadBytes, string? error, long bytesPerSecond = 0) => state switch
+        GpuSupportState state, long bytesDownloaded, long downloadBytes, string? error, long bytesPerSecond = 0,
+        bool installing = false) => state switch
     {
+        GpuSupportState.Downloading when installing => new(
+            $"Installing GPU support… {FormatProgress(bytesDownloaded, downloadBytes)} downloaded",
+            "Cancel",
+            downloadBytes == 0 ? 0 : (int)(bytesDownloaded * 100 / downloadBytes)),
         GpuSupportState.Available => new(
             $"Your NVIDIA graphics card can run dictation several times faster. GPU support is a one-off " +
             $"{FormatDownloadSize(downloadBytes)} download; the GPU speech model " +

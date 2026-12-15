@@ -80,6 +80,17 @@ public class SettingsFormLogicRestartTests
         view.Percent.Should().Be(25);
     }
 
+    [Fact]
+    public void DescribeGpuSupport_Installing_SaysSo_WithoutASpeed_AndStillOffersCancel()
+    {
+        GpuRowView view = SettingsFormLogic.DescribeGpuSupport(
+            GpuSupportState.Downloading, 2_200_000_000, 2_200_000_000, null, bytesPerSecond: 15_000_000, installing: true)!;
+
+        view.Text.Should().Be("Installing GPU support… 2.20 of 2.20 GB downloaded");
+        view.Button.Should().Be("Cancel");
+        view.Percent.Should().Be(100);
+    }
+
     [Theory]
     [InlineData(1_650_000_000, 15_000_000, "Downloading GPU support… 0.55 of 2.20 GB · 15.0 MB/s · about 2 min left")]
     [InlineData(150_000_000, 15_000_000, "Downloading GPU support… 2.05 of 2.20 GB · 15.0 MB/s · less than a minute left")]

@@ -40,13 +40,31 @@ public sealed class GpuRuntimeDownloaderTests : IDisposable
     public async Task Install_ReportsProgressUpToTheTotal()
     {
         GpuRuntimeArchive archive = Serve("https://example.test/a.zip", Zip(("a.dll", "data")), "a.dll");
-        var reports = new List<long>();
+        var reports = new List<GpuRuntimeProgress>();
         var downloader = Downloader([archive], ["a.dll"]);
 
         await downloader.InstallAsync(Target, new SyncProgress(reports.Add), TestContext.Current.CancellationToken);
 
-        reports.Should().NotBeEmpty().And.BeInAscendingOrder();
-        reports[^1].Should().Be(downloader.DownloadBytes);
+        reports.Select(r => r.Bytes).Should().NotBeEmpty().And.BeInAscendingOrder();
+        reports[^1].Bytes.Should().Be(downloader.DownloadBytes);
+    }
+
+    [Fact]
+    public async Task Install_SaysWhenEachArchiveIsUnpacking()
+    {
+        GpuRuntimeArchive first = Serve("https://example.test/a.zip", Zip(("a.dll", "data")), "a.dll");
+        GpuRuntimeArchive second = Serve("https://example.test/b.zip", Zip(("b.dll", "more data")), "b.dll");
+        var reports = new List<GpuRuntimeProgress>();
+
+        await Downloader([first, second], ["a.dll", "b.dll"])
+            .InstallAsync(Target, new SyncProgress(reports.Add), TestContext.Current.CancellationToken);
+
+        // Downloading the first, unpacking it at its full size, then the same for the second.
+        reports.Where(r => r.Installing).Should().Equal(
+            new GpuRuntimeProgress(first.SizeBytes, true),
+            new GpuRuntimeProgress(first.SizeBytes + second.SizeBytes, true));
+        reports[^1].Installing.Should().BeTrue();
+        reports.SkipWhile(r => !r.Installing).Skip(1).First().Installing.Should().BeFalse("the second download moves again");
     }
 
     [Fact]
@@ -179,9 +197,9 @@ public sealed class GpuRuntimeDownloaderTests : IDisposable
         return buffer.ToArray();
     }
 
-    private sealed class SyncProgress(Action<long> report) : IProgress<long>
+    private sealed class SyncProgress(Action<GpuRuntimeProgress> report) : IProgress<GpuRuntimeProgress>
     {
-        public void Report(long value) => report(value);
+        public void Report(GpuRuntimeProgress value) => report(value);
     }
 
     private sealed class FakeHandler(Dictionary<string, byte[]> served) : HttpMessageHandler

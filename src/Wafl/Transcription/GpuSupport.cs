@@ -37,7 +37,7 @@ internal sealed class GpuSupport
     private readonly string _runtimeDirectory;
     private readonly Func<bool> _isActive;
     private readonly Func<bool> _hasNvidiaGpu;
-    private readonly Func<string, IProgress<long>, CancellationToken, Task> _install;
+    private readonly Func<string, IProgress<GpuRuntimeProgress>, CancellationToken, Task> _install;
     private readonly TimeProvider _clock;
     private readonly object _lock = new();
     private readonly Queue<(long Timestamp, long Bytes)> _samples = new();
@@ -61,7 +61,7 @@ internal sealed class GpuSupport
         string runtimeDirectory,
         Func<bool> isActive,
         Func<bool> hasNvidiaGpu,
-        Func<string, IProgress<long>, CancellationToken, Task> install,
+        Func<string, IProgress<GpuRuntimeProgress>, CancellationToken, Task> install,
         long downloadBytes,
         TimeProvider? clock = null)
     {
@@ -88,6 +88,12 @@ internal sealed class GpuSupport
     /// 0 until there's a second's worth to measure.
     /// </summary>
     public long BytesPerSecond { get; private set; }
+
+    /// <summary>
+    /// Whether a downloaded archive is being unpacked, while <see cref="State"/> is
+    /// <see cref="GpuSupportState.Downloading"/>: no bytes move then, so the speed isn't shown.
+    /// </summary>
+    public bool Installing { get; private set; }
 
     /// <summary>Why the last download failed, while <see cref="State"/> is <see cref="GpuSupportState.Failed"/>.</summary>
     public string? Error { get; private set; }
@@ -136,6 +142,7 @@ internal sealed class GpuSupport
             State = GpuSupportState.Downloading;
             BytesDownloaded = 0;
             BytesPerSecond = 0;
+            Installing = false;
             Error = null;
             _lastReportedPercent = -1;
             _samples.Clear();
@@ -205,16 +212,31 @@ internal sealed class GpuSupport
         }
     }
 
-    // Raises Changed once per whole percent, and at least once a second, not for every buffer.
-    private sealed class Progress(GpuSupport owner) : IProgress<long>
+    // Raises Changed once per whole percent, at least once a second, and whenever unpacking starts or
+    // stops, not for every buffer.
+    private sealed class Progress(GpuSupport owner) : IProgress<GpuRuntimeProgress>
     {
-        public void Report(long value)
+        public void Report(GpuRuntimeProgress value)
         {
             long now = owner._clock.GetTimestamp();
-            owner.BytesDownloaded = value;
-            owner.UpdateSpeed(now, value);
-            int percent = owner.DownloadBytes == 0 ? 100 : (int)(value * 100 / owner.DownloadBytes);
-            if (percent != owner._lastReportedPercent ||
+            owner.BytesDownloaded = value.Bytes;
+            bool phaseChanged = value.Installing != owner.Installing;
+            if (phaseChanged)
+            {
+                // Measure afresh either side of an unpack, so the pause doesn't drag the speed down.
+                owner.Installing = value.Installing;
+                owner._samples.Clear();
+                owner.BytesPerSecond = 0;
+            }
+
+            if (!value.Installing)
+            {
+                owner.UpdateSpeed(now, value.Bytes);
+            }
+
+            int percent = owner.DownloadBytes == 0 ? 100 : (int)(value.Bytes * 100 / owner.DownloadBytes);
+            if (phaseChanged ||
+                percent != owner._lastReportedPercent ||
                 owner._clock.GetElapsedTime(owner._lastRaisedAt, now) >= RaiseInterval)
             {
                 owner._lastReportedPercent = percent;

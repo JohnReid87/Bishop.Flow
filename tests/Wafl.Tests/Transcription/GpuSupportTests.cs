@@ -8,7 +8,7 @@ public sealed class GpuSupportTests : IDisposable
     private readonly string _dir = Path.Combine(Directory.CreateTempSubdirectory("wafl-gpu-support-").FullName, "build");
     private bool _active;
     private bool _nvidia = true;
-    private Func<string, IProgress<long>, CancellationToken, Task> _install = (_, _, _) => Task.CompletedTask;
+    private Func<string, IProgress<GpuRuntimeProgress>, CancellationToken, Task> _install = (_, _, _) => Task.CompletedTask;
 
     public void Dispose() => Directory.Delete(Path.GetDirectoryName(_dir)!, recursive: true);
 
@@ -150,7 +150,7 @@ public sealed class GpuSupportTests : IDisposable
         {
             for (long bytes = 1; bytes <= 1000; bytes++)
             {
-                progress.Report(bytes);
+                progress.Report(new(bytes, false));
             }
 
             return Task.CompletedTask;
@@ -174,10 +174,10 @@ public sealed class GpuSupportTests : IDisposable
         GpuSupport? gpu = null;
         _install = (_, progress, _) =>
         {
-            progress.Report(10_000);
+            progress.Report(new(10_000, false));
             changesAfterFirstReport = _changes;
             clock.Advance(TimeSpan.FromSeconds(2));
-            progress.Report(10_400); // the same whole percent of 1,000,000 bytes
+            progress.Report(new(10_400, false)); // the same whole percent of 1,000,000 bytes
             return Task.CompletedTask;
         };
         gpu = new GpuSupport(_dir, () => _active, () => _nvidia, (d, p, c) => _install(d, p, c), 1_000_000, clock);
@@ -190,6 +190,40 @@ public sealed class GpuSupportTests : IDisposable
 
         _changes.Should().Be(changesAfterFirstReport + 2, "a second passed, then the download finished");
         speed.Should().Be(200);
+    }
+
+    [Fact]
+    public async Task Download_Unpacking_SaysSoAtOnce_AndMeasuresTheSpeedAfresh()
+    {
+        var clock = new ManualClock();
+        GpuSupport? gpu = null;
+        var seen = new List<(bool Installing, long Speed)>();
+        _install = (_, progress, _) =>
+        {
+            progress.Report(new(10_000, false));
+            clock.Advance(TimeSpan.FromSeconds(2));
+            progress.Report(new(10_400, false));
+            progress.Report(new(10_400, true)); // the same percent: raised for the change of phase
+            clock.Advance(TimeSpan.FromSeconds(30));
+            progress.Report(new(10_400, false)); // the next archive starts
+            return Task.CompletedTask;
+        };
+        gpu = new GpuSupport(_dir, () => _active, () => _nvidia, (d, p, c) => _install(d, p, c), 1_000_000, clock);
+        await gpu.DetectAsync();
+        gpu.Changed += (_, _) =>
+        {
+            if (gpu.State == GpuSupportState.Downloading)
+            {
+                seen.Add((gpu.Installing, gpu.BytesPerSecond));
+            }
+        };
+
+        await gpu.DownloadAsync();
+
+        // Started, the first bytes, a second passed, unpacking began, downloading resumed (no speed yet:
+        // the pause doesn't count).
+        seen.Should().Equal((false, 0), (false, 0), (false, 200), (true, 0), (false, 0));
+        gpu.Installing.Should().BeFalse();
     }
 
     private int _changes;

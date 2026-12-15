@@ -18,6 +18,12 @@ internal sealed record GpuRuntimeArchive(string Url, long SizeBytes, string Sha2
 }
 
 /// <summary>
+/// How far a GPU runtime install has got: bytes downloaded so far, and whether it's unpacking a
+/// downloaded archive (which takes a while for the big ones, with no bytes moving).
+/// </summary>
+internal readonly record struct GpuRuntimeProgress(long Bytes, bool Installing);
+
+/// <summary>
 /// Downloads the GPU runtime (see <see cref="GpuRuntime"/>) from its publishers: NVIDIA's own
 /// redistributable archives and sherpa-onnx's GitHub release. Each archive is checked against its
 /// pinned size and SHA-256 before anything is unpacked, and the runtime is assembled in a staging
@@ -79,9 +85,9 @@ internal sealed class GpuRuntimeDownloader
     /// <summary>
     /// Downloads and unpacks the runtime into <paramref name="directory"/>, replacing whatever is there,
     /// then removes any other build beside it. <paramref name="progress"/> receives bytes downloaded so
-    /// far, out of <see cref="DownloadBytes"/>.
+    /// far, out of <see cref="DownloadBytes"/>, and is told when each archive starts unpacking.
     /// </summary>
-    public async Task InstallAsync(string directory, IProgress<long>? progress, CancellationToken cancellationToken)
+    public async Task InstallAsync(string directory, IProgress<GpuRuntimeProgress>? progress, CancellationToken cancellationToken)
     {
         string staging = directory + ".partial";
         DeleteDirectory(staging);
@@ -93,11 +99,11 @@ internal sealed class GpuRuntimeDownloader
             {
                 long before = done;
                 // Reported synchronously: Progress<T> would post every 80 KB buffer to the UI thread.
-                var archiveProgress = new SyncProgress(bytes => progress?.Report(before + bytes));
+                var archiveProgress = new SyncProgress(bytes => progress?.Report(new(before + bytes, Installing: false)));
                 string path = Path.Combine(staging, archive.FileName);
                 await DownloadAsync(archive, path, archiveProgress, cancellationToken);
                 done += archive.SizeBytes;
-                progress?.Report(done);
+                progress?.Report(new(done, Installing: true));
 
                 Extract(archive, path, staging, cancellationToken);
                 File.Delete(path);
