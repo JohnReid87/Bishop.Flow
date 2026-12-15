@@ -2,9 +2,9 @@
 
 A Windows tray app for local push-to-talk dictation: hold a key or mouse button, speak, and the
 transcript is pasted into the focused app. Speech recognition runs entirely on-device — NVIDIA
-Parakeet through sherpa-onnx, on the CPU or an NVIDIA GPU. User-facing behaviour, settings
-and file locations are in [README.md](./README.md); this file is how the code is put together and
-how to work on it.
+Parakeet through sherpa-onnx, on the CPU or an NVIDIA GPU. [README.md](./README.md) is for people
+using Wafl (installing, behaviour, settings, file locations); this file is for working on it: the
+stack, building from source, the architecture, conventions and the release process.
 
 ## Priorities
 
@@ -20,6 +20,26 @@ how to work on it.
 - **MIT-licensed** (LICENSE, since Dec 2026). There are no outside contributors. Bundled
   components are credited in THIRD-PARTY-NOTICES.txt, which ships beside the exe: a new package
   (or one that changes licence) needs its entry there.
+
+## Tech stack
+
+- **WPF** on `net10.0-windows` (`WinExe`, no main window: it lives in the tray), published as a
+  self-contained, single-file `win-x64` exe.
+- **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4** running NVIDIA Parakeet: CPU
+  natives from the NuGet package, its CUDA build downloaded as GPU support (see GPU runtime).
+- **[NAudio](https://github.com/naudio/NAudio) 2.2.1** for microphone capture.
+- **[Hardcodet.NotifyIcon.Wpf](https://github.com/hardcodet/wpf-notifyicon) 2.0.1** for the tray
+  icon.
+- **[Serilog](https://serilog.net/) 4.3.1** for logging; **SharpZipLib** to unpack the GPU runtime's
+  `.tar.bz2`; **[Velopack](https://velopack.io)** for the installer and self-updates.
+- **xUnit v3** on the
+  [Microsoft Testing Platform](https://learn.microsoft.com/dotnet/core/testing/microsoft-testing-platform-intro),
+  with AwesomeAssertions.
+
+The solution is `Wafl.slnx`: `src/Wafl/` (the app, organised by domain: `Audio`, `Input`,
+`Pipeline`, `Transcription`, `Injection`, `Settings`, `Tray`, `Overlay`, `Startup`,
+`Infrastructure`, `Clips`), `tests/Wafl.Tests/` (mirroring those folders) and `tools/Wafl.Bench/`
+(the speech benchmark).
 
 ## Architecture
 
@@ -61,7 +81,9 @@ dictation to `ClipRecorder` after the paste, which writes a `.wav` + `.json` pai
 `ClipLibrary` into `%LOCALAPPDATA%\Wafl\clips`, capped at 500 MB; clips with a
 `reference` — the corrected text — are never pruned).
 
-Settings are read once at startup, with four live exceptions: clip saving (read on each dictation),
+Settings live in `AppSettings` (the `settings.json` keys are its property names; README's table
+names each by its label in the Settings window). They are read once at startup, with four live
+exceptions: clip saving (read on each dictation),
 the microphone (read on each press),
 the start/stop sounds (`Audio/RecordingCues`, which follows the tray's Recording state and plays
 `%WINDIR%\Media\Speech On/Off.wav` through `WindowsCuePlayer`), and the glossary, which `ILocalTranscriptionService.SetGlossaryAsync` swaps into the running model
@@ -82,7 +104,7 @@ changing behaviour.
 ```powershell
 dotnet tool restore                      # slopwatch + Stryker (once per clone)
 dotnet build
-dotnet test                              # ~730 tests, a few seconds (+~11 s for the real-model test; the GPU one skips: the test process doesn't activate the GPU runtime)
+dotnet test                              # ~760 tests, a few seconds (+~11 s for the real-model test; the GPU one skips: the test process doesn't activate the GPU runtime)
 dotnet tool run slopwatch -- analyze     # must report 0 issues
 pwsh install.ps1                         # publish + install + launch, to try a change for real
 ```
@@ -106,12 +128,33 @@ pwsh install.ps1                         # publish + install + launch, to try a 
   glossary swaps, on the synthetic clip in `tests/Wafl.Tests/Assets`. It hard-links the
   installed model files into a temp folder (never writing to the real one), and is skipped when the
   model hasn't been downloaded.
-- **Benchmarking:** `pwsh bench.ps1` (README → Benchmarking) runs `tools/Wafl.Bench` on
-  the clips saved by the `SaveClips` setting, through the app's own `ParakeetTranscriptionService`,
-  so a change to transcription is measured as it ships. Measure before and after any change to
-  models, decoding or chunking. The bench activates the same GPU runtime as the app (see GPU
-  runtime below), so it can run the GPU model once that's downloaded. For comparing other engines, the `spike/asr-models` branch holds
-  `spikes/AsrBench` and `FINDINGS.md` (LibriSpeech results that led to Parakeet).
+- **Startup log:** the first lines give the version (`Wafl 0.1.1 starting`) and what the model
+  loaded on (`Parakeet inference backend: CPU (8 threads)` or `... NVIDIA GPU (CUDA)`).
+
+### Benchmarking on real dictation
+
+With **Save my dictation clips for benchmarking** on (`SaveClips`), every dictation is kept as a
+test clip. `bench.ps1` runs `tools/Wafl.Bench` on them through the app's own
+`ParakeetTranscriptionService`, so a change to transcription is measured as it ships. Measure
+before and after any change to models, decoding or chunking.
+
+```powershell
+pwsh bench.ps1 clips              # how many clips are saved and reviewed
+pwsh bench.ps1 review             # play each new clip; Enter if its text is right, or type the correction
+pwsh bench.ps1 run --label before # transcribe every clip with the model the app would pick
+pwsh bench.ps1 run --model parakeet-unified --glossary --label cpu-glossary
+pwsh bench.ps1 run --glossary --beam 4 --label wide-beam   # glossary beam width (the app: 2 on the GPU, 4 on the CPU)
+pwsh bench.ps1 results            # every run so far, side by side
+```
+
+A run reports speed (median, 95th percentile and slowest transcription, and the real-time factor)
+over all clips, and the word error rate over the reviewed ones; the text typed in `review` is the
+right answer. Case, punctuation, filler words and digits versus number words don't count as
+errors. Runs are saved to `%LOCALAPPDATA%\Wafl\bench\`. The bench activates the same GPU runtime
+as the app (see GPU runtime), so `--model parakeet-unified-gpu` works once it's downloaded. Each
+clip's `.json` holds the model, backend, timings, transcript and, once reviewed, a `reference` with
+the corrected text. For comparing other engines, the `spike/asr-models` branch holds
+`spikes/AsrBench` and `FINDINGS.md` (LibriSpeech results that led to Parakeet).
 
 ### Tests
 
@@ -133,8 +176,10 @@ pwsh install.ps1                         # publish + install + launch, to try a 
   Commit or push only when asked.
 - Conventional-commit subjects (`feat:`, `fix:`, `chore:`, `docs:`, `test:`) in the imperative,
   with a body explaining why for anything non-trivial.
-- When a setting, tray item or user-visible behaviour changes, update README.md's tables in the
-  same change; when architecture or workflow changes, update this file.
+- Keep the docs true, in the same change. README.md is for users: a change to a setting, tray
+  item or user-visible behaviour updates it, written for someone using the app (labels as the UI
+  shows them, no class names). This file is for developers: architecture, workflow, build,
+  release and internals go here.
 - No task board: work is tracked in conversation. (The repo was once managed with a tool called
   Bishop; old commits mention "card N" — ignore them.)
 
@@ -171,12 +216,10 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 
 ## Open threads
 
-- **Releases.** `v0.1.0` (15 Dec 2026) was the first real GitHub release: the workflow passed
-  first time, and its `Setup.exe` installed and runs on the work machine (over a Bishop Flow copy:
-  quit it first, then delete `Programs\Bishop.Flow` and its shortcut by hand, as only install.ps1
-  removes them). Not yet tried for real: an update from GitHub (tag `v0.1.1` and check for updates
-  on the work machine), which is also the first delta. v0.1.0 shipped under the old "All Rights
-  Reserved" licence without the third-party notices; both are fixed from the next release.
+- **Releases.** The release path is proven (15 Dec 2026): `v0.1.0`'s `Setup.exe` installed on the
+  work machine over a Bishop Flow copy, and it updated itself to `v0.1.1` from GitHub (a 36 KB
+  delta). v0.1.0 shipped under the old "All Rights Reserved" licence without the third-party
+  notices; v0.1.1 fixed both.
 - **The Bishop Flow rename (Dec 2026)** leaves migration code that can go once no Bishop Flow
   copies are left: `LegacyDataMigration` and `AppPaths.CreateLegacy`, `AutoStart.LegacyValueName`,
   and install.ps1's removal of the old install. Both of the owner's machines are on Wafl (Dec 2026);
@@ -200,10 +243,18 @@ pwsh install.ps1                         # publish + install + launch, to try a 
 - Saved clips plus `bench.ps1` give a test set of real dictation. Use it to measure a cheaper GPU
   glossary, and any later model or decoding change, before and after.
 
-## Install & autostart
+## Building and installing from source
 
-`install.ps1` at the repo root is the one-command path from a fresh clone to a running,
-auto-starting install. It publishes a self-contained, single-file exe to
+Users install from the release's `Setup.exe` (README → Install). From a clone, with the
+[.NET 10 SDK](https://dotnet.microsoft.com/download):
+
+```powershell
+git clone https://github.com/JohnReid87/Wafl.git
+cd Wafl
+pwsh install.ps1
+```
+
+`install.ps1` is the one-command path from a fresh clone to a running, auto-starting install. It publishes a self-contained, single-file exe to
 `%LOCALAPPDATA%\Programs\Wafl\` (a per-user, non-world-writable location; override with
 `-InstallDir`), creates a Start menu shortcut, and launches the app. Autostart is the app's own:
 `Infrastructure/AutoStart` keeps a per-user Run key entry (`Wafl`) in step with the
@@ -212,14 +263,35 @@ shortcut older installs made.
 Re-running republishes cleanly over an existing install. `uninstall.ps1` reverses install.ps1's
 side effects — resolving `InstallDir` the same way — by stopping the app, removing the install
 folder, the Run key entry and the shortcuts, and (with confirmation) deleting the
-`%APPDATA%\Wafl` and `%LOCALAPPDATA%\Wafl` app data.
+`%APPDATA%\Wafl` and `%LOCALAPPDATA%\Wafl` app data. It stamps the build's version from
+`git describe` (`0.1.1`, or `0.1.1-2-g3ad0900` past a tag) for the tray menu and log. It also
+removes an install from before the Bishop Flow rename (its folder, shortcuts and Run key entry),
+which the installer doesn't. Building by hand: `dotnet publish src/Wafl` self-contained for
+`win-x64`; the script is the supported path, as it also checks the native DLLs made it.
+
+Both kinds of copy share the same app data, so run only one of the two on a machine. An
+`install.ps1` copy isn't installed to Velopack, so it shows no update UI.
 
 ### Installer and updates (Velopack)
 
-The release path is a Velopack installer (README → Releases and updates). `pack.ps1` publishes the
-same single-file build stamped with a version and runs `vpk pack` (the CLI is a local tool pinned
-in `.config/dotnet-tools.json` to the `Velopack` package's version; keep them in step).
-`.github/workflows/release.yml` runs it on a `v*.*.*` tag and uploads to GitHub Releases.
+The release path is a Velopack installer. `pack.ps1` publishes the same single-file build stamped
+with a version and runs `vpk pack` (the CLI is a local tool pinned in `.config/dotnet-tools.json`
+to the `Velopack` package's version; keep them in step), producing `Wafl.App-win-Setup.exe`, a
+full package, a delta against the previous release when it's in the output folder, and the
+releases index the update check reads. It isn't code-signed, so SmartScreen warns on first run.
+
+**To release,** push a version tag. `.github/workflows/release.yml` then runs the tests, downloads
+the previous release (for the delta), runs `pack.ps1` and publishes a GitHub release with it.
+Installed copies only see full releases, not pre-releases.
+
+```powershell
+git tag -a v0.1.2 -m "Wafl 0.1.2"
+git push Wafl v0.1.2
+```
+
+**To try the installer or an update without publishing,** run `pwsh pack.ps1 -Version 0.1.0` (output
+in `releases\`, gitignored) and run its `Setup.exe`; then pack a higher version into the same
+folder and start the installed app with `WAFL_UPDATE_FOLDER` pointing at it.
 
 - **Entry point.** `App.xaml` is a `Page`, not the `ApplicationDefinition`, and `App.Main` (the
   `StartupObject`) calls `VelopackApp.Build()…Run()` before WPF starts: the installer and updater
@@ -250,8 +322,12 @@ decoding to `modified_beam_search` with a generated `hotwords.txt` and a `bpe.vo
 `tokens.txt`, written beside the model. Beam width is 2 on the GPU and 4 on the CPU
 (`BeamWidthFor`).
 
+Glossary terms the model's tokenizer can't spell (e.g. `C#`, accented or non-Latin text) are
+skipped. The glossary's costs and the beam-width measurements are under Open threads.
+
 Whisper was removed in Dec 2026: Parakeet was faster on both CPU and GPU and matched or beat it for
-accuracy (`spikes/AsrBench/FINDINGS.md` on the `spike/asr-models` branch).
+accuracy (`spikes/AsrBench/FINDINGS.md` on the `spike/asr-models` branch). Old Whisper models
+(`ggml-*.bin`) are left in `%LOCALAPPDATA%\Wafl\models` for users to delete by hand.
 
 ## GPU runtime
 
