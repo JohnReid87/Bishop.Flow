@@ -13,6 +13,9 @@ on the CPU or an NVIDIA GPU).
   `dotnet run` copy exits straight away.
 - **Keep the docs true, in the same change.** A setting, tray item or user-visible behaviour
   updates README.md, written for users (labels as the UI shows them, no class names or internals).
-  Architecture, workflow, build, release and internals go in CONTEXT.md.
+  Architecture, workflow, build, release and internals go in CONTEXT.md. A change people using Wafl
+  would notice also adds a line under `## Unreleased` in [CHANGELOG.md](./CHANGELOG.md), in the
+  README's voice; bench, refactoring, test and docs-only changes don't. Its sections become the
+  GitHub release notes.
 - Work on `master`; the remote is `Wafl`. Commit or push only when asked. There's no task
   board, and "card N" in old commits refers to a retired tool.

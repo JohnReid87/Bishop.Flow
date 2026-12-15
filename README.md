@@ -28,7 +28,8 @@ any CPU. With an NVIDIA card it can run several times faster; see [GPU support](
 Wafl checks for a new version shortly after it starts and once a day, and downloads it in the
 background. When one is ready the tray menu offers **Restart to update to …**; otherwise it
 installs the next time Wafl starts. **Check for updates** in the tray menu checks straight away,
-and Settings can turn the automatic check off.
+and Settings can turn the automatic check off. What's new in each version is in
+[CHANGELOG.md](CHANGELOG.md) and on its release page.
 
 ### Uninstall
 

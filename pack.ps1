@@ -13,6 +13,13 @@
 
     The GPU runtime is not packaged: the app downloads it on demand (Settings > GPU).
 
+    The release notes are -Version's section of CHANGELOG.md (the lines under "## <Version>", up to
+    the next "## "). vpk packs them, and the GitHub upload uses them as the release's description.
+
+.PARAMETER RequireReleaseNotes
+    Fail if CHANGELOG.md has no section for -Version. The release workflow sets it, so a release
+    can't go out without notes; a local test pack doesn't need any.
+
 .PARAMETER Version
     The version to stamp, semver (e.g. 1.2.0, or 1.2.0-beta.1).
 
@@ -28,7 +35,9 @@ param(
     [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')]
     [string]$Version,
 
-    [string]$OutputDir = (Join-Path $PSScriptRoot 'releases')
+    [string]$OutputDir = (Join-Path $PSScriptRoot 'releases'),
+
+    [switch]$RequireReleaseNotes
 )
 
 Set-StrictMode -Version Latest
@@ -43,6 +52,35 @@ $PackTitle = 'Wafl'
 $Project   = Join-Path $PSScriptRoot 'src\Wafl\Wafl.csproj'
 $Icon      = Join-Path $PSScriptRoot 'src\Wafl\Assets\icon-dictation.ico'
 $Publish   = Join-Path ([System.IO.Path]::GetTempPath()) "wafl-pack-$([Guid]::NewGuid().ToString('N'))"
+$Notes     = "$Publish-notes.md"
+
+# -Version's section of the changelog: the lines after its "## <Version>" heading, up to the next one.
+# A wrapped line (indented) is joined onto the one before, since GitHub shows a release's line breaks.
+function Get-ReleaseNotes([string]$Changelog, [string]$Version) {
+    $section = $null
+    foreach ($line in Get-Content -Path $Changelog -Encoding utf8) {
+        if ($line -match '^## ') {
+            if ($null -ne $section) { break }
+            if ($line -match "^## $([regex]::Escape($Version))(\s|$)") { $section = @() }
+            continue
+        }
+        if ($null -eq $section) { continue }
+        if ($line -match '^\s+\S' -and $section.Count -gt 0 -and $section[-1]) {
+            $section[-1] += ' ' + $line.Trim()
+        }
+        else {
+            $section += $line
+        }
+    }
+    if ($null -eq $section) { return $null }
+    $text = ($section -join "`n").Trim()
+    if ($text) { return $text } else { return $null }
+}
+
+$releaseNotes = Get-ReleaseNotes (Join-Path $PSScriptRoot 'CHANGELOG.md') $Version
+if (-not $releaseNotes -and $RequireReleaseNotes) {
+    throw "CHANGELOG.md has no notes under '## $Version'. Rename its Unreleased heading to the version, commit, then tag again."
+}
 
 dotnet tool restore | Out-Null
 
@@ -55,8 +93,17 @@ try {
     }
 
     Write-Host "==> Packaging with Velopack into $OutputDir" -ForegroundColor Cyan
+    $notesArgs = @()
+    if ($releaseNotes) {
+        Set-Content -Path $Notes -Value $releaseNotes -Encoding utf8
+        $notesArgs = @('--releaseNotes', $Notes)
+    }
+    else {
+        Write-Host "    No '## $Version' section in CHANGELOG.md; packing without release notes" -ForegroundColor Yellow
+    }
+
     # A tray app: a Start menu entry, no desktop icon. Autostart is the app's own setting.
-    dotnet tool run vpk -- pack `
+    dotnet tool run vpk -- pack @notesArgs `
         --packId $PackId `
         --packVersion $Version `
         --packTitle $PackTitle `
@@ -72,6 +119,7 @@ try {
 }
 finally {
     Remove-Item -Path $Publish -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -Path $Notes -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host "    Done: $(Join-Path $OutputDir "$PackId-win-Setup.exe")" -ForegroundColor Green

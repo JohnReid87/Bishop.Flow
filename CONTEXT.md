@@ -351,13 +351,18 @@ to the `Velopack` package's version; keep them in step), producing `Wafl.App-win
 full package, a delta against the previous release when it's in the output folder, and the
 releases index the update check reads. It isn't code-signed, so SmartScreen warns on first run.
 
-**To release,** push a version tag. `.github/workflows/release.yml` then runs the tests, downloads
-the previous release (for the delta), runs `pack.ps1` and publishes a GitHub release with it.
-Installed copies only see full releases, not pre-releases.
+**To release,** rename `## Unreleased` in `CHANGELOG.md` to the version and date (e.g.
+`## 0.3.0 (16 Dec 2026)`), start a fresh empty `## Unreleased` above it, commit, and push a version
+tag. `.github/workflows/release.yml` then runs the tests, downloads the previous release (for the
+delta), runs `pack.ps1 -RequireReleaseNotes` and publishes a GitHub release with it. `pack.ps1`
+passes the version's changelog section to `vpk pack --releaseNotes` (wrapped lines joined, since
+GitHub shows a release's line breaks), and `vpk upload github` makes that the release's description;
+with no section for the version the workflow fails before publishing. Installed copies only see full
+releases, not pre-releases.
 
 ```powershell
-git tag -a v0.1.2 -m "Wafl 0.1.2"
-git push Wafl v0.1.2
+git tag -a v0.3.0 -m "Wafl 0.3.0"
+git push Wafl v0.3.0
 ```
 
 **To try the installer or an update without publishing,** run `pwsh pack.ps1 -Version 0.1.0` (output

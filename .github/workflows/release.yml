@@ -39,9 +39,10 @@ jobs:
         continue-on-error: true
         run: dotnet tool run vpk -- download github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --outputDir releases
 
+      # Fails here, before anything is published, if CHANGELOG.md has no section for this version.
       - name: Package
         shell: pwsh
-        run: ./pack.ps1 -Version ${{ steps.version.outputs.version }} -OutputDir releases
+        run: ./pack.ps1 -Version ${{ steps.version.outputs.version }} -OutputDir releases -RequireReleaseNotes
 
       - name: Publish the release
         run: dotnet tool run vpk -- upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --outputDir releases --publish --releaseName "Wafl ${{ steps.version.outputs.version }}" --tag ${{ github.ref_name }}

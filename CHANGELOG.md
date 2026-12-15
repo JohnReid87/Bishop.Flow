@@ -1,0 +1,40 @@
+# Changelog
+
+What's new in each release of Wafl, written for people using it. Each version's section becomes its
+GitHub release notes.
+
+## Unreleased
+
+- **Add replacement…** in the tray menu opens the Words tab with your last dictation's words: click
+  the one Wafl got wrong to start a replacement for it.
+- **Suggested replacements.** Wafl notices words it keeps being unsure of, usually names and jargon it
+  spells its own way, and suggests a replacement for each on the Words tab, with one notification the
+  first time. Only those words and how often are kept, on your PC, never what you said. Turn it off
+  with **Suggest replacements**, or clear it with **Forget unsure words**.
+- The Settings window can be resized, and each tab scrolls when it doesn't all fit.
+
+## 0.2.1 (15 Dec 2026)
+
+- If your microphone can't be heard 2 seconds into a recording, the indicator by the pointer turns
+  grey with "Can't hear you. Mic muted?", so you find out before dictating at length.
+
+## 0.2.0 (15 Dec 2026)
+
+- **Replacements:** change a word Wafl always gets wrong into what you meant, such as `C sharp` →
+  `C#`. They cost no time. Switch them on and off from the tray or Settings.
+- Press **Esc** while holding the push-to-talk key or button to throw the recording away.
+- A recording with nothing heard isn't transcribed; a notification says so.
+- Settings is split into **General** and **Words** tabs.
+
+## 0.1.2 (15 Dec 2026)
+
+- The tray menu shows Wafl's version.
+
+## 0.1.1 (15 Dec 2026)
+
+- Wafl is now MIT licensed, and ships the licences of the software it includes.
+
+## 0.1.0 (15 Dec 2026)
+
+- First release as Wafl: local push-to-talk dictation for Windows, on the CPU or an NVIDIA GPU, with
+  an installer and automatic updates.
