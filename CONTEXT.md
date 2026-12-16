@@ -94,6 +94,13 @@ One dictation, end to end:
    meets the counts (`WindowsDictionary`, COM, created on the pool thread), and raises
    `SuggestionAdded` once per word for the app's balloon. What replacements and the glossary already
    cover is read live, so it's filtered out of `Current()` for the Words tab rather than stored.
+   A word's confidence (`WordConfidence`) is exp of the lowest log-probability among its pieces in
+   the native result's `ys_log_probs` (which sherpa-onnx's C# result doesn't expose), skipping
+   punctuation pieces, since the model is often unsure of a full stop rather than the word. Real
+   words are left out because most low-confidence words turn out right, and the misses worth a
+   replacement are invented spellings of jargon and names. Confident mistakes ("NuGet" heard as
+   "new get") and jargon split into two real words are invisible to it: that's what Add
+   replacement… is for.
    Words are dictation content: log them at Debug at most.
 4. **Injection** (`Injection/`) — `TextInjector` pastes via clipboard + synthesised Ctrl+V and
    restores the clipboard; terminals (Windows Terminal, conhost) get the text typed as Unicode
@@ -294,69 +301,6 @@ empty right side deletes, and the result is shown for Enter to save.
 - If the Parakeet model fails to load, its files are hash-checked; damaged ones are deleted and
   re-downloaded once (`RemoveDamagedFiles`). Launch only checks sizes, to keep startup fast.
 
-## Open threads
-
-- **Releases.** The release path is proven (15 Dec 2026): `v0.1.0`'s `Setup.exe` installed on the
-  work machine over a Bishop Flow copy, and it updated itself to `v0.1.1` from GitHub (a 36 KB
-  delta). v0.1.0 shipped under the old "All Rights Reserved" licence without the third-party
-  notices; v0.1.1 fixed both.
-- The glossary costs far more on the GPU (beam search's many small decoder calls). Dec 2026 bench on
-  8 synthetic clips (2.5–18 s) using the real glossary, median / slowest: GPU greedy 141 / 245 ms,
-  11.2% WER; GPU glossary at beam 4 (today) 3640 / 7854 ms, 5.9%; GPU beam 2 1582 / 3721 ms, 5.9%;
-  GPU beam 1 879 / 2292 ms, 9.9% (loses most of the glossary's gain); CPU glossary beam 4
-  1489 / 3241 ms, 5.9%; CPU beam 2 1014 / 2221 ms, 6.6%. So on a GPU machine the glossary is
-  ~2.4x faster on the CPU model, or at beam 2 on the GPU, with no accuracy lost on this set; at 60 s,
-  GPU beam 4 24.8 s, beam 2 12.4 s, CPU beam 4 11.1 s. **Done:** the GPU now uses beam 2
-  (`ParakeetTranscriptionService.BeamWidthFor`), the CPU keeps 4. Confirm on real clips once some
-  are reviewed (`bench.ps1 run --glossary --beam 4` vs the default). Splitting the model across
-  devices (encoder on the GPU, beam search on the CPU) isn't possible through sherpa-onnx's API.
-- Long clips on the GPU can fill the card's memory: in the benchmark, VRAM hit 15.9 of 16 GB and
-  some 120 s clips took 4–10 s instead of ~1 s (300 s clips up to 50 s instead of ~3 s).
-  `arena_extend_strategy=kSameAsRequested` (in `CudaOptions`) reduced it but didn't remove it; no
-  spike was seen at 60 s. Splitting long clips into ≤60 s chunks would bound it, and would speed up
-  the CPU model too. **Shelved (Dec 2026):** with hold-to-talk, dictations rarely pass 20–30 s, and
-  never 60 s in practice. Revisit if the app gains a tap-to-start mode or users who dictate at length.
-- **Transcribing while still talking, and tap to start / tap to stop.** Transcribing in chunks during
-  the recording, so long dictations paste as soon as the key is let go; and a toggle mode for long
-  dictation, which would need the chunking (CPU wait and the GPU memory spike above grow with
-  length). Chunks cost accuracy: a word cut at a boundary is garbled, and the model loses the
-  context across it (split in pauses, and measure on saved clips with the bench, before trusting it).
-  **Shelved for the GPU (Dec 2026):** 179 clips, median 5.7 s, 90% under 19 s, longest 42 s; the GPU
-  model transcribed them in a median 0.15 s and at most 0.39 s (a 40 s clip), so there's nothing
-  to save. **Open for the CPU:** only 7 CPU clips so far, the slowest 1.2 s for 24 s of speech. The
-  owner is saving clips at work (Core Ultra 9 285, CPU model) to see whether long dictations there
-  wait long enough to be worth it; decide from those.
-- **Questions at the end of a dictation lose their `?` (parked, Dec 2026).** Parakeet often leaves
-  the final sentence unpunctuated, and `TranscriptText.EnsureTerminalPunctuation` then adds a full
-  stop, even to a question. In 184 clips, question-like sentences mid-dictation all ended in `?`
-  (9 of 9), but final ones only 18 of 27. Ideas, in order: measure whether more trailing silence
-  than the 200 ms pad lets Parakeet punctuate the end itself (count unpunctuated endings and the
-  final questions per pad length on the saved clips; references can't judge it, since scoring
-  ignores punctuation); then, for what's left, add `?` instead of `.` when the sentence starts like
-  a question (auxiliaries, modals, what/why/how/who; not when/where/which, which often start
-  statements).
-- **Replacement suggestions from the model's confidence (built Dec 2026; see Architecture).** The aim:
-  learn which words Wafl keeps getting wrong without watching what the user types afterwards.
-  sherpa-onnx 2.0.4's C# `OfflineRecognizerResult` doesn't expose per-token log-probabilities, but
-  the native result has them: `SherpaOnnxGetOfflineStreamResultAsJson(stream.Handle)` (free with
-  `SherpaOnnxDestroyOfflineStreamResultJson`) returns JSON whose `ys_log_probs` is filled for Parakeet
-  under both greedy and modified beam search; the GPU runtime's DLL resolver covers Wafl's assembly
-  too, so it reaches the same native library as the recognizer. A word's confidence = exp(min
-  log-prob of its pieces), **skipping punctuation pieces** (the model is often unsure of a full stop,
-  not the word). Findings behind the rule: on 152 clips (CPU model) 158 words fell under 70%, and
-  requiring **≥2 clips and ≥50% of uses** left five, mostly real misses. Reviewing 65 clips found
-  only 4 real mistakes and showed most low-confidence words are right (63 under 70%, 3 wrong), so
-  the threshold alone is noise; **leaving out words the Windows spell checker accepts** fixes that,
-  since the misses worth a replacement are invented spellings of the user's own jargon and names. On
-  167 clips that left UberP alone at the default rule; with `--min-clips 1`, 69 one-off candidates
-  became 8, nearly all invented spellings (VeloPack, UberP, brainstormed product names). CPU and GPU
-  models' confidence differs (the GPU model flagged fewer), so retune on the model in use. Limits:
-  confident mistakes are invisible ("NuGet" heard as "new get" scored ~92%; that's what Add
-  replacement… is for), and a jargon word split in two ("Velo pack") is two real words, so it's
-  never suggested. Next: watch what it suggests in everyday use before tuning further.
-- Saved clips plus `bench.ps1` give a test set of real dictation. Use it to measure a cheaper GPU
-  glossary, and any later model or decoding change, before and after.
-
 ## Building and installing from source
 
 Users install from the release's `Setup.exe` (README → Install). From a clone, with the
@@ -440,7 +384,11 @@ decoding to `modified_beam_search` with a generated `hotwords.txt` and a `bpe.vo
 (`BeamWidthFor`).
 
 Glossary terms the model's tokenizer can't spell (e.g. `C#`, accented or non-Latin text) are
-skipped. The glossary's costs and the beam-width measurements are under Open threads.
+skipped. The glossary costs far more on the GPU than the CPU, since beam search makes many small
+decoder calls: on 8 synthetic clips with the real glossary (Dec 2026), GPU beam 4 took a median
+3.6 s, beam 2 1.6 s and beam 1 0.9 s, at 5.9%, 5.9% and 9.9% WER (greedy: 0.14 s, 11.2%), against
+1.5 s at beam 4 on the CPU. Hence 2 on the GPU. Running the encoder on the GPU and the beam search on
+the CPU isn't possible through sherpa-onnx's API.
 
 Whisper was removed in Dec 2026: Parakeet was faster on both CPU and GPU and matched or beat it for
 accuracy (`spikes/AsrBench/FINDINGS.md` on the `spike/asr-models` branch). Old Whisper models
@@ -475,4 +423,7 @@ still keeps the CPU natives beside the exe as plain files.
 
 The GPU model is configured with a CUDA options file the app writes beside it
 (`cuda-options.txt`, passed as sherpa-onnx's `cuda:<path>` provider string); see the gotcha about
-`cudnn_conv1d_pad_to_nc1d` above.
+`cudnn_conv1d_pad_to_nc1d` above. Long clips can fill the card's memory: in the benchmark a 16 GB
+card reached 15.9 GB and some 120 s clips took 4–10 s instead of ~1 s.
+`arena_extend_strategy=kSameAsRequested` (also in `CudaOptions`) reduced it but didn't remove it;
+nothing was seen at 60 s, and hold-to-talk dictations rarely pass 30 s.
