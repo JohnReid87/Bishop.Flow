@@ -589,13 +589,8 @@ is the only way in), so the OAuth redirect URI is `https` and the rate limits se
 
 - **Secrets** in `~/fotmio/.env`: `WAFL_DB_PASSWORD`, and the GitHub OAuth app's
   `WAFL_GITHUB_CLIENT_ID` / `WAFL_GITHUB_CLIENT_SECRET` (callback `https://wafl.fotm.io/signin-github`).
-- **Encryption rollout (Dec 2026).** A server that refuses plain words and an app that uploads only
-  envelopes can't overlap gracefully, and a grace period wasn't worth a second code path for a handful
-  of users with daily auto-update. So: release the app (`v*` tag), then deploy the server straight
-  away. Until the server is deployed, the new app's uploads get 400 (its key is kept and it retries);
-  afterwards a 0.5.0 PC gets 400 until it updates, its local words untouched. Once every row of `words`
-  is an envelope (`select count(*) from words where not (document::jsonb ? 'ciphertext')` returns 0),
-  delete the `~/backups/wafl-*.dump` files taken before the switch, which hold plain words.
+- **Plain words** have been refused since `sync-v2` (Dec 2026, with Wafl 0.6.0); every stored
+  document is an envelope.
 - **To deploy,** push a `sync-v*` tag (`git tag -a sync-v1 -m "Wafl sync 1"`, `git push Wafl sync-v1`).
   `.github/workflows/sync.yml` runs the server's tests, pushes `ghcr.io/johnreid87/wafl-sync` (tagged
   `latest` and the number) and runs the deploy over SSH with the repository's `SSH_PRIVATE_KEY`, a key
