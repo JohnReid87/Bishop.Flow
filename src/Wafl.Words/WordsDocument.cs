@@ -28,8 +28,9 @@ public sealed record WordsImport(
     List<ReplacementRule> ChangedRules);
 
 /// <summary>
-/// Reads, writes, compares and merges <see cref="SharedWords"/> documents: the exported file and the
-/// synced document share this format. Pure, so it's unit-tested.
+/// Reads, writes, compares and merges <see cref="SharedWords"/> documents, the format the app and the
+/// sync server share; sync merges with <see cref="Compare"/> and <see cref="Merge"/>. Pure, so it's
+/// unit-tested.
 /// </summary>
 public static class WordsDocument
 {

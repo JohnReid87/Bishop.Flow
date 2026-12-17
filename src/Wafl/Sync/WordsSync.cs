@@ -27,7 +27,7 @@ internal enum PassphraseNeed
     Enter,
 }
 
-/// <summary>What the Words tab's Sync section shows.</summary>
+/// <summary>What the Sync tab shows.</summary>
 /// <param name="Problem">Why the last sync or sign-in failed, or why this PC was signed out; null when all's well.</param>
 /// <param name="Change">What the last sync did to the words on this PC, if anything.</param>
 /// <param name="Passphrase">Whether syncing is waiting for the passphrase.</param>
@@ -50,7 +50,7 @@ internal sealed record SyncStatus(
 /// <item>nothing changed here (<see cref="SyncState.Dirty"/> clear) and the server has a newer version:
 /// its words replace this PC's;</item>
 /// <item>changes here, and the server is still on the version they were based on: they're uploaded;</item>
-/// <item>changes on both sides: the two are merged by the Import rules (additions from both kept; on a
+/// <item>changes on both sides: the two are merged by <see cref="WordsDocument.Merge"/> (additions from both kept; on a
 /// differing replacement this PC's wins, or the server's on the first sync after signing in), saved here
 /// and uploaded.</item>
 /// </list>

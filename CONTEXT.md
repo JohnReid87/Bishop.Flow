@@ -17,7 +17,7 @@ stack, building from source, the architecture, conventions and the release proce
   is the default wherever the GPU runtime is downloaded, the CPU model everywhere else.
 - **Nothing leaves the machine.** No network calls on the dictation path; the only downloads are
   the speech models and, when asked for in Settings, the GPU runtime (both pinned, hash-verified).
-  The one exception is opt-in: once someone signs in on the Words tab, the glossary and replacements
+  The one exception is opt-in: once someone signs in on the Sync tab, the glossary and replacements
   sync with their account (see Sync server), encrypted on the PC so the server can't read them. Signed out, the sync makes no network calls at all, and
   dictation never waits on it.
 - **MIT-licensed** (LICENSE, since Dec 2026). There are no outside contributors. Bundled
@@ -46,7 +46,7 @@ The solution is `Wafl.slnx`: `src/Wafl/` (the app, organised by domain: `Audio`,
 `Infrastructure`, `Clips`, `Suggestions`, `Sync`), `tests/Wafl.Tests/` (mirroring those folders) and `tools/Wafl.Bench/`
 (the speech benchmark). `src/Wafl.Words/` is a plain `net10.0` library holding the glossary and
 replacements format (`ReplacementRule`, `SharedWords`, the cleaning in `WordLists`, and
-`WordsDocument`'s read, write, compare and merge, and the sync encryption: `WordsEnvelope`,
+`WordsDocument`'s read, write, compare and merge, used by sync, and the sync encryption: `WordsEnvelope`,
 `WordsCipher`), shared by the app and the sync server so the format can't drift; the app has `Wafl.Words` as a global using. `src/Wafl.Sync/` is the sync server
 (ASP.NET Core, Linux container) with its tests in `tests/Wafl.Sync.Tests/`; see Sync server below.
 
@@ -123,9 +123,10 @@ Around it: `Tray/` (icon state machine, menu, balloons — each service reports 
 `TrayIconStateMachine.CreateSource()` and the highest-priority state wins, so an overlapping
 recording isn't hidden by a transcription going idle), `Overlay/` (the pulsing recording dot at
 the cursor), `Settings/` (JSON-persisted settings, glossary and replacements, the settings window —
-General and Words tabs in one resizable window whose page scrolls as a whole: the lists inside have
-no height caps or scrollers of their own, since an inner ScrollViewer swallows the mouse wheel — and
-its view-model), `Infrastructure/` (paths, Serilog, single-instance mutex, fatal-exception handler,
+General, Words and Sync tabs in one resizable window whose page scrolls as a whole: the lists and
+the glossary box inside have no height caps or scrollers of their own, since an inner ScrollViewer
+swallows the mouse wheel; the Sync tab's actions take effect at once rather than on Save — and its
+view-model), `Infrastructure/` (paths, Serilog, single-instance mutex, fatal-exception handler,
 P-core detection), `Input/GlobalHotkey` (the Win+Alt+V "paste last transcript" chord), and
 `Clips/` (opt-in saving of dictation clips for benchmarking: `DictationPipeline` hands each finished
 dictation to `ClipRecorder` after the paste, which writes a `.wav` + `.json` pair through
@@ -534,7 +535,7 @@ holds the truth and `glossary.json` / `replacements.json` are its cache.
   semaphore, off the UI thread; `IWordsHost` marshals to the dispatcher.
 - **Waiting for the passphrase.** Each sync opens what `GET` returned (`Open`). Without a key, it
   stops with `PassphraseNeed.Choose` (an empty account, or plain 0.5.0 words) or `PassphraseNeed.Enter`
-  (an envelope), and nothing is uploaded until the Words tab's passphrase panel calls
+  (an envelope), and nothing is uploaded until the Sync tab's passphrase panel calls
   `ChoosePassphraseAsync` or `EnterPassphraseAsync`; saves meanwhile only set `Dirty`. An envelope the
   key doesn't open (another salt: the passphrase was changed or reset on another PC) makes it forget
   the key and ask for the passphrase again. Entering it sets `Dirty`, so words only this PC has are
@@ -548,13 +549,13 @@ holds the truth and `glossary.json` / `replacements.json` are its cache.
   merging.
 - **One sync** (`SyncOnceAsync`): fetch the words and version. Not dirty and a newer version: it
   replaces the local words. Otherwise this PC's words are uploaded with `If-Match` on the version
-  they're based on, after merging with the server's when the server has moved on: `WordsDocument`'s
-  Import merge, additions from both kept, this PC's replacement winning, except on the first sync
+  they're based on, after merging with the server's when the server has moved on: `WordsDocument.Compare`
+  and `Merge`, additions from both kept, this PC's replacement winning, except on the first sync
   after signing in, where the account's wins. Nothing is uploaded when the result is what the server
   already has. A 412 (another PC uploaded in between) goes round again, up to 3 times. On the same
   version, local words that differ from the server's are uploaded even without `Dirty`, which covers a
   Save just before a restart that never got to write it.
-- **Conflicts merge without asking**, and the Sync section says so. Handing the merged words back to
+- **Conflicts merge without asking**, and the Sync tab says so. Handing the merged words back to
   the form for another Save doesn't work: Save closes the window before the upload answers, and pulls
   and offline Saves have no form at all. The cost: a deletion on one PC can come back after a
   conflict, which needs edits on two PCs between syncs.
@@ -563,7 +564,7 @@ holds the truth and `glossary.json` / `replacements.json` are its cache.
   alongside them (`WordsSync.Reconcile`, the form's replacement winning).
 - **Failures** (offline, server errors, a file that won't save) are logged and shown on the Sync line,
   with no balloon; the next sync retries. A 401 means the account was deleted or this PC signed out
-  elsewhere: the state is forgotten and the section says why. Sign out revokes the token (forgetting it
+  elsewhere: the state is forgotten and the Sync tab says why. Sign out revokes the token (forgetting it
   here even if the server can't be reached); Delete my account needs the server, and signs out after.
 - **Signing in** (`LoopbackSignIn`, glue over `HttpListener`): a random `127.0.0.1` port, found by
   binding a `TcpListener` to port 0, and a random state; the browser opens the server's `/signin`, and

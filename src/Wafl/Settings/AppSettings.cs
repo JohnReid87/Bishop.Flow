@@ -187,7 +187,7 @@ internal sealed record AppSettings
     public bool SuggestReplacements { get; init; } = DefaultSuggestReplacements;
 
     /// <summary>
-    /// The server Sign in with GitHub goes to (the Words tab's "Use a different server…"). Whether this
+    /// The server Sign in with GitHub goes to (the Sync tab's "Use a different server…"). Whether this
     /// PC is signed in is decided by the account stored in the sync folder, not by a setting, and once
     /// signed in Wafl keeps using the server it signed in to. Nothing is sent to it until someone signs in.
     /// </summary>

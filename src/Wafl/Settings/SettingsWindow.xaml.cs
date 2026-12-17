@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -17,8 +16,9 @@ namespace Wafl.Settings;
 
 /// <summary>
 /// Tray "Settings…" window. Edits an in-memory copy of <see cref="AppSettings"/> and writes it through
-/// <see cref="SettingsStore"/> on Save. Two tabs: General, and Words (the glossary and replacements,
-/// each with a Use checkbox kept in step with the tray). Settings that are wired at startup need a
+/// <see cref="SettingsStore"/> on Save. Three tabs: General; Words (the glossary and replacements,
+/// each with a Use checkbox kept in step with the tray); and Sync, whose actions take effect at once
+/// rather than on Save. Settings that are wired at startup need a
 /// restart, so when one changes the Save button reads "Save &amp; restart" and relaunches the app.
 /// </summary>
 /// <remarks>
@@ -42,9 +42,6 @@ internal partial class SettingsWindow : Window
     // from them; null until the window is asked to show them.
     private ReplacementWordPicker? _wordPicker;
     private ReplacementRow? _pickedRow;
-
-    // A chosen file's words, compared with the form, while the import choices are showing.
-    private WordsImport? _pendingImport;
 
     // The saved-clips folder, or null when the dictation graph isn't up (the delete row is hidden).
     private readonly ClipLibrary? _clips;
@@ -285,14 +282,14 @@ internal partial class SettingsWindow : Window
     // Raised while InitializeComponent is still building the window, before the pages exist.
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
-        if (GeneralPage is null || WordsPage is null)
+        if (GeneralPage is null || WordsPage is null || SyncPage is null)
         {
             return;
         }
 
-        bool words = WordsTab.IsChecked == true;
-        GeneralPage.Visibility = words ? Visibility.Collapsed : Visibility.Visible;
-        WordsPage.Visibility = words ? Visibility.Visible : Visibility.Collapsed;
+        GeneralPage.Visibility = GeneralTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        WordsPage.Visibility = WordsTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        SyncPage.Visibility = SyncTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageScroll.ScrollToTop();
     }
 
@@ -752,127 +749,6 @@ internal partial class SettingsWindow : Window
 
         UpdateSyncSection();
         SyncHint.Text = problem ?? "Your account has been deleted.";
-    }
-
-    /// <summary>Saves the glossary and replacements, as the form has them now, to a file.</summary>
-    private void ExportWords_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Title = "Export glossary and replacements",
-            FileName = "Wafl words.json",
-            DefaultExt = ".json",
-            Filter = "Wafl words (*.json)|*.json",
-        };
-        if (dialog.ShowDialog(this) != true)
-        {
-            return;
-        }
-
-        PushFormIntoViewModel();
-        try
-        {
-            File.WriteAllText(dialog.FileName, WordsDocument.Write(GlossaryFormLogic.Parse(GlossaryBox.Text), _vm.ReplacementRows));
-            ShareHint.Text = $"Exported to {Path.GetFileName(dialog.FileName)}.";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            ShareHint.Text = $"Couldn't save that file: {ex.Message}";
-        }
-    }
-
-    /// <summary>
-    /// Reads a chosen file and shows what's in it, compared with the form, for the user to choose the
-    /// glossary, the replacements or both. Nothing changes until Import.
-    /// </summary>
-    private void ImportWords_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "Import glossary and replacements",
-            Filter = "Wafl words (*.json)|*.json|All files (*.*)|*.*",
-        };
-        if (dialog.ShowDialog(this) != true)
-        {
-            return;
-        }
-
-        SharedWords? words;
-        try
-        {
-            words = WordsDocument.Read(File.ReadAllText(dialog.FileName));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            ShareHint.Text = $"Couldn't open that file: {ex.Message}";
-            return;
-        }
-
-        if (words is null)
-        {
-            ShareHint.Text = "That file isn't a glossary and replacements exported from Wafl.";
-            return;
-        }
-
-        PushFormIntoViewModel();
-        _pendingImport = WordsDocument.Compare(words, GlossaryFormLogic.Parse(GlossaryBox.Text), _vm.ReplacementRows);
-        ImportFileText.Text = $"In {Path.GetFileName(dialog.FileName)}. Choose what to import:";
-        ImportGlossaryCheck.Content = WordsTransfer.DescribeGlossary(_pendingImport);
-        ImportGlossaryCheck.IsEnabled = _pendingImport.NewTerms.Count > 0;
-        ImportGlossaryCheck.IsChecked = _pendingImport.NewTerms.Count > 0;
-        ImportReplacementsCheck.Content = WordsTransfer.DescribeReplacements(_pendingImport);
-        ImportReplacementsCheck.IsEnabled = _pendingImport.NewRules.Count > 0;
-        ImportReplacementsCheck.IsChecked = _pendingImport.NewRules.Count > 0;
-        ShareHint.Text = string.Empty;
-        ImportPanel.Visibility = Visibility.Visible;
-        UpdateImportButton();
-        ImportPanel.BringIntoView();
-    }
-
-    private void ImportChoice_Changed(object sender, RoutedEventArgs e) => UpdateImportButton();
-
-    private void UpdateImportButton() =>
-        ImportConfirmButton.IsEnabled = ImportGlossaryCheck.IsChecked == true || ImportReplacementsCheck.IsChecked == true;
-
-    /// <summary>Adds the chosen lists' new entries to the form, for Save to keep or Cancel to drop.</summary>
-    private void ImportConfirm_Click(object sender, RoutedEventArgs e)
-    {
-        if (_pendingImport is not { } import)
-        {
-            return;
-        }
-
-        List<string> terms = ImportGlossaryCheck.IsChecked == true ? import.NewTerms : [];
-        List<ReplacementRule> rules = ImportReplacementsCheck.IsChecked == true ? import.NewRules : [];
-        if (terms.Count > 0)
-        {
-            string glossary = GlossaryBox.Text.TrimEnd();
-            GlossaryBox.Text = string.Join(Environment.NewLine, glossary.Length > 0 ? [glossary, .. terms] : terms);
-        }
-
-        // An empty row left at the end would sit among the imported ones, so it goes (it's ignored on save).
-        ReplacementRow? empty = _replacementRows.LastOrDefault() is { Replace.Length: 0, With.Length: 0 } last ? last : null;
-        if (empty is not null && rules.Count > 0)
-        {
-            _replacementRows.Remove(empty);
-        }
-
-        foreach (ReplacementRule rule in rules)
-        {
-            _replacementRows.Add(new ReplacementRow { Replace = rule.Replace, With = rule.With, Join = rule.Join });
-        }
-
-        CloseImport();
-        ShareHint.Text = WordsTransfer.DescribeImported(terms.Count, rules.Count);
-        Refresh();
-    }
-
-    private void ImportCancel_Click(object sender, RoutedEventArgs e) => CloseImport();
-
-    private void CloseImport()
-    {
-        _pendingImport = null;
-        ImportPanel.Visibility = Visibility.Collapsed;
     }
 
     // Depth-first, in visual order: a replacement row's Replace box comes before its With box.

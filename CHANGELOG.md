@@ -5,6 +5,13 @@ GitHub release notes.
 
 ## Unreleased
 
+- **Sync** has its own tab in Settings, instead of sitting at the bottom of the Words tab.
+- **Export…** and **Import…** are gone. Sync keeps your words the same on every PC; without signing
+  in, copy `glossary.json` and `replacements.json` to the other PC by hand.
+- **Start Wafl when I sign in to Windows** and **Check for updates automatically** have their own
+  **Startup & updates** section on the General tab.
+- The glossary box grows with your glossary instead of scrolling inside itself.
+
 ## 0.6.0 (17 Dec 2026)
 
 - **Synced words are encrypted on your PC** before they're sent, with a passphrase only you know, so

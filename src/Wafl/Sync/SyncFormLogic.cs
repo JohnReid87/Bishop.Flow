@@ -18,7 +18,7 @@ internal enum PassphraseMode
     Reset,
 }
 
-/// <summary>The Words tab's Sync section: its lines of text and the server field. Pure, so it's unit-tested.</summary>
+/// <summary>The Sync tab: its lines of text and the server field. Pure, so it's unit-tested.</summary>
 internal static class SyncFormLogic
 {
     /// <summary>

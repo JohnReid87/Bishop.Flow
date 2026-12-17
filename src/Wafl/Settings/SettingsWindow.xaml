@@ -40,7 +40,7 @@
         </Style>
 
         <!-- A page tab across the top of the window: muted text, white with an accent underline when
-             selected. A RadioButton, so the two tabs are mutually exclusive for free. The label is an
+             selected. A RadioButton, so the tabs are mutually exclusive for free. The label is an
              explicit TextBlock bound to the tab's Foreground, since App.xaml's implicit TextBlock style
              would otherwise paint a generated one white whatever the state. -->
         <Style x:Key="Tab" TargetType="RadioButton">
@@ -154,6 +154,8 @@
                              Content="General" Checked="Tab_Checked" />
                 <RadioButton x:Name="WordsTab" Style="{StaticResource Tab}" GroupName="Tabs"
                              Content="Words" Checked="Tab_Checked" />
+                <RadioButton x:Name="SyncTab" Style="{StaticResource Tab}" GroupName="Tabs"
+                             Content="Sync" Checked="Tab_Checked" />
             </StackPanel>
         </Border>
 
@@ -201,7 +203,7 @@
                           x:Name="AudioDeviceCombo"
                           DisplayMemberPath="DisplayName"
                           SelectionChanged="OnFormChanged"
-                          ToolTip="The microphone dictation captures from. Applies straight away." />
+                          ToolTip="The microphone dictation captures from. Applies when you save, without a restart." />
             </Grid>
 
             <Grid Style="{StaticResource Row}">
@@ -227,21 +229,6 @@
             <CheckBox x:Name="PlaySoundsCheck"
                       Content="Play a sound when recording starts and stops"
                       Margin="0,4,0,0"
-                      Checked="OnFormChanged"
-                      Unchecked="OnFormChanged" />
-
-            <CheckBox x:Name="StartWithWindowsCheck"
-                      Content="Start Wafl when I sign in to Windows"
-                      Margin="0,4,0,0"
-                      Checked="OnFormChanged"
-                      Unchecked="OnFormChanged" />
-
-            <!-- Only in an installed copy, which can update itself. -->
-            <CheckBox x:Name="CheckForUpdatesCheck"
-                      Content="Check for updates automatically"
-                      Margin="0,4,0,0"
-                      Visibility="Collapsed"
-                      ToolTip="Checks GitHub for a new version shortly after starting and once a day, and downloads it ready to install on the next restart. This is the only network call the app makes besides downloading models."
                       Checked="OnFormChanged"
                       Unchecked="OnFormChanged" />
 
@@ -308,6 +295,22 @@
                 </StackPanel>
             </Grid>
 
+            <!-- STARTUP & UPDATES -->
+            <TextBlock Style="{StaticResource SectionHeader}" Text="STARTUP &amp; UPDATES" />
+
+            <CheckBox x:Name="StartWithWindowsCheck"
+                      Content="Start Wafl when I sign in to Windows"
+                      Checked="OnFormChanged"
+                      Unchecked="OnFormChanged" />
+
+            <!-- Only in an installed copy, which can update itself. -->
+            <CheckBox x:Name="CheckForUpdatesCheck"
+                      Content="Check for updates automatically"
+                      Margin="0,4,0,0"
+                      Visibility="Collapsed"
+                      ToolTip="Checks GitHub for a new version shortly after starting and once a day, and downloads it ready to install on the next restart. Besides this, Wafl only goes online to download the speech model and GPU support, and to sync your words once you've signed in."
+                      Checked="OnFormChanged"
+                      Unchecked="OnFormChanged" />
 
             <!-- ADVANCED -->
             <Expander x:Name="AdvancedExpander"
@@ -351,7 +354,7 @@
                               Margin="0,12,0,0"
                               Checked="OnFormChanged"
                               Unchecked="OnFormChanged"
-                              ToolTip="Keeps the audio and transcript of each dictation on this PC, to test speech models against. Applies straight away." />
+                              ToolTip="Keeps the audio and transcript of each dictation on this PC, to test speech models against. Applies when you save, without a restart." />
                     <TextBlock Style="{StaticResource Hint}"
                                Margin="0,4,0,0"
                                TextWrapping="Wrap"
@@ -386,13 +389,14 @@
             </DockPanel>
             <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
                        Text="Helps the speech model recognise names and jargon it doesn't know. One term per line." />
+            <!-- Grows with the glossary: the page scrolls, not the box (an inner scroller swallows the wheel). -->
             <TextBox x:Name="GlossaryBox"
-                     Height="140"
+                     MinHeight="140"
                      Padding="4,2"
                      AcceptsReturn="True"
-                     TextWrapping="NoWrap"
-                     VerticalScrollBarVisibility="Auto"
-                     HorizontalScrollBarVisibility="Auto"
+                     TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Disabled"
+                     HorizontalScrollBarVisibility="Disabled"
                      TextChanged="GlossaryBox_TextChanged" />
             <TextBlock x:Name="GlossaryHint" Style="{StaticResource Hint}" />
 
@@ -513,7 +517,7 @@
                           VerticalAlignment="Center"
                           Checked="OnFormChanged"
                           Unchecked="OnFormChanged"
-                          ToolTip="Keeps count of the words Wafl is unsure of, on this PC, and suggests a replacement for the ones it keeps getting wrong. Applies straight away." />
+                          ToolTip="Keeps count of the words Wafl is unsure of, on this PC, and suggests a replacement for the ones it keeps getting wrong. Applies when you save, without a restart." />
                 <TextBlock Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center"
                            Text="SUGGESTIONS" />
             </DockPanel>
@@ -559,10 +563,12 @@
                         ToolTip="Deletes the words Wafl has kept count of, dismissed suggestions included" />
                 <TextBlock x:Name="SuggestionsHint" Style="{StaticResource Hint}" Margin="0" VerticalAlignment="Center" />
             </DockPanel>
+        </StackPanel>
 
-            <!-- SYNC -->
-            <TextBlock Style="{StaticResource SectionHeader}" Margin="0,28,0,0" Text="SYNC" />
-            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
+        <StackPanel x:Name="SyncPage" Visibility="Collapsed">
+
+            <!-- SYNC: no section header, which would only repeat the tab's name. -->
+            <TextBlock Style="{StaticResource Hint}" Margin="0,20,0,10"
                        Text="Keep your glossary and replacements the same on every PC you sign in on. Nothing is sent anywhere until you sign in." />
             <StackPanel x:Name="SyncSignedOutPanel">
                 <StackPanel Orientation="Horizontal">
@@ -658,42 +664,6 @@
                 <TextBlock x:Name="SyncPassphraseNote" Style="{StaticResource Hint}" />
             </StackPanel>
             <TextBlock x:Name="SyncHint" Style="{StaticResource Hint}" />
-
-            <!-- SHARE -->
-            <TextBlock Style="{StaticResource SectionHeader}" Margin="0,28,0,0" Text="SHARE" />
-            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
-                       Text="Copy your glossary and replacements to Wafl on another PC as a file, without signing in. Importing only adds: anything you already have stays as it is." />
-            <StackPanel Orientation="Horizontal">
-                <Button Content="Export…"
-                        Padding="10,4"
-                        Click="ExportWords_Click"
-                        ToolTip="Save the glossary and replacements above, as they are now, to a file" />
-                <Button x:Name="ImportWordsButton"
-                        Content="Import…"
-                        Padding="10,4"
-                        Margin="8,0,0,0"
-                        Click="ImportWords_Click"
-                        ToolTip="Choose a file exported from Wafl, then what to bring in from it" />
-            </StackPanel>
-
-            <!-- Shown once a file is chosen: what's in it, to pick what to bring in. -->
-            <Border x:Name="ImportPanel"
-                    Visibility="Collapsed"
-                    BorderBrush="{StaticResource BorderBrush}"
-                    BorderThickness="1"
-                    Padding="10,8"
-                    Margin="0,10,0,0">
-                <StackPanel>
-                    <TextBlock x:Name="ImportFileText" Style="{StaticResource Hint}" Margin="0,0,0,8" />
-                    <CheckBox x:Name="ImportGlossaryCheck" Margin="0,0,0,6" Checked="ImportChoice_Changed" Unchecked="ImportChoice_Changed" />
-                    <CheckBox x:Name="ImportReplacementsCheck" Margin="0,0,0,10" Checked="ImportChoice_Changed" Unchecked="ImportChoice_Changed" />
-                    <StackPanel Orientation="Horizontal">
-                        <Button x:Name="ImportConfirmButton" Content="Import" Padding="14,4" Click="ImportConfirm_Click" />
-                        <Button Content="Cancel" Padding="10,4" Margin="8,0,0,0" Click="ImportCancel_Click" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-            <TextBlock x:Name="ShareHint" Style="{StaticResource Hint}" />
         </StackPanel>
         </Grid>
         </ScrollViewer>

@@ -117,10 +117,11 @@ animated.
 ## Settings
 
 Open **Settings…** from the tray menu. You can resize the window, and each tab scrolls when it
-doesn't all fit. It has two tabs: **General**, and **Words** for the
-glossary and replacements. The microphone, sounds, clip saving, update checks and everything on
-the Words tab apply straight away; for anything else the Save button reads **Save & restart** and
-relaunches Wafl. **Status** shows what the running model loaded on.
+doesn't all fit. It has three tabs: **General**; **Words** for the glossary and replacements; and
+**Sync**. The microphone, sounds, clip saving, update checks and everything on the Words tab apply
+when you save, without a restart; for anything else the Save button reads **Save & restart** and
+relaunches Wafl. What you do on the Sync tab happens at once, without Save. **Status** shows what
+the running model loaded on.
 
 **General**
 
@@ -131,9 +132,9 @@ relaunches Wafl. **Status** shows what the running model loaded on.
 | **Paste last** | Win+Alt+V | Shortcut that pastes the last transcript again. Needs at least one of Ctrl, Alt, Shift or Win; clear it to turn it off. If another app already uses it, a notification says so |
 | **Show recording indicator near the pointer** | On | A pulsing dot beside the pointer while recording and transcribing |
 | **Play a sound when recording starts and stops** | On | Windows' own *Speech On* and *Speech Off* sounds. On speakers, the microphone may catch the start sound |
-| **Start Wafl when I sign in to Windows** | On | Starts Wafl in the tray when you sign in |
-| **Check for updates automatically** | On | Checks GitHub for a new version shortly after starting and once a day. The only network use besides downloading the speech model and GPU support, and syncing your words once you've signed in |
 | **Model** | The GPU model once GPU support is downloaded, otherwise the CPU model | The speech model; see [Models](#models) |
+| **Start Wafl when I sign in to Windows** (Startup & updates) | On | Starts Wafl in the tray when you sign in |
+| **Check for updates automatically** (Startup & updates) | On | Checks GitHub for a new version shortly after starting and once a day. The only network use besides downloading the speech model and GPU support, and syncing your words once you've signed in |
 | **Ignore taps under** (Advanced) | 300 ms | Recordings shorter than this are ignored |
 | **CPU threads** (Advanced) | Auto | How many CPU threads the model uses. Auto picks the performance cores on Intel's hybrid CPUs |
 | **Save my dictation clips for benchmarking** (Advanced) | Off | Keeps the audio and transcript of everything you dictate, on this PC only, for testing speech models against real dictation. The oldest clips are removed past 500 MB. **Delete saved clips** removes them all |
@@ -145,12 +146,16 @@ relaunches Wafl. **Status** shows what the running model loaded on.
 | **Glossary** / **Use glossary** | A set of common .NET terms; on | Terms to spell your way, one per line; see [Glossary](#glossary) |
 | **Replacements** / **Use replacements** | `C sharp` → `C#`; on | Words to change after transcription; see [Replacements](#replacements) |
 | **Suggestions** / **Suggest replacements** | On | Suggests replacements for words Wafl keeps being unsure of; see [Suggested replacements](#suggested-replacements). **Forget unsure words** deletes what it has counted |
-| **Sync** / **Sign in with GitHub** | Signed out | Keeps your glossary and replacements the same on every PC signed in to your account; see [Syncing your words](#syncing-your-words). **Use a different server…** names another sync server |
-| **Share** / **Export…**, **Import…** | | Copies your glossary and replacements to Wafl on another PC as a file; see [Sharing your words](#sharing-your-words) |
 
 **Use glossary** and **Use replacements** are the same switches as **Use Glossary** and **Use
 Replacements** in the tray menu: change either and the other follows. Discord Mode is switched
 from the tray menu only. All of them are remembered.
+
+**Sync**
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Sign in with GitHub** | Signed out | Keeps your glossary and replacements the same on every PC signed in to your account; see [Syncing your words](#syncing-your-words). **Use a different server…** names another sync server |
 
 ### Models
 
@@ -232,15 +237,17 @@ words** deletes everything it has counted, dismissed words included.
 ### Syncing your words
 
 To keep your glossary and replacements the same on every PC you use, click **Sign in with GitHub**
-under **Sync** on the **Words** tab. Your browser opens; once you've approved it on GitHub, it hands
-back to Wafl and the section says who you're signed in as. Do the same on each PC.
+on the **Sync** tab in Settings. Your browser opens; once you've approved it on GitHub, it hands
+back to Wafl and the tab says who you're signed in as. Do the same on each PC. Without signing in,
+you can copy `glossary.json` and `replacements.json` to the other PC by hand instead (see
+[Where Wafl keeps things](#where-wafl-keeps-things)), with Wafl closed there.
 
 **Your passphrase.** Your words are encrypted on your PC with a passphrase before they're sent, so
 nobody can read them on the server, whoever runs it included. The first time you sign in, Wafl asks
 you to **choose a passphrase**: type it twice, at least 12 characters. **Suggest one** fills in four
 random words, with **Copy** beside them so you can keep them somewhere safe. On each other PC, Wafl
 asks you to **enter** it once after signing in. A wrong one says so and lets you try again. After
-that, Wafl remembers it on that PC, so you won't be asked again. Until a PC has it, its Sync section
+that, Wafl remembers it on that PC, so you won't be asked again. Until a PC has it, its Sync tab
 says **Waiting for your passphrase** and that PC doesn't sync.
 
 Wafl can't recover a forgotten passphrase, but every PC keeps its own copy of your words. **Forgot
@@ -268,27 +275,11 @@ account and the words kept in it on the server, and signs out every PC; the word
 
 The server keeps only your GitHub user id and user name, and your glossary and replacements encrypted
 so that only your passphrase opens them. Wafl never sees your GitHub password or email address. If a problem stops a sync (no connection, say), the
-Sync section says so and Wafl tries again later. To use a sync server of your own, click **Use a
+Sync tab says so and Wafl tries again later. To use a sync server of your own, click **Use a
 different server…** before signing in and type its address.
 
-Wafl 0.5.0 synced words unencrypted. A PC still on it stops syncing (the Sync section shows an error)
+Wafl 0.5.0 synced words unencrypted. A PC still on it stops syncing (the Sync tab shows an error)
 until it updates; its words stay on it.
-
-### Sharing your words
-
-Syncing is the easier way to keep several PCs in step. Without signing in, you can copy your words
-as a file instead. To use your glossary and replacements on another PC, click **Export…** under **Share** on the
-**Words** tab and save the file somewhere the other PC can reach. It saves both lists as the tab
-shows them, changes you haven't saved included.
-
-On the other PC, click **Import…** and choose the file. Wafl shows what's in it and how much is new,
-with a checkbox for **Glossary** and one for **Replacements**, so you can bring in just one of them.
-**Import** only adds: terms and replacements you already have are left alone, and where both have a
-replacement for the same words but with a different fix, yours is kept. The new entries go into the
-lists for you to look over, then **Save** keeps them or **Cancel** drops them.
-
-Whether the glossary is on is up to each PC (**Use glossary**), so importing it doesn't switch it on.
-Suggestions aren't shared: they come from what each PC's model was unsure of.
 
 ### Discord Mode
 
