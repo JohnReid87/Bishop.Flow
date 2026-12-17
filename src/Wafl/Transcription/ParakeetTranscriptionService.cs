@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
-using System.Security.Cryptography;
 using Wafl.Infrastructure;
 using Wafl.Status;
 using NAudio.Wave;
@@ -12,10 +11,9 @@ namespace Wafl.Transcription;
 
 /// <summary>
 /// Turns an in-memory WAV into text with an NVIDIA Parakeet model running through sherpa-onnx, on the
-/// CPU or (for <see cref="ParakeetModel.Gpu"/>) an NVIDIA GPU. A first run downloads the model (file
-/// by file, size- and SHA-256-verified, from a pinned Hugging Face revision) into
-/// <see cref="AppPaths.ModelsDirectory"/>, the recognizer is then loaded once and held warm, and each
-/// press decodes against it without paying the load cost.
+/// CPU or (for <see cref="ParakeetModel.Gpu"/>) an NVIDIA GPU. A first run downloads the model into
+/// <see cref="AppPaths.ModelsDirectory"/> through <see cref="ParakeetModelDownloader"/>, the recognizer
+/// is then loaded once and held warm, and each press decodes against it without paying the load cost.
 /// </summary>
 /// <remarks>
 /// sherpa-onnx's NuGet package is CPU-only. The GPU model needs the CUDA runtime <c>install.ps1</c>
@@ -30,8 +28,6 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     /// </summary>
     internal static int BeamWidthFor(ParakeetModel model) => model.UsesGpu ? 2 : 4;
 
-    private static readonly HttpClient DefaultHttp = CreateHttpClient();
-
     private readonly IStatusReporter _status;
     private readonly AppPaths _paths;
     private readonly ParakeetModel _model;
@@ -43,7 +39,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     // The hotwords the loaded recognizer was built with, swapped together with it under the
     // transcribe lock, so repeat-collapsing always matches the recognizer that produced the text.
     private IReadOnlyList<string> _activeHotwords = [];
-    private readonly HttpClient _http;
+    private readonly ParakeetModelDownloader _downloader;
 
     // The recognizer is not documented as safe for concurrent decodes, so decodes are serialised.
     private readonly SemaphoreSlim _transcribeLock = new(1, 1);
@@ -91,7 +87,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         _model = model;
         _inferenceThreads = Math.Max(1, inferenceThreads);
         _glossaryTerms = glossaryTerms ?? [];
-        _http = http ?? DefaultHttp;
+        _downloader = new ParakeetModelDownloader(http);
     }
 
     /// <inheritdoc />
@@ -147,22 +143,6 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         return Math.Max(1, resolved);
     }
 
-    /// <summary>The directory the model's files live in.</summary>
-    internal static string ResolveModelDirectory(AppPaths paths, ParakeetModel model) =>
-        Path.Combine(paths.ModelsDirectory, model.DirectoryName);
-
-    /// <summary>
-    /// Whether every model file is already on disk at its exact expected size. Size (not hash) is the
-    /// check on each launch — re-hashing hundreds of MB every startup would cost seconds; the hash is verified
-    /// once, at download time, before a file is ever moved into place.
-    /// </summary>
-    internal static bool IsDownloaded(string directory, ParakeetModel model) =>
-        model.Files.All(f =>
-        {
-            var info = new FileInfo(Path.Combine(directory, f.Name));
-            return info.Exists && info.Length == f.SizeBytes;
-        });
-
     /// <inheritdoc />
     public async Task WarmUpAsync()
     {
@@ -183,15 +163,15 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     /// </summary>
     private async Task WarmUpCoreAsync(bool allowRepair)
     {
-        string directory = ResolveModelDirectory(_paths, _model);
+        string directory = ParakeetModelDownloader.DirectoryFor(_paths, _model);
 
-        if (!IsDownloaded(directory, _model))
+        if (!ParakeetModelDownloader.IsDownloaded(directory, _model))
         {
             _status.Report(AppStatus.Downloading);
             DownloadStarted?.Invoke(this, new ModelDownloadProgressEventArgs(_model.Id, 0, _model.SizeBytes));
             try
             {
-                await DownloadModelAsync(directory);
+                await _downloader.DownloadAsync(_model, directory, CreateDownloadProgress());
             }
             catch (Exception ex)
             {
@@ -226,7 +206,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
 
             if (allowRepair && !_disposed)
             {
-                IReadOnlyList<string> removed = await Task.Run(() => RemoveDamagedFiles(directory, _model));
+                IReadOnlyList<string> removed = await Task.Run(() => ParakeetModelDownloader.RemoveDamagedFiles(directory, _model));
                 if (removed.Count > 0)
                 {
                     Log.Warning(
@@ -251,55 +231,6 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         _status.Report(AppStatus.Idle);
         Log.Information("Parakeet model ready ({Model})", _model.Id);
         ModelReady?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>
-    /// Deletes every model file in <paramref name="directory"/> whose size or SHA-256 doesn't match the
-    /// pinned values, and returns their names. Files without a pinned hash are checked by size only;
-    /// missing files are skipped (the download step fetches them). Hashing the encoder takes seconds,
-    /// so this runs only after a failed load, never on a normal start.
-    /// </summary>
-    internal static IReadOnlyList<string> RemoveDamagedFiles(string directory, ParakeetModel model)
-    {
-        var removed = new List<string>();
-        foreach (ParakeetModelFile file in model.Files)
-        {
-            string path = Path.Combine(directory, file.Name);
-            var info = new FileInfo(path);
-            if (!info.Exists)
-            {
-                continue;
-            }
-
-            bool intact = info.Length == file.SizeBytes
-                && (file.Sha256 is not { } expected || string.Equals(expected, HashFile(path), StringComparison.OrdinalIgnoreCase));
-            if (intact)
-            {
-                continue;
-            }
-
-            try
-            {
-                File.Delete(path);
-                removed.Add(file.Name);
-            }
-            catch (IOException ex)
-            {
-                Log.Warning(ex, "Could not remove damaged model file {Path}", path);
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                Log.Warning(ex, "Could not remove damaged model file {Path}", path);
-            }
-        }
-
-        return removed;
-    }
-
-    private static string HashFile(string path)
-    {
-        using FileStream stream = File.OpenRead(path);
-        return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 
     /// <summary>
@@ -339,7 +270,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
                 return true; // not warm yet: warm-up loads with the new terms
             }
 
-            string directory = ResolveModelDirectory(_paths, _model);
+            string directory = ParakeetModelDownloader.DirectoryFor(_paths, _model);
             OfflineRecognizer? fresh = await Task.Run(() => LoadRecognizer(directory, terms));
 
             OfflineRecognizer? old = null;
@@ -570,83 +501,6 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
     }
 
     /// <summary>
-    /// Downloads every missing model file into <paramref name="directory"/>. Each file streams to a
-    /// <c>.download</c> temp file while its SHA-256 is computed, is checked against the expected size and
-    /// hash, and only then is moved into place — so an interrupted, truncated or tampered download never
-    /// leaves a file that later passes the size check and loads.
-    /// </summary>
-    internal async Task DownloadModelAsync(string directory)
-    {
-        Log.Information("Downloading Parakeet model {Model} from {Repository}@{Revision}",
-            _model.Id, _model.Repository, _model.Revision);
-        Directory.CreateDirectory(directory);
-
-        IProgress<long> progress = CreateDownloadProgress();
-        long completedBytes = 0;
-
-        foreach (ParakeetModelFile file in _model.Files)
-        {
-            string target = Path.Combine(directory, file.Name);
-            if (new FileInfo(target) is { Exists: true } existing && existing.Length == file.SizeBytes)
-            {
-                completedBytes += file.SizeBytes;
-                progress.Report(completedBytes);
-                continue;
-            }
-
-            string temp = target + ".download";
-            try
-            {
-                using HttpResponseMessage response = await _http.GetAsync(
-                    _model.UrlFor(file), HttpCompletionOption.ResponseHeadersRead);
-                response.EnsureSuccessStatusCode();
-
-                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                long written = 0;
-                await using (Stream source = await response.Content.ReadAsStreamAsync())
-                await using (FileStream destination = File.Create(temp))
-                {
-                    byte[] buffer = new byte[81920];
-                    int read;
-                    while ((read = await source.ReadAsync(buffer)) > 0)
-                    {
-                        await destination.WriteAsync(buffer.AsMemory(0, read));
-                        hash.AppendData(buffer, 0, read);
-                        written += read;
-                        progress.Report(completedBytes + written);
-                    }
-                }
-
-                VerifyDownload(file, written, Convert.ToHexStringLower(hash.GetHashAndReset()));
-                File.Move(temp, target, overwrite: true);
-                completedBytes += file.SizeBytes;
-            }
-            catch
-            {
-                TryDelete(temp);
-                throw;
-            }
-        }
-
-        Log.Information("Parakeet model downloaded to {Directory}", directory);
-    }
-
-    /// <summary>Throws when a downloaded file's size or (when known) SHA-256 doesn't match the pinned values.</summary>
-    internal static void VerifyDownload(ParakeetModelFile file, long actualSize, string actualSha256)
-    {
-        if (actualSize != file.SizeBytes)
-        {
-            throw new InvalidDataException(
-                $"{file.Name}: downloaded {actualSize} bytes, expected {file.SizeBytes}");
-        }
-
-        if (file.Sha256 is { } expected && !string.Equals(expected, actualSha256, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidDataException($"{file.Name}: SHA-256 mismatch (got {actualSha256})");
-        }
-    }
-
-    /// <summary>
     /// Throttled progress reporter: fires on a ≥1% advance or every ~500 ms, so a
     /// fast download can't spam the tray. Percentage is against the model's total across all files.
     /// </summary>
@@ -669,26 +523,6 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
                     this, new ModelDownloadProgressEventArgs(_model.Id, bytesReceived, total));
             }
         });
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (IOException ex)
-        {
-            Log.Warning(ex, "Could not remove partial download {Path}", path);
-        }
-    }
-
-    private static HttpClient CreateHttpClient()
-    {
-        // A generous ceiling rather than the 100 s default: the GPU model's encoder weights are 2.4 GB.
-        var client = new HttpClient { Timeout = TimeSpan.FromHours(2) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Wafl");
-        return client;
     }
 
     public void Dispose()

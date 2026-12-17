@@ -77,8 +77,9 @@ One dictation, end to end:
    the window on the side away from the pointer). trims silence, peak-normalises (capped
    gain) and pads 200 ms of silence either side.
 3. **Transcription** (`Transcription/`) — `ILocalTranscriptionService`, implemented by
-   `ParakeetTranscriptionService` (sherpa-onnx, CPU or CUDA). It downloads its model on first use,
-   warms it at startup and serialises decodes.
+   `ParakeetTranscriptionService` (sherpa-onnx, CPU or CUDA). It downloads its model on first use
+   (`ParakeetModelDownloader`: pinned, size- and SHA-256-verified, file by file), warms it at
+   startup and serialises decodes.
    `TranscriptText` cleans the output. `DictationPipeline` then applies the user's replacements
    (`TranscriptReplacer`: one case-insensitive, whole-word, longest-first regex over all rules,
    rebuilt by `WordsService` whenever they change and read per dictation, `None` while switched off; a
@@ -313,7 +314,7 @@ empty right side deletes, and the result is shown for Enter to save.
   and carries on, unless more than 3 arrive within a minute. Startup and background-thread failures
   are still fatal.
 - If the Parakeet model fails to load, its files are hash-checked; damaged ones are deleted and
-  re-downloaded once (`RemoveDamagedFiles`). Launch only checks sizes, to keep startup fast.
+  re-downloaded once (`ParakeetModelDownloader.RemoveDamagedFiles`). Launch only checks sizes, to keep startup fast.
 
 ## Building and installing from source
 

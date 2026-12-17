@@ -94,13 +94,13 @@ public sealed class ParakeetRealModelTests : IDisposable
     private AppPaths LinkInstalledModel(ParakeetModel model)
     {
         AppPaths installed = AppPaths.CreateDefault();
-        string source = ParakeetTranscriptionService.ResolveModelDirectory(installed, model);
+        string source = ParakeetModelDownloader.DirectoryFor(installed, model);
         Assert.SkipUnless(
-            ParakeetTranscriptionService.IsDownloaded(source, model),
+            ParakeetModelDownloader.IsDownloaded(source, model),
             $"The {model.Id} model isn't downloaded at {source}; run the app once to fetch it.");
 
         var paths = new AppPaths(_root, _root);
-        string target = ParakeetTranscriptionService.ResolveModelDirectory(paths, model);
+        string target = ParakeetModelDownloader.DirectoryFor(paths, model);
         Directory.CreateDirectory(target);
         foreach (string file in model.Files.Select(f => f.Name))
         {
