@@ -24,47 +24,49 @@ internal static class AppBootstrapper
     /// Constructs the concrete dictation service graph from loaded configuration. The
     /// <paramref name="status"/> machine and <paramref name="injector"/> are supplied by the host
     /// so the WPF-bound pieces (dispatcher-backed text injection) stay out of the composition root.
-    /// The delegates are read live on each use so a tray toggle, a settings save, or a change of
-    /// foreground window all take effect on the next dictation without a restart.
+    /// <paramref name="settings"/> gives the current settings: what's wired at startup is read once
+    /// here, and the live ones (microphone, clip saving, Use glossary, Use replacements) on each use, as
+    /// are the other delegates, so a tray toggle, a settings save, or a change of foreground window all
+    /// take effect on the next dictation without a restart.
     /// Capture and transcription each report through their own status source, so a recording that
     /// overlaps the previous clip's transcription still shows as recording.
     /// </summary>
     public static AppServices Build(
         StatusMachine status,
         AppPaths paths,
-        AppSettings settings,
+        Func<AppSettings> settings,
         IReadOnlyList<string> glossaryTerms,
         ITextInjector injector,
-        Func<string> audioDeviceProvider,
         Func<bool> isDiscordModeEnabled,
         Func<bool> isDiscordForeground,
-        Func<bool> isSaveClipsEnabled,
-        Func<bool> isGlossaryEnabled,
-        Func<TranscriptReplacer> replacements,
+        Func<TranscriptReplacer> replacer,
         IUnsureWordRecorder? unsureWords = null)
     {
+        AppSettings startup = settings();
+
         // Reads the saved device fresh on each Start so a device change applies on the next recording.
         var capture = new AudioCaptureService(
             status.CreateSource(),
-            TimeSpan.FromMilliseconds(Math.Max(0, settings.MinimumClipDurationMs)),
-            audioDeviceProvider);
+            TimeSpan.FromMilliseconds(Math.Max(0, startup.MinimumClipDurationMs)),
+            () => settings().AudioDevice);
 
         // Resolve the CPU inference thread count once at startup: the configured override, or the
         // performance-core count on hybrid CPUs (falling back to the logical count when detection fails).
         int inferenceThreads = ParakeetTranscriptionService.ResolveInferenceThreads(
-            settings.CpuInferenceThreads, ProcessorTopology.PerformanceCoreCount());
+            startup.CpuInferenceThreads, ProcessorTopology.PerformanceCoreCount());
         // A glossary switched off loads as no terms (Parakeet then decodes greedily); switching it on
         // swaps them in live.
         ILocalTranscriptionService transcription = CreateTranscription(
-            status.CreateSource(), paths, settings, glossaryTerms, inferenceThreads);
+            status.CreateSource(), paths, startup, glossaryTerms, inferenceThreads);
 
         var clips = new ClipLibrary(paths.ClipsDirectory);
         var clipRecorder = new ClipRecorder(
-            clips, isSaveClipsEnabled, SpeechModels.FromId(settings.Model).Id,
-            transcription.BackendDescription, isGlossaryEnabled);
+            clips, () => settings().SaveClips, SpeechModels.FromId(startup.Model).Id,
+            transcription.BackendDescription, () => settings().GlossaryEnabled);
 
         DictationPipeline pipeline = AssemblePipeline(
-            capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground, clipRecorder, replacements,
+            capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground, clipRecorder,
+            () => settings().ReplacementsEnabled ? replacer() : TranscriptReplacer.None,
             unsureWords);
 
         return new AppServices(capture, transcription, pipeline, clips);

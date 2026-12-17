@@ -404,15 +404,12 @@ internal partial class App : Application
         _services = AppBootstrapper.Build(
             Status,
             paths,
-            _settings,
+            () => _settings,
             _words!.ActiveTerms,
             injector,
-            () => _settings.AudioDevice,
             () => _discordMode,
             () => ForegroundWindow.IsDiscord(ForegroundWindow.ProcessName()),
-            () => _settings.SaveClips,
-            () => _settings.GlossaryEnabled,
-            () => _settings.ReplacementsEnabled ? _words.Replacer : TranscriptReplacer.None,
+            () => _words.Replacer,
             _suggestions);
 
         _audioCapture = _services.Capture;
