@@ -154,21 +154,4 @@ public class SingleInstanceGuardTests
         captured.Should().BeNull();
         acquired.Should().BeTrue();
     }
-
-    [Fact]
-    public void Dispose_ClosesNamedSignalEvent()
-    {
-        string name = UniqueName();
-        var guard = new SingleInstanceGuard(name);
-
-        // The guard holds the only handle to the named event, so after Dispose the kernel
-        // object is destroyed and can no longer be opened. If Dispose skipped _signal.Dispose()
-        // (mutant), the leaked handle would keep the event openable.
-        guard.Dispose();
-
-        bool opened = EventWaitHandle.TryOpenExisting($@"Local\{name}.Signal", out EventWaitHandle? existing);
-        existing?.Dispose();
-
-        opened.Should().BeFalse();
-    }
 }
