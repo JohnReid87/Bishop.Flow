@@ -5,6 +5,8 @@ GitHub release notes.
 
 ## Unreleased
 
+## 0.6.2 (17 Dec 2026)
+
 - Switching **Discord Mode** in the tray while Settings was open, then saving Settings, switched it
   back the next time Wafl started. It now stays as you set it.
 
