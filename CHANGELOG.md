@@ -5,6 +5,9 @@ GitHub release notes.
 
 ## Unreleased
 
+- Switching **Discord Mode** in the tray while Settings was open, then saving Settings, switched it
+  back the next time Wafl started. It now stays as you set it.
+
 ## 0.6.1 (17 Dec 2026)
 
 - **Sync** has its own tab in Settings, instead of sitting at the bottom of the Words tab.

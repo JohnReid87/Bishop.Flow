@@ -37,6 +37,13 @@ public class SettingsFormLogicRestartTests
         SettingsFormLogic.RequiresRestart(Saved, Saved with { PlaySounds = false }).Should().BeFalse();
     }
 
+    [Fact]
+    public void RequiresRestart_DiscordModeIsLive_IsFalse()
+    {
+        SettingsFormLogic.RequiresRestart(Saved, Saved with { DiscordModeEnabled = !Saved.DiscordModeEnabled })
+            .Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

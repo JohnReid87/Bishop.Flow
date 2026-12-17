@@ -111,6 +111,12 @@ internal partial class SettingsWindow : Window
         WordsPage.SetWordToggles(glossaryEnabled, replacementsEnabled);
 
     /// <summary>
+    /// Brings Discord mode in line with a tray toggle made while the window is open, so saving the window
+    /// doesn't undo it. The window has no control for it; the value is only carried through Save.
+    /// </summary>
+    public void SetDiscordMode(bool enabled) => _vm.DiscordModeEnabled = enabled;
+
+    /// <summary>
     /// Switches to the Words tab and offers the words of <paramref name="transcript"/> (the last
     /// dictation, as the model wrote it) to click into a new replacement. Called by the tray's
     /// <c>Add replacement…</c>, on a fresh or an already-open window.

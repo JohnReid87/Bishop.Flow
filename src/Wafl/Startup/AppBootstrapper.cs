@@ -25,7 +25,7 @@ internal static class AppBootstrapper
     /// <paramref name="status"/> machine and <paramref name="injector"/> are supplied by the host
     /// so the WPF-bound pieces (dispatcher-backed text injection) stay out of the composition root.
     /// <paramref name="settings"/> gives the current settings: what's wired at startup is read once
-    /// here, and the live ones (microphone, clip saving, Use glossary, Use replacements) on each use, as
+    /// here, and the live ones (microphone, clip saving, Discord mode, Use glossary, Use replacements) on each use, as
     /// are the other delegates, so a tray toggle, a settings save, or a change of foreground window all
     /// take effect on the next dictation without a restart.
     /// Capture and transcription each report through their own status source, so a recording that
@@ -37,7 +37,6 @@ internal static class AppBootstrapper
         Func<AppSettings> settings,
         IReadOnlyList<string> glossaryTerms,
         ITextInjector injector,
-        Func<bool> isDiscordModeEnabled,
         Func<bool> isDiscordForeground,
         Func<TranscriptReplacer> replacer,
         IUnsureWordRecorder? unsureWords = null)
@@ -65,7 +64,7 @@ internal static class AppBootstrapper
             transcription.BackendDescription, () => settings().GlossaryEnabled);
 
         DictationPipeline pipeline = AssemblePipeline(
-            capture, transcription, injector, isDiscordModeEnabled, isDiscordForeground, clipRecorder,
+            capture, transcription, injector, () => settings().DiscordModeEnabled, isDiscordForeground, clipRecorder,
             () => settings().ReplacementsEnabled ? replacer() : TranscriptReplacer.None,
             unsureWords);
 

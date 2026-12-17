@@ -99,13 +99,6 @@ internal partial class App : Application
     private WordsSync? _sync;
 
     /// <summary>
-    /// Whether Discord mode (lowercase, punctuation-light output while Discord is foreground) is on.
-    /// Loaded from settings at startup and persisted on every tray toggle: the transform is a no-op
-    /// outside Discord, so leaving it on is safe and convenient.
-    /// </summary>
-    private bool _discordMode;
-
-    /// <summary>
     /// The id of the model currently being downloaded, or <c>null</c> when no download is in flight.
     /// Set when a download starts and cleared once it warms up, so the "ready" balloon fires only for
     /// an actual download — a cached-model startup warms up without ever setting this.
@@ -336,7 +329,6 @@ internal partial class App : Application
         _settingsStore = new SettingsStore(paths);
         JsonFileLoadResult<AppSettings> load = _settingsStore.Load();
         _settings = load.Value;
-        _discordMode = _settings.DiscordModeEnabled;
 
         // The model and tray are read live: both are built later, and a glossary change before then
         // has nothing to swap into (the model starts with the words as they are by then).
@@ -356,7 +348,7 @@ internal partial class App : Application
     private void BuildTray()
     {
         _tray = new TrayIconController(
-            Status, _discordMode, _settings.GlossaryEnabled, _settings.ReplacementsEnabled,
+            Status, _settings.DiscordModeEnabled, _settings.GlossaryEnabled, _settings.ReplacementsEnabled,
             _updates?.IsSupported ?? false);
         _tray.UpdatesRequested += OnUpdatesRequested;
         _tray.SettingsRequested += OnSettingsRequested;
@@ -407,7 +399,6 @@ internal partial class App : Application
             () => _settings,
             _words!.ActiveTerms,
             injector,
-            () => _discordMode,
             () => ForegroundWindow.IsDiscord(ForegroundWindow.ProcessName()),
             () => _words.Replacer,
             _suggestions);
@@ -751,16 +742,17 @@ internal partial class App : Application
     }
 
     /// <summary>
-    /// Applies a tray "Discord Mode" toggle live: updates the in-memory flag the pipeline reads on the
-    /// next dictation, persists it to settings so it survives a restart, and confirms via a balloon.
+    /// Applies a tray "Discord Mode" toggle live: updates the settings the pipeline reads on the next
+    /// dictation, persists them so it survives a restart, mirrors it into an open Settings window so
+    /// saving that doesn't undo it, and confirms via a balloon.
     /// </summary>
     private void OnDiscordModeToggled(object? sender, bool enabled)
     {
-        _discordMode = enabled;
         // AppSettings is immutable: replace the whole cached instance via a with-update rather than
         // mutating in place, so this toggle and the SettingsSaved path share one mutation style.
         _settings = _settings with { DiscordModeEnabled = enabled };
         _settingsStore?.Save(_settings);
+        _settingsWindow?.SetDiscordMode(enabled);
         _tray?.ShowBalloon("Wafl", $"Discord mode {(enabled ? "on" : "off")}");
     }
 

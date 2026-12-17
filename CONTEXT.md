@@ -151,7 +151,8 @@ the start/stop sounds (`Audio/RecordingCues`, which follows the Recording status
 serving). The tray's Use Glossary toggle and the Words tab (its terms and Use glossary checkbox)
 both use it. Use Glossary / Use Replacements exist in both the tray and Settings; the app keeps them
 in step (`TrayIconController.SetWordToggles`, `SettingsWindow.SetWordToggles`) so saving an open
-window never undoes a tray toggle. Changing anything else saves and relaunches the app (`Startup/RelaunchCoordinator`);
+window never undoes a tray toggle; Discord Mode, in the tray only, is mirrored the same way
+(`SettingsWindow.SetDiscordMode`) since Save writes every setting. Changing anything else saves and relaunches the app (`Startup/RelaunchCoordinator`);
 the settings window's Save button turns into "Save & restart" when a change needs it
 (`SettingsFormLogic.RequiresRestart`).
 

@@ -21,10 +21,6 @@ internal sealed class SettingsViewModel
     private readonly GlossaryStore _glossaryStore;
     private readonly ReplacementsStore _replacementsStore;
 
-    // Discord mode is toggled from the tray, not this window; carry the current value through Save
-    // so a settings save doesn't reset it to false and lose it on the next launch.
-    private readonly bool _discordModeEnabled;
-
     // The settings as they were when the window opened — what the running app is using — so the
     // window can tell whether the user's edits need a restart to apply.
     private readonly AppSettings _saved;
@@ -40,7 +36,7 @@ internal sealed class SettingsViewModel
         PttKey = settings.PushToTalkKey;
         PasteHotkey = settings.PasteLastTranscriptChord;
         MouseButton = settings.PushToTalkTrigger.MouseButton;
-        _discordModeEnabled = settings.DiscordModeEnabled;
+        DiscordModeEnabled = settings.DiscordModeEnabled;
         GlossaryEnabled = settings.GlossaryEnabled;
         ReplacementsEnabled = settings.ReplacementsEnabled;
         SuggestReplacements = settings.SuggestReplacements;
@@ -55,6 +51,12 @@ internal sealed class SettingsViewModel
     /// keeps their additions alongside the form's (see <see cref="Sync.WordsSync.Reconcile"/>).
     /// </summary>
     public SharedWords? ArrivedWhileOpen { get; set; }
+
+    /// <summary>
+    /// Whether Discord mode is on. It's toggled from the tray, not this window: carried through Save, and
+    /// kept in step with a tray toggle made while the window is open, so saving doesn't undo it.
+    /// </summary>
+    public bool DiscordModeEnabled { get; set; }
 
     /// <summary>Whether the glossary is on: the Use glossary checkbox, kept in step with the tray.</summary>
     public bool GlossaryEnabled { get; set; }
@@ -246,7 +248,7 @@ internal sealed class SettingsViewModel
 
     private AppSettings BuildSettings() =>
         SettingsFormLogic.BuildSettings(
-            PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText,
+            PttKey, Model, MinClipText, ShowIndicator, AudioDevice, DiscordModeEnabled, CpuThreadsText,
             MouseButton, PasteHotkey, pasteHotkeyCleared: PasteHotkey is null, GlossaryEnabled, PlaySounds,
             SaveClips, StartWithWindows, CheckForUpdates, ReplacementsEnabled, SuggestReplacements)
         with { SyncServer = SyncServer };

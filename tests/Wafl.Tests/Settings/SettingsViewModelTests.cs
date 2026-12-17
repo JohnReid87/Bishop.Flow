@@ -163,6 +163,24 @@ public class SettingsViewModelTests : IDisposable
         _glossaryStore.Load().Terms.Should().Equal(new[] { "MediatR", "CQRS" });
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void TrySave_DiscordModeToggledInTheTrayWhileOpen_SavesTheToggle(bool atOpen, bool toggledTo)
+    {
+        var vm = new SettingsViewModel(
+            Settings() with { DiscordModeEnabled = atOpen }, _store, _glossaryStore, _replacementsStore);
+        SettingsSavedEventArgs? raised = null;
+        vm.SettingsSaved += (_, e) => raised = e;
+
+        vm.DiscordModeEnabled = toggledTo;
+        vm.TrySave().Should().BeTrue();
+
+        raised!.Settings.DiscordModeEnabled.Should().Be(toggledTo);
+        _store.Load().Value.DiscordModeEnabled.Should().Be(toggledTo);
+        raised.RequiresRestart.Should().BeFalse();
+    }
+
     [Fact]
     public void TrySave_StoreThrows_LogsReturnsFalseAndSuppressesEvent()
     {
