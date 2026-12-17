@@ -133,22 +133,7 @@ internal static class ReplacementsFormLogic
     /// the first of rows whose <c>Replace</c> matches another ignoring case and spacing (the one the
     /// replacer would use anyway).
     /// </summary>
-    internal static List<ReplacementRule> Parse(IEnumerable<ReplacementRule> rows)
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var rules = new List<ReplacementRule>();
-        foreach (ReplacementRule row in rows)
-        {
-            string replace = CollapseSpaces(row.Replace);
-            string with = row.With.Trim();
-            if (replace.Length > 0 && with.Length > 0 && seen.Add(replace))
-            {
-                rules.Add(new ReplacementRule(replace, with, row.Join));
-            }
-        }
-
-        return rules;
-    }
+    internal static List<ReplacementRule> Parse(IEnumerable<ReplacementRule> rows) => WordLists.CleanRules(rows);
 
     /// <summary>
     /// The status line under the table: whether replacements are off, how many are in use, and, so a
@@ -198,7 +183,4 @@ internal static class ReplacementsFormLogic
         : count == 0 ? "Nothing to suggest yet."
         : count == 1 ? "1 suggestion."
         : $"{count} suggestions.";
-
-    private static string CollapseSpaces(string text) =>
-        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }

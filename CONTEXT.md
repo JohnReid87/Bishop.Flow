@@ -39,7 +39,11 @@ stack, building from source, the architecture, conventions and the release proce
 The solution is `Wafl.slnx`: `src/Wafl/` (the app, organised by domain: `Audio`, `Input`,
 `Pipeline`, `Transcription`, `Injection`, `Settings`, `Tray`, `Overlay`, `Startup`,
 `Infrastructure`, `Clips`), `tests/Wafl.Tests/` (mirroring those folders) and `tools/Wafl.Bench/`
-(the speech benchmark).
+(the speech benchmark). `src/Wafl.Words/` is a plain `net10.0` library holding the glossary and
+replacements format (`ReplacementRule`, `SharedWords`, the cleaning in `WordLists`, and
+`WordsDocument`'s read, write, compare and merge), shared by the app and the sync server so the
+format can't drift; the app has `Wafl.Words` as a global using. `src/Wafl.Sync/` is the sync server
+(ASP.NET Core, Linux container) with its tests in `tests/Wafl.Sync.Tests/`; see Sync server below.
 
 ## Architecture
 
@@ -148,7 +152,7 @@ changing behaviour.
 ```powershell
 dotnet tool restore                      # slopwatch + Stryker (once per clone)
 dotnet build
-dotnet test                              # ~830 tests, a few seconds (+~11 s for the real-model test; the GPU one skips: the test process doesn't activate the GPU runtime)
+dotnet test                              # ~1,060 tests (app and sync server), a few seconds (+~11 s for the real-model test; the GPU one skips: the test process doesn't activate the GPU runtime)
 dotnet tool run slopwatch -- analyze     # must report 0 issues
 pwsh install.ps1                         # publish + install + launch, to try a change for real
 ```
@@ -427,3 +431,75 @@ The GPU model is configured with a CUDA options file the app writes beside it
 card reached 15.9 GB and some 120 s clips took 4–10 s instead of ~1 s.
 `arena_extend_strategy=kSameAsRequested` (also in `CudaOptions`) reduced it but didn't remove it;
 nothing was seen at 60 s, and hold-to-talk dictations rarely pass 30 s.
+
+## Sync server
+
+`src/Wafl.Sync` is a small ASP.NET Core minimal API (`SyncServer`) for keeping an account's glossary
+and replacements on a server: GitHub sign-in, and one words document per account with a version.
+The app doesn't use it yet.
+
+- **Signing in.** The app listens on a loopback port and opens `GET /signin?port=<n>&state=<s>` in
+  the browser; the server remembers the port and state and sends the browser to GitHub (an OAuth app
+  with no scopes: only the user's id and login are read). GitHub calls back to `GET /signin-github`,
+  which creates the account on first sign-in and redirects to
+  `http://127.0.0.1:<port>/callback?code=…&state=…`, or `error=denied` (declined on GitHub),
+  `error=github` (GitHub refused the code) or `error=full` (the user cap). The app swaps the one-time
+  code for its token at `POST /signin/token` (`{"code"}` → `{"token", "login"}`), so the token never
+  sits in the browser's history. Sign-ins in progress live in memory (`SignInFlow`: 10 minutes to
+  finish on GitHub, 2 to collect the code, each usable once).
+- **Words.** `GET /words` returns the document with its version as the ETag (`"3"`), or 204 with
+  `"0"` when nothing's been uploaded. `PUT /words` needs `If-Match` with the version it was based on
+  (428 without, 412 with the current ETag when it's stale), and a body `WordsDocument.Read` accepts
+  (400) within `WordsDocument.MaxBytes`, 256 KB (413). The server stores the document as sent; all
+  merging happens in the app.
+- **Account.** `POST /signout` revokes the token it's called with; `DELETE /account` deletes the user,
+  their words and every PC's token. `GET /health` checks the database.
+- **Storage.** Postgres, behind `ISyncStore`: `PostgresSyncStore` is plain Npgsql (three tables don't
+  need EF Core), creating its tables on startup if they aren't there. `users` (GitHub id, unique, and
+  login; created and last-seen times), `tokens` (SHA-256 of each token) and `words` (document and
+  version), deleting with the user. No email address or GitHub token is kept. An upload is one
+  `UPDATE … WHERE version = $n` (or an insert that does nothing on conflict), so of two based on the
+  same version only one lands; first sign-ins take an advisory lock so two at once can't both get
+  under the user cap.
+- **Limits.** `Sync:UserCap` accounts (default 100; sign-up is refused past it, existing accounts
+  sign in as before); 30 requests to the sign-in endpoints per address and 30 uploads per token, per
+  10 minutes.
+- **Settings.** The `Wafl` connection string, `GitHub:ClientId` and `GitHub:ClientSecret` (all
+  required) and `Sync:UserCap`; as environment variables, `ConnectionStrings__Wafl`,
+  `GitHub__ClientId` and so on.
+
+**Running it locally:** `dotnet run --project src/Wafl.Sync` listens on `http://localhost:5199`. The
+Development settings point it at a `wafl_dev` database on a local Postgres as `wafl_user`; create
+them, and put the password in user secrets (`dotnet user-secrets set ConnectionStrings:Wafl
+"Host=localhost;Database=wafl_dev;Username=wafl_user;Password=…"` in `src/Wafl.Sync`). Signing in
+needs a GitHub OAuth app of its own with callback `http://localhost:5199/signin-github`; its id and
+secret go in user secrets too (`GitHub:ClientId`, `GitHub:ClientSecret`).
+
+**Tests** host the server in memory (`SyncServerHost`) on `MemorySyncStore`, with a fake GitHub and
+clock, so `dotnet test` needs no database. `SyncStoreContract` holds both stores to the same
+behaviour, concurrent sign-ups and uploads included; its Postgres run is skipped unless
+`WAFL_SYNC_TEST_POSTGRES` holds a connection string (each test works in a schema of its own and
+drops it). Run it after changing `PostgresSyncStore`.
+
+### Hosting
+
+It runs at `https://wafl.fotm.io` on the Hetzner box that hosts FotM.IO, in the same Docker Compose
+project (`~/fotmio`) behind its Caddy, which terminates TLS, with its data in a `wafl` database
+(role `wafl_user`) on the `postgres` service FotM.IO and bishop.homes share. `deploy/` has the pieces
+set up by hand there: the compose service (`wafl-sync`, no published ports) with how to create the
+database, the Caddy site block, and the line `deploy-from-ci.sh` needs. That script is kept in
+bishop.homes' `deploy/`. The server trusts Caddy's `X-Forwarded-*` headers from any address (Caddy
+is the only way in), so the OAuth redirect URI is `https` and the rate limits see real addresses.
+
+- **Secrets** in `~/fotmio/.env`: `WAFL_DB_PASSWORD`, and the GitHub OAuth app's
+  `WAFL_GITHUB_CLIENT_ID` / `WAFL_GITHUB_CLIENT_SECRET` (callback `https://wafl.fotm.io/signin-github`).
+- **To deploy,** push a `sync-v*` tag (`git tag -a sync-v1 -m "Wafl sync 1"`, `git push Wafl sync-v1`).
+  `.github/workflows/sync.yml` runs the server's tests, pushes `ghcr.io/johnreid87/wafl-sync` (tagged
+  `latest` and the number) and runs the deploy over SSH with the repository's `SSH_PRIVATE_KEY`, a key
+  restricted on the server to `deploy-from-ci.sh wafl`, which pulls the image and restarts only
+  `wafl-sync`. `SSH_KNOWN_HOSTS`, `SSH_USER` and `SSH_HOST` as in FotM.IO. App releases (`v*` tags)
+  don't deploy the server.
+- **Removing a user by hand:** `docker compose exec postgres psql -U wafl_user -d wafl -c "DELETE
+  FROM users WHERE github_login = 'someone'"` takes their tokens and words too.
+- **Backups:** bishop.homes' `backup-databases.sh` dumps every database in the shared Postgres
+  nightly, `wafl` included.

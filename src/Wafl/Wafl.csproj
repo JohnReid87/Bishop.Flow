@@ -40,6 +40,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Wafl.Words\Wafl.Words.csproj" />
+    <Using Include="Wafl.Words" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="Assets\icon-dictation.ico" />
   </ItemGroup>
 

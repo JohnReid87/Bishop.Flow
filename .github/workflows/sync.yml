@@ -1,0 +1,95 @@
+# Builds the sync server (src/Wafl.Sync) when a sync tag (e.g. sync-v1) is pushed: runs its tests, pushes
+# the image to GHCR as ghcr.io/johnreid87/wafl-sync and deploys it to the Hetzner box. App releases are
+# v* tags and don't touch the server. See CONTEXT.md → Sync server.
+name: Sync server
+
+on:
+  push:
+    tags:
+      - 'sync-v*'
+
+env:
+  IMAGE: ghcr.io/johnreid87/wafl-sync
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # The test exe itself, not `dotnet test`, which reports only a count when a test fails.
+      - name: Test
+        run: |
+          dotnet build tests/Wafl.Sync.Tests --configuration Release
+          ./tests/Wafl.Sync.Tests/bin/Release/net10.0/Wafl.Sync.Tests
+
+  build-and-push:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest
+            type=match,pattern=sync-v(.*),group=1
+
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: src/Wafl.Sync/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    permissions:
+      packages: read
+
+    # The deploy key can only run ~/bin/deploy-from-ci.sh for this project on the server (a forced command in
+    # authorized_keys), and the server's host keys are pinned in SSH_KNOWN_HOSTS rather than trusted on first sight.
+    # The registry token and user go over stdin, so they never appear in a command line.
+    steps:
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy
+        env:
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s\n%s\n' "$REGISTRY_TOKEN" "$ACTOR" | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes \
+            -o HostKeyAlias=fotm-server -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST"

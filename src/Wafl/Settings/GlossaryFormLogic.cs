@@ -12,21 +12,7 @@ internal static class GlossaryFormLogic
     /// blanks, and removes case-insensitive duplicates while preserving the first occurrence's order and
     /// casing.
     /// </summary>
-    internal static List<string> Parse(string text)
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var terms = new List<string>();
-        foreach (string line in text.Split('\n'))
-        {
-            string trimmed = line.Trim();
-            if (trimmed.Length > 0 && seen.Add(trimmed))
-            {
-                terms.Add(trimmed);
-            }
-        }
-
-        return terms;
-    }
+    internal static List<string> Parse(string text) => WordLists.CleanTerms(text.Split('\n'));
 
     /// <summary>
     /// The status line under the glossary box: that it's off (the Use glossary checkbox is beside it),

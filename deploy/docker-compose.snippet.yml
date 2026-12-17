@@ -1,0 +1,30 @@
+# Add to ~/fotmio/docker-compose.yml on the Hetzner box, alongside app / homes / postgres / caddy, so Caddy
+# reaches it by name. Compose only forwards the variables it names, so add WAFL_DB_PASSWORD,
+# WAFL_GITHUB_CLIENT_ID and WAFL_GITHUB_CLIENT_SECRET (the GitHub OAuth app's) to ~/fotmio/.env too.
+# No published ports: Caddy is the only way in, which is why the server trusts its forwarded headers.
+# No data-protection keys volume: the server sets no cookies and issues its own tokens, so it never
+# uses ASP.NET's data protection.
+#
+# Once, before the first deploy, create its database and role in the shared Postgres (it creates its
+# own tables on startup), as the container's superuser and with the password from .env in place of
+# the placeholder:
+#   docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres'
+# and in psql:
+#   CREATE ROLE wafl_user LOGIN PASSWORD '<WAFL_DB_PASSWORD>';
+#   CREATE DATABASE wafl OWNER wafl_user;
+# backup-databases.sh (bishop.homes' deploy/) then dumps it nightly with the others.
+
+services:
+  wafl-sync:
+    image: wafl-sync:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Wafl: "Host=postgres;Database=wafl;Username=wafl_user;Password=${WAFL_DB_PASSWORD}"
+      GitHub__ClientId: ${WAFL_GITHUB_CLIENT_ID}
+      GitHub__ClientSecret: ${WAFL_GITHUB_CLIENT_SECRET}
+      # Sync__UserCap: "100"
+    expose:
+      - "8080"

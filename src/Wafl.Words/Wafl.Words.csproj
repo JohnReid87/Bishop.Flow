@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The glossary and replacements as the app saves, exports and syncs them, and as the sync server
+       checks them: shared so the wire format can't drift between the two. Plain net10.0, since the
+       app is WPF (net10.0-windows) and the server runs on Linux. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Copyright>Copyright (c) 2026 John Reid. MIT License.</Copyright>
+  </PropertyGroup>
+
+</Project>

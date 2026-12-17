@@ -1,11 +1,14 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Wafl/Wafl.csproj" />
+    <Project Path="src/Wafl.Sync/Wafl.Sync.csproj" />
+    <Project Path="src/Wafl.Words/Wafl.Words.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Wafl.Bench/Wafl.Bench.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Wafl.Sync.Tests/Wafl.Sync.Tests.csproj" />
     <Project Path="tests/Wafl.Tests/Wafl.Tests.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,6 @@
+# Add to ~/fotmio/Caddyfile, then `docker compose restart caddy` (restart, not reload).
+# Needs an A record for wafl.fotm.io at GoDaddy pointing at the server. Caddy fetches the certificate itself.
+
+wafl.fotm.io {
+    reverse_proxy wafl-sync:8080
+}

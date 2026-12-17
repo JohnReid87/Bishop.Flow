@@ -417,7 +417,7 @@ internal partial class SettingsWindow : Window
         PushFormIntoViewModel();
         try
         {
-            File.WriteAllText(dialog.FileName, WordsTransfer.Write(GlossaryFormLogic.Parse(GlossaryBox.Text), _vm.ReplacementRows));
+            File.WriteAllText(dialog.FileName, WordsDocument.Write(GlossaryFormLogic.Parse(GlossaryBox.Text), _vm.ReplacementRows));
             ShareHint.Text = $"Exported to {Path.GetFileName(dialog.FileName)}.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -445,7 +445,7 @@ internal partial class SettingsWindow : Window
         SharedWords? words;
         try
         {
-            words = WordsTransfer.Read(File.ReadAllText(dialog.FileName));
+            words = WordsDocument.Read(File.ReadAllText(dialog.FileName));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -460,7 +460,7 @@ internal partial class SettingsWindow : Window
         }
 
         PushFormIntoViewModel();
-        _pendingImport = WordsTransfer.Compare(words, GlossaryBox.Text, _vm.ReplacementRows);
+        _pendingImport = WordsDocument.Compare(words, GlossaryFormLogic.Parse(GlossaryBox.Text), _vm.ReplacementRows);
         ImportFileText.Text = $"In {Path.GetFileName(dialog.FileName)}. Choose what to import:";
         ImportGlossaryCheck.Content = WordsTransfer.DescribeGlossary(_pendingImport);
         ImportGlossaryCheck.IsEnabled = _pendingImport.NewTerms.Count > 0;
