@@ -2,7 +2,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Wafl.Infrastructure;
 using Wafl.Transcription;
-using Wafl.Tray;
+using Wafl.Status;
 
 namespace Wafl.Tests.Transcription;
 
@@ -113,7 +113,7 @@ public sealed class ParakeetRealModelTests : IDisposable
 
     private sealed class NullStatusReporter : IStatusReporter
     {
-        public void Report(TrayIconState state)
+        public void Report(AppStatus state)
         {
             // The tray icon isn't under test here.
         }

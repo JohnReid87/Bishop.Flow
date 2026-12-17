@@ -3,7 +3,7 @@ using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
 using Wafl.Infrastructure;
-using Wafl.Tray;
+using Wafl.Status;
 using NAudio.Wave;
 using Serilog;
 using SherpaOnnx;
@@ -187,7 +187,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
 
         if (!IsDownloaded(directory, _model))
         {
-            _status.Report(TrayIconState.Downloading);
+            _status.Report(AppStatus.Downloading);
             DownloadStarted?.Invoke(this, new ModelDownloadProgressEventArgs(_model.Id, 0, _model.SizeBytes));
             try
             {
@@ -196,7 +196,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             catch (Exception ex)
             {
                 Log.Error(ex, "Parakeet model download failed ({Model})", _model.Id);
-                _status.Report(TrayIconState.Idle);
+                _status.Report(AppStatus.Idle);
                 _backendResolved.TrySetException(ex);
                 ModelDownloadFailed?.Invoke(this, EventArgs.Empty);
                 return;
@@ -237,7 +237,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
                 }
             }
 
-            _status.Report(TrayIconState.Idle);
+            _status.Report(AppStatus.Idle);
             _backendResolved.TrySetException(ex);
             ModelLoadFailed?.Invoke(this, EventArgs.Empty);
             return;
@@ -248,7 +248,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         _backendResolved.TrySetResult(backend);
 
         _ready = true;
-        _status.Report(TrayIconState.Idle);
+        _status.Report(AppStatus.Idle);
         Log.Information("Parakeet model ready ({Model})", _model.Id);
         ModelReady?.Invoke(this, EventArgs.Empty);
     }
@@ -440,7 +440,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
             return null;
         }
 
-        _status.Report(TrayIconState.Processing);
+        _status.Report(AppStatus.Processing);
         try
         {
             return await Task.Run(() => RunTranscription(wav));
@@ -452,7 +452,7 @@ internal sealed class ParakeetTranscriptionService : ILocalTranscriptionService
         }
         finally
         {
-            _status.Report(TrayIconState.Idle);
+            _status.Report(AppStatus.Idle);
         }
     }
 

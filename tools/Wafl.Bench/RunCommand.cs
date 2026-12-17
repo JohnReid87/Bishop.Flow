@@ -4,7 +4,7 @@ using Wafl.Clips;
 using Wafl.Infrastructure;
 using Wafl.Words;
 using Wafl.Transcription;
-using Wafl.Tray;
+using Wafl.Status;
 
 namespace Wafl.Bench;
 
@@ -106,7 +106,7 @@ internal static class RunCommand
 
     private sealed class NoStatus : IStatusReporter
     {
-        public void Report(TrayIconState state)
+        public void Report(AppStatus state)
         {
             // The bench has no tray to update.
         }

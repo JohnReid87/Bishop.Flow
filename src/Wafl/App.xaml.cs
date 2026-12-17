@@ -8,6 +8,7 @@ using Wafl.Overlay;
 using Wafl.Pipeline;
 using Wafl.Settings;
 using Wafl.Startup;
+using Wafl.Status;
 using Wafl.Suggestions;
 using Wafl.Sync;
 using Wafl.Transcription;
@@ -111,8 +112,8 @@ internal partial class App : Application
     /// </summary>
     private string? _downloadingModelId;
 
-    /// <summary>The tray state machine; the dictation lifecycle drives transitions through this.</summary>
-    private TrayIconStateMachine TrayState { get; } = new();
+    /// <summary>What the app is doing: the services report to it, and the tray, indicator and sounds follow it.</summary>
+    private StatusMachine Status { get; } = new();
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -185,7 +186,7 @@ internal partial class App : Application
 
         BuildRecordingIndicator();
         // Read live, so the Settings toggle applies on the next recording without a restart.
-        _recordingCues = new RecordingCues(TrayState, new WindowsCuePlayer(), () => _settings.PlaySounds);
+        _recordingCues = new RecordingCues(Status, new WindowsCuePlayer(), () => _settings.PlaySounds);
         BuildDictationServices(paths);
         InstallPushToTalk();
         InstallPasteLastTranscriptHotkey();
@@ -355,7 +356,7 @@ internal partial class App : Application
     private void BuildTray()
     {
         _tray = new TrayIconController(
-            TrayState, _discordMode, _settings.GlossaryEnabled, _settings.ReplacementsEnabled,
+            Status, _discordMode, _settings.GlossaryEnabled, _settings.ReplacementsEnabled,
             _updates?.IsSupported ?? false);
         _tray.UpdatesRequested += OnUpdatesRequested;
         _tray.SettingsRequested += OnSettingsRequested;
@@ -377,7 +378,7 @@ internal partial class App : Application
     {
         if (_settings.ShowRecordingIndicator)
         {
-            _recordingIndicator = new RecordingIndicatorWindow(TrayState);
+            _recordingIndicator = new RecordingIndicatorWindow(Status);
         }
     }
 
@@ -401,7 +402,7 @@ internal partial class App : Application
             WindowsDictionary.Open);
         _suggestions.SuggestionAdded += OnSuggestionAdded;
         _services = AppBootstrapper.Build(
-            TrayState,
+            Status,
             paths,
             _settings,
             _words!.ActiveTerms,

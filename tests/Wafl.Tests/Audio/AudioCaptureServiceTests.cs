@@ -1,6 +1,6 @@
 using System.IO;
 using Wafl.Audio;
-using Wafl.Tray;
+using Wafl.Status;
 using NAudio.Wave;
 
 namespace Wafl.Tests.Audio;
@@ -34,7 +34,7 @@ public class AudioCaptureServiceTests
 
         unavailable.Should().BeTrue();
         factory.CreateCount.Should().Be(0);
-        status.Reported.Should().NotContain(TrayIconState.Recording);
+        status.Reported.Should().NotContain(AppStatus.Recording);
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public class AudioCaptureServiceTests
 
         factory.RequestedDeviceNumber.Should().Be(1); // "Mic B" is index 1
         device.Started.Should().BeTrue();
-        Assert.Single(status.Reported).Should().Be(TrayIconState.Recording);
+        Assert.Single(status.Reported).Should().Be(AppStatus.Recording);
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public class AudioCaptureServiceTests
 
         unavailable.Should().BeTrue();
         device.Disposed.Should().BeTrue();
-        status.Reported.Should().NotContain(TrayIconState.Recording);
+        status.Reported.Should().NotContain(AppStatus.Recording);
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class AudioCaptureServiceTests
         using var reader = new WaveFileReader(new MemoryStream(completed!));
         reader.Length.Should().Be(32000 + (2 * 6_400)); // padded with 200 ms of silence either side
         device.Disposed.Should().BeTrue();
-        status.Reported[^1].Should().Be(TrayIconState.Idle);
+        status.Reported[^1].Should().Be(AppStatus.Idle);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class AudioCaptureServiceTests
         device.CompleteRecording();
 
         raised.Should().BeFalse();
-        status.Reported[^1].Should().Be(TrayIconState.Idle);
+        status.Reported[^1].Should().Be(AppStatus.Idle);
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public class AudioCaptureServiceTests
         device.CompleteRecording(new InvalidOperationException("device fault"));
 
         raised.Should().BeFalse();
-        status.Reported[^1].Should().Be(TrayIconState.Idle);
+        status.Reported[^1].Should().Be(AppStatus.Idle);
     }
 
     [Fact]
@@ -219,7 +219,7 @@ public class AudioCaptureServiceTests
         // outcome (one cycle's bytes, one Idle per cycle), not on whether teardown called -=.
         using var reader = new WaveFileReader(new MemoryStream(completed!));
         reader.Length.Should().Be(32000 + (2 * 6_400));
-        status.Reported.Count(s => s == TrayIconState.Idle).Should().Be(2);
+        status.Reported.Count(s => s == AppStatus.Idle).Should().Be(2);
     }
 
     [Fact]
@@ -256,9 +256,9 @@ public class AudioCaptureServiceTests
 
     private sealed class RecordingStatusReporter : IStatusReporter
     {
-        public List<TrayIconState> Reported { get; } = [];
+        public List<AppStatus> Reported { get; } = [];
 
-        public void Report(TrayIconState state) => Reported.Add(state);
+        public void Report(AppStatus state) => Reported.Add(state);
     }
 
     [Fact]
@@ -348,7 +348,7 @@ public class AudioCaptureServiceTests
 
         completed.Should().BeFalse();
         silent.Should().Be(1);
-        status.Reported[^1].Should().Be(TrayIconState.Idle);
+        status.Reported[^1].Should().Be(AppStatus.Idle);
     }
 
     [Fact]
@@ -386,7 +386,7 @@ public class AudioCaptureServiceTests
         completed.Should().BeFalse();
         silent.Should().BeFalse();
         device.Disposed.Should().BeTrue();
-        status.Reported[^1].Should().Be(TrayIconState.Idle);
+        status.Reported[^1].Should().Be(AppStatus.Idle);
     }
 
     [Fact]

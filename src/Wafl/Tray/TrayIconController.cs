@@ -1,11 +1,12 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Windows.Media;
+using Wafl.Status;
 
 namespace Wafl.Tray;
 
 /// <summary>
 /// Owns the tray surface (<see cref="ITrayIconSurface"/>) and its context menu, and keeps the shown
-/// glyph in sync with a <see cref="TrayIconStateMachine"/>. The surface is UI-thread bound;
+/// glyph in sync with a <see cref="StatusMachine"/>. The surface is UI-thread bound;
 /// transitions can be raised from background threads (the PTT capture worker and the transcription task),
 /// so <see cref="OnStateChanged"/> marshals back onto the UI thread (via <see cref="ITrayIconSurface.Post"/>)
 /// before touching the glyph. The menu structure and the state→glyph logic live here so they can be
@@ -17,7 +18,7 @@ internal sealed class TrayIconController : IDisposable
     private const string DefaultToolTip = "Wafl";
 
     private readonly ITrayIconSurface _surface;
-    private readonly TrayIconStateMachine _stateMachine;
+    private readonly StatusMachine _stateMachine;
 
     // The current state's pre-built frames; the surface's animation tick cycles them to animate the
     // glyph (breathing ring / orbiting arc), mirroring the cursor overlay. A single-frame state is static.
@@ -66,14 +67,14 @@ internal sealed class TrayIconController : IDisposable
     // Excluded from coverage like the app's other WPF shell entry points (App.xaml.cs).
     [ExcludeFromCodeCoverage]
     public TrayIconController(
-        TrayIconStateMachine stateMachine, bool discordModeEnabled, bool glossaryEnabled, bool replacementsEnabled,
+        StatusMachine stateMachine, bool discordModeEnabled, bool glossaryEnabled, bool replacementsEnabled,
         bool updatesSupported)
         : this(stateMachine, discordModeEnabled, new WpfTrayIconSurface(), glossaryEnabled, updatesSupported, replacementsEnabled)
     {
     }
 
     internal TrayIconController(
-        TrayIconStateMachine stateMachine,
+        StatusMachine stateMachine,
         bool discordModeEnabled,
         ITrayIconSurface surface,
         bool glossaryEnabled = true,
@@ -261,7 +262,7 @@ internal sealed class TrayIconController : IDisposable
         }
     }
 
-    private void OnStateChanged(object? sender, TrayIconState state)
+    private void OnStateChanged(object? sender, AppStatus state)
     {
         // Capture (the PTT worker) and transcription drive transitions off the UI thread; the glyph
         // and the animation clock can only be touched on the thread that owns the surface, so marshal.
@@ -272,7 +273,7 @@ internal sealed class TrayIconController : IDisposable
     /// Loads the frames for <paramref name="state"/>, shows the first one, and starts or stops the
     /// animation depending on whether the state is animated. Must run on the UI thread.
     /// </summary>
-    private void ApplyState(TrayIconState state)
+    private void ApplyState(AppStatus state)
     {
         _frames = TrayIconImageFactory.CreateFrames(state, _surface.IsTaskbarLight);
         _frameIndex = 0;

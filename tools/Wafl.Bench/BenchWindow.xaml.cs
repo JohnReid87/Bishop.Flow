@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using Wafl.Clips;
 using Wafl.Infrastructure;
 using Wafl.Settings;
+using Wafl.Status;
 using Wafl.Tray;
 
 namespace Wafl.Bench;
@@ -32,7 +33,7 @@ internal partial class BenchWindow : Window
         _options = options;
 
         InitializeComponent();
-        Mark.Source = TrayIconImageFactory.CreateFrames(TrayIconState.Idle)[0];
+        Mark.Source = TrayIconImageFactory.CreateFrames(AppStatus.Idle)[0];
         UpdateSummary();
     }
 

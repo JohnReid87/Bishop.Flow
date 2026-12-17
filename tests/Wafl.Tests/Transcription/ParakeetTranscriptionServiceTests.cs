@@ -8,7 +8,7 @@ using Wafl.Infrastructure;
 using Wafl.Settings;
 using Wafl.Startup;
 using Wafl.Transcription;
-using Wafl.Tray;
+using Wafl.Status;
 
 namespace Wafl.Tests.Transcription;
 
@@ -126,7 +126,7 @@ public sealed class ParakeetTranscriptionServiceTests : IDisposable
         failed.Should().BeTrue();
         service.IsReady.Should().BeFalse();
         service.BackendDescription.IsFaulted.Should().BeTrue();
-        status.Reported.Should().StartWith(TrayIconState.Downloading).And.EndWith(TrayIconState.Idle);
+        status.Reported.Should().StartWith(AppStatus.Downloading).And.EndWith(AppStatus.Idle);
     }
 
     [Fact]
@@ -328,8 +328,8 @@ public sealed class ParakeetTranscriptionServiceTests : IDisposable
 
     private sealed class RecordingStatusReporter : IStatusReporter
     {
-        public List<TrayIconState> Reported { get; } = [];
+        public List<AppStatus> Reported { get; } = [];
 
-        public void Report(TrayIconState state) => Reported.Add(state);
+        public void Report(AppStatus state) => Reported.Add(state);
     }
 }

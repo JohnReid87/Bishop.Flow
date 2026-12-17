@@ -7,6 +7,7 @@ using System.Windows.Media;
 using Wafl.Clips;
 using Wafl.Infrastructure;
 using Wafl.Settings;
+using Wafl.Status;
 using Wafl.Transcription;
 using Wafl.Tray;
 
@@ -51,7 +52,7 @@ internal partial class ReviewWindow : Window
         _session = new ReviewSession(library, opinions.Any ? opinions : null, options.Disagreements);
 
         InitializeComponent();
-        Mark.Source = TrayIconImageFactory.CreateFrames(TrayIconState.Idle)[0];
+        Mark.Source = TrayIconImageFactory.CreateFrames(AppStatus.Idle)[0];
         HeardLabel.Text = $"WHAT THE MODEL HEARD · UNDER {options.Below}% SURE HIGHLIGHTED";
         ClipList.ItemsSource = _session.Items;
         PreviewKeyDown += OnPreviewKeyDown;

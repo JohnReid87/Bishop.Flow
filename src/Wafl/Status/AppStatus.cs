@@ -1,14 +1,15 @@
-namespace Wafl.Tray;
+namespace Wafl.Status;
 
 /// <summary>
-/// The visual states the tray icon can show, driven by <see cref="TrayIconStateMachine"/>.
+/// What the app is doing, as <see cref="StatusMachine"/> combines it from the services that report it.
+/// The tray icon, the recording indicator and the start/stop sounds each follow it.
 /// </summary>
 /// <remarks>
 /// Stays <c>public</c> (unlike its siblings, which are <c>internal</c>): it is a
 /// parameter type on public xUnit <c>[Theory]</c> methods in the test project, and
 /// a public method cannot expose an internal type (CS0051).
 /// </remarks>
-public enum TrayIconState
+public enum AppStatus
 {
     /// <summary>Nothing in progress (grey).</summary>
     Idle,

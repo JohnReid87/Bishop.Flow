@@ -4,14 +4,15 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Wafl.Status;
 using Wafl.Tray;
 
 namespace Wafl.Overlay;
 
 /// <summary>
 /// A click-through, never-activating overlay that shows a small pulsing dot near the mouse pointer
-/// while dictation is live. Driven by <see cref="TrayIconStateMachine.StateChanged"/>: red while
-/// <see cref="TrayIconState.Recording"/>, amber while <see cref="TrayIconState.Processing"/>, and
+/// while dictation is live. Driven by <see cref="StatusMachine.StateChanged"/>: red while
+/// <see cref="AppStatus.Recording"/>, amber while <see cref="AppStatus.Processing"/>, and
 /// hidden otherwise. While a recording has heard no speech yet (<see cref="SetNotHearing"/>), the dot
 /// and a still ring turn grey and a "can't hear you" label appears beside them. Styled <c>WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT</c> and
 /// shown with <c>ShowActivated=false</c> so it never steals focus from the dictation target — focus
@@ -38,7 +39,7 @@ internal partial class RecordingIndicatorWindow : Window
     // ~60Hz poll: at this cadence the dot stays glued to the cursor with no perceptible lag.
     private static readonly TimeSpan FollowInterval = TimeSpan.FromMilliseconds(16);
 
-    private readonly TrayIconStateMachine _stateMachine;
+    private readonly StatusMachine _stateMachine;
     // Animated directly via BeginAnimation on the target transform/element rather than through a
     // Storyboard: a Storyboard begun on the window does not resolve animations that target a child
     // transform (ScaleTransform/RotateTransform), so those motions silently never ran.
@@ -51,7 +52,7 @@ internal partial class RecordingIndicatorWindow : Window
     private bool _ringPulsing;
     private bool _spinning;
 
-    // The capture service's can't-hear-you flag, combined with the tray state on each render.
+    // The capture service's can't-hear-you flag, combined with the app status on each render.
     private bool _notHearing;
 
     // Logical width of the label, measured once on first show (its text never changes).
@@ -60,7 +61,7 @@ internal partial class RecordingIndicatorWindow : Window
     private Brush _greenBrush = Brushes.Transparent;
     private Brush _greyBrush = Brushes.Transparent;
 
-    internal RecordingIndicatorWindow(TrayIconStateMachine stateMachine)
+    internal RecordingIndicatorWindow(StatusMachine stateMachine)
     {
         _stateMachine = stateMachine;
 
@@ -88,7 +89,7 @@ internal partial class RecordingIndicatorWindow : Window
         _stateMachine.StateChanged += OnStateChanged;
     }
 
-    private void OnStateChanged(object? sender, TrayIconState state)
+    private void OnStateChanged(object? sender, AppStatus state)
     {
         // Transitions can be raised off the UI thread (transcription runs async), so marshal back.
         if (!Dispatcher.CheckAccess())
@@ -100,7 +101,7 @@ internal partial class RecordingIndicatorWindow : Window
         Render(state);
     }
 
-    private void Render(TrayIconState state) => Apply(OverlayMotion.For(state, _notHearing));
+    private void Render(AppStatus state) => Apply(OverlayMotion.For(state, _notHearing));
 
     /// <summary>
     /// Shows or clears the can't-hear-you warning. Raised from the capture thread, so marshalled back;
@@ -309,7 +310,7 @@ internal partial class RecordingIndicatorWindow : Window
     // orbit arc track the same signal green as the tray glyphs.
     private void PaintVisuals()
     {
-        Color green = TrayIconImageFactory.ColorFor(TrayIconState.Recording);
+        Color green = TrayIconImageFactory.ColorFor(AppStatus.Recording);
         Brush greenBrush = FreezeBrush(green);
         _greenBrush = greenBrush;
         _greyBrush = FreezeBrush(Color.FromRgb(0x9E, 0x9E, 0x9E));

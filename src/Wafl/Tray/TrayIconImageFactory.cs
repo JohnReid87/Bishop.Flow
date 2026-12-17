@@ -1,11 +1,12 @@
 using System;
 using System.Windows;
 using System.Windows.Media;
+using Wafl.Status;
 
 namespace Wafl.Tray;
 
 /// <summary>
-/// Maps a <see cref="TrayIconState"/> to the <see cref="ImageSource"/> shown in the tray.
+/// Maps a <see cref="AppStatus"/> to the <see cref="ImageSource"/> shown in the tray.
 /// Each state is drawn as a vector <see cref="DrawingGroup"/> on a 16x16 canvas — rings,
 /// discs, arcs and chevrons — so no binary asset files are needed and the glyphs stay crisp
 /// at any DPI. Animated states (Recording / Processing / Downloading) are pre-rendered as a
@@ -49,60 +50,60 @@ internal static class TrayIconImageFactory
     private static readonly IReadOnlyList<ImageSource> IdleOnLightTaskbar =
         [BrandMark(InkOnLightTaskbar, AccentOnLightTaskbar)];
 
-    private static readonly IReadOnlyDictionary<TrayIconState, StateProfile> Profiles =
-        new Dictionary<TrayIconState, StateProfile>
+    private static readonly IReadOnlyDictionary<AppStatus, StateProfile> Profiles =
+        new Dictionary<AppStatus, StateProfile>
         {
-            [TrayIconState.Idle] = IdleProfile,
+            [AppStatus.Idle] = IdleProfile,
 
             // Recording: the faint halo breathes around the solid disc — the tray echo of the
             // overlay's breathing ring (swell out + fade as it grows, then back).
-            [TrayIconState.Recording] = new(SignalGreen, 20, RecordingFrame),
+            [AppStatus.Recording] = new(SignalGreen, 20, RecordingFrame),
 
             // Processing: a green arc sweeping clockwise around a faint track ring.
-            [TrayIconState.Processing] = new(SignalGreen, 12, phase => CreateIcon(
+            [AppStatus.Processing] = new(SignalGreen, 12, phase => CreateIcon(
                 Ring(Centre, 6.2, ProcessingTrack, 1.5),
                 ArcStroke(Centre, 6.2, startDeg: -90 + 360 * phase, sweepDeg: 90, SignalGreen, 2.0))),
 
             // Downloading: a blue arc sweeping around a faint track ring, with the static download
             // chevron at the centre — per the design brief's animated downloading glyph.
-            [TrayIconState.Downloading] = new(SignalBlue, 14, phase => CreateIcon(
+            [AppStatus.Downloading] = new(SignalBlue, 14, phase => CreateIcon(
                 Ring(Centre, 6.2, DownloadingTrack, 1.5),
                 ArcStroke(Centre, 6.2, startDeg: -90 + 360 * phase, sweepDeg: 90, SignalBlue, 1.8),
                 Chevron(SignalBlue))),
         };
 
-    private static StateProfile ProfileFor(TrayIconState state) =>
+    private static StateProfile ProfileFor(AppStatus state) =>
         Profiles.TryGetValue(state, out var profile) ? profile : IdleProfile;
 
     // One frozen frame list per state, built once at class load. Glyph geometry never changes per
     // state, so the frames are reused across every transition rather than re-allocated.
-    private static readonly IReadOnlyDictionary<TrayIconState, IReadOnlyList<ImageSource>> Frames =
-        Enum.GetValues<TrayIconState>().ToDictionary(state => state, BuildFrames);
+    private static readonly IReadOnlyDictionary<AppStatus, IReadOnlyList<ImageSource>> Frames =
+        Enum.GetValues<AppStatus>().ToDictionary(state => state, BuildFrames);
 
     /// <summary>Returns the resting (first) frozen frame for <paramref name="state"/>.</summary>
-    public static ImageSource Create(TrayIconState state) =>
-        (Frames.TryGetValue(state, out var frames) ? frames : Frames[TrayIconState.Idle])[0];
+    public static ImageSource Create(AppStatus state) =>
+        (Frames.TryGetValue(state, out var frames) ? frames : Frames[AppStatus.Idle])[0];
 
     /// <summary>
     /// The ordered animation frames for <paramref name="state"/>. Idle returns a single static frame,
     /// inked for a light or dark taskbar; the active states return a cycle the caller advances on a
     /// timer at <see cref="FrameInterval"/>.
     /// </summary>
-    public static IReadOnlyList<ImageSource> CreateFrames(TrayIconState state, bool lightTaskbar = false)
+    public static IReadOnlyList<ImageSource> CreateFrames(AppStatus state, bool lightTaskbar = false)
     {
-        IReadOnlyList<ImageSource> frames = Frames.TryGetValue(state, out var found) ? found : Frames[TrayIconState.Idle];
-        return lightTaskbar && ReferenceEquals(frames, Frames[TrayIconState.Idle]) ? IdleOnLightTaskbar : frames;
+        IReadOnlyList<ImageSource> frames = Frames.TryGetValue(state, out var found) ? found : Frames[AppStatus.Idle];
+        return lightTaskbar && ReferenceEquals(frames, Frames[AppStatus.Idle]) ? IdleOnLightTaskbar : frames;
     }
 
     /// <summary>True when <paramref name="state"/> has more than one frame and so should be cycled.</summary>
-    public static bool IsAnimated(TrayIconState state) => FrameCountFor(state) > 1;
+    public static bool IsAnimated(AppStatus state) => FrameCountFor(state) > 1;
 
     /// <summary>The signal colour used for <paramref name="state"/> (also read by the cursor overlay dot).</summary>
-    public static Color ColorFor(TrayIconState state) => ProfileFor(state).Color;
+    public static Color ColorFor(AppStatus state) => ProfileFor(state).Color;
 
-    private static int FrameCountFor(TrayIconState state) => ProfileFor(state).FrameCount;
+    private static int FrameCountFor(AppStatus state) => ProfileFor(state).FrameCount;
 
-    private static IReadOnlyList<ImageSource> BuildFrames(TrayIconState state)
+    private static IReadOnlyList<ImageSource> BuildFrames(AppStatus state)
     {
         StateProfile profile = ProfileFor(state);
         int count = profile.FrameCount;

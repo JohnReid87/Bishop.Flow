@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using Wafl.Status;
 using Wafl.Tray;
 
 namespace Wafl.Tests.Tray;
@@ -8,11 +9,11 @@ namespace Wafl.Tests.Tray;
 public class TrayIconImageFactoryTests
 {
     [Theory]
-    [InlineData(TrayIconState.Idle, 0x9E, 0x9E, 0x9E)]
-    [InlineData(TrayIconState.Recording, 0x00, 0xFF, 0x41)]
-    [InlineData(TrayIconState.Processing, 0x00, 0xFF, 0x41)]
-    [InlineData(TrayIconState.Downloading, 0x3E, 0x9B, 0xFF)]
-    public void ColorFor_MapsEachStateToItsColour(TrayIconState state, byte r, byte g, byte b)
+    [InlineData(AppStatus.Idle, 0x9E, 0x9E, 0x9E)]
+    [InlineData(AppStatus.Recording, 0x00, 0xFF, 0x41)]
+    [InlineData(AppStatus.Processing, 0x00, 0xFF, 0x41)]
+    [InlineData(AppStatus.Downloading, 0x3E, 0x9B, 0xFF)]
+    public void ColorFor_MapsEachStateToItsColour(AppStatus state, byte r, byte g, byte b)
     {
         Color color = TrayIconImageFactory.ColorFor(state);
 
@@ -22,17 +23,17 @@ public class TrayIconImageFactoryTests
     [Fact]
     public void Create_ReturnsFrozenImage()
     {
-        ImageSource image = TrayIconImageFactory.Create(TrayIconState.Recording);
+        ImageSource image = TrayIconImageFactory.Create(AppStatus.Recording);
 
         image.IsFrozen.Should().BeTrue();
     }
 
     [Theory]
-    [InlineData(TrayIconState.Idle)]
-    [InlineData(TrayIconState.Recording)]
-    [InlineData(TrayIconState.Processing)]
-    [InlineData(TrayIconState.Downloading)]
-    public void Create_ReturnsTheSameCachedInstancePerState(TrayIconState state)
+    [InlineData(AppStatus.Idle)]
+    [InlineData(AppStatus.Recording)]
+    [InlineData(AppStatus.Processing)]
+    [InlineData(AppStatus.Downloading)]
+    public void Create_ReturnsTheSameCachedInstancePerState(AppStatus state)
     {
         ImageSource first = TrayIconImageFactory.Create(state);
         ImageSource second = TrayIconImageFactory.Create(state);
@@ -43,8 +44,8 @@ public class TrayIconImageFactoryTests
     [Fact]
     public void Create_ReturnsADistinctImagePerState()
     {
-        ImageSource idle = TrayIconImageFactory.Create(TrayIconState.Idle);
-        ImageSource recording = TrayIconImageFactory.Create(TrayIconState.Recording);
+        ImageSource idle = TrayIconImageFactory.Create(AppStatus.Idle);
+        ImageSource recording = TrayIconImageFactory.Create(AppStatus.Recording);
 
         recording.Should().NotBeSameAs(idle);
     }
@@ -52,17 +53,17 @@ public class TrayIconImageFactoryTests
     [Fact]
     public void Create_ReturnsTheFirstAnimationFrame()
     {
-        ImageSource resting = TrayIconImageFactory.Create(TrayIconState.Processing);
-        IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(TrayIconState.Processing);
+        ImageSource resting = TrayIconImageFactory.Create(AppStatus.Processing);
+        IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(AppStatus.Processing);
 
         resting.Should().BeSameAs(frames[0]);
     }
 
     [Theory]
-    [InlineData(TrayIconState.Recording)]
-    [InlineData(TrayIconState.Processing)]
-    [InlineData(TrayIconState.Downloading)]
-    public void CreateFrames_AnimatedStatesHaveMultipleFrozenFrames(TrayIconState state)
+    [InlineData(AppStatus.Recording)]
+    [InlineData(AppStatus.Processing)]
+    [InlineData(AppStatus.Downloading)]
+    public void CreateFrames_AnimatedStatesHaveMultipleFrozenFrames(AppStatus state)
     {
         IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(state);
 
@@ -74,17 +75,17 @@ public class TrayIconImageFactoryTests
     [Fact]
     public void CreateFrames_IdleIsASingleStaticFrame()
     {
-        IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(TrayIconState.Idle);
+        IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(AppStatus.Idle);
 
         frames.Should().ContainSingle();
-        TrayIconImageFactory.IsAnimated(TrayIconState.Idle).Should().BeFalse();
+        TrayIconImageFactory.IsAnimated(AppStatus.Idle).Should().BeFalse();
     }
 
     [Fact]
     public void CreateFrames_ReturnsTheSameCachedListPerState()
     {
-        IReadOnlyList<ImageSource> first = TrayIconImageFactory.CreateFrames(TrayIconState.Recording);
-        IReadOnlyList<ImageSource> second = TrayIconImageFactory.CreateFrames(TrayIconState.Recording);
+        IReadOnlyList<ImageSource> first = TrayIconImageFactory.CreateFrames(AppStatus.Recording);
+        IReadOnlyList<ImageSource> second = TrayIconImageFactory.CreateFrames(AppStatus.Recording);
 
         second.Should().BeSameAs(first);
     }
@@ -111,11 +112,11 @@ public class TrayIconImageFactoryTests
     private static Color FillColor(GeometryDrawing drawing) => ((SolidColorBrush)drawing.Brush).Color;
 
     [Theory]
-    [InlineData(TrayIconState.Idle)]
-    [InlineData(TrayIconState.Recording)]
-    [InlineData(TrayIconState.Processing)]
-    [InlineData(TrayIconState.Downloading)]
-    public void Create_FirstGlyphIsTheTransparent16x16Backdrop(TrayIconState state)
+    [InlineData(AppStatus.Idle)]
+    [InlineData(AppStatus.Recording)]
+    [InlineData(AppStatus.Processing)]
+    [InlineData(AppStatus.Downloading)]
+    public void Create_FirstGlyphIsTheTransparent16x16Backdrop(AppStatus state)
     {
         GeometryDrawing backdrop = Glyphs(TrayIconImageFactory.Create(state))[0];
 
@@ -129,7 +130,7 @@ public class TrayIconImageFactoryTests
     [InlineData(true, 0x1F, 0x00, 0xA8, 0x2B)]  // light taskbar: dark ink, deeper green
     public void Idle_IsTheBrandMark_InkedForTheTaskbar(bool lightTaskbar, byte ink, byte arcR, byte arcG, byte arcB)
     {
-        IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(TrayIconState.Idle, lightTaskbar);
+        IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(AppStatus.Idle, lightTaskbar);
         IReadOnlyList<GeometryDrawing> glyphs = Glyphs(frames.Should().ContainSingle().Subject);
 
         // Backdrop, the "w", and its last arm in green, lifted off to the right.
@@ -144,10 +145,10 @@ public class TrayIconImageFactoryTests
     [Fact]
     public void CreateFrames_ALightTaskbarOnlyChangesTheIdleGlyph()
     {
-        TrayIconImageFactory.CreateFrames(TrayIconState.Recording, lightTaskbar: true)
-            .Should().BeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Recording));
-        TrayIconImageFactory.CreateFrames(TrayIconState.Idle, lightTaskbar: true)
-            .Should().NotBeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Idle));
+        TrayIconImageFactory.CreateFrames(AppStatus.Recording, lightTaskbar: true)
+            .Should().BeSameAs(TrayIconImageFactory.CreateFrames(AppStatus.Recording));
+        TrayIconImageFactory.CreateFrames(AppStatus.Idle, lightTaskbar: true)
+            .Should().NotBeSameAs(TrayIconImageFactory.CreateFrames(AppStatus.Idle));
     }
 
     [Theory]
@@ -159,7 +160,7 @@ public class TrayIconImageFactoryTests
     [InlineData(10, 7.3, 0x20)]
     public void Recording_HaloBreathesOutAndFadesAcrossTheCycle(int frame, double haloRadius, byte haloAlpha)
     {
-        IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.CreateFrames(TrayIconState.Recording)[frame]);
+        IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.CreateFrames(AppStatus.Recording)[frame]);
 
         glyphs.Count.Should().Be(3);
 
@@ -187,7 +188,7 @@ public class TrayIconImageFactoryTests
     [InlineData(6, 8.0, 14.2)]
     public void Processing_ArcStartSweepsClockwiseWithThePhase(int frame, double startX, double startY)
     {
-        IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.CreateFrames(TrayIconState.Processing)[frame]);
+        IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.CreateFrames(AppStatus.Processing)[frame]);
 
         glyphs.Count.Should().Be(3);
         Point start = Figure(glyphs[2]).StartPoint;
@@ -198,7 +199,7 @@ public class TrayIconImageFactoryTests
     [Fact]
     public void Processing_HasAFaintGreenTrackRingUnderAGreenArc()
     {
-        IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.Create(TrayIconState.Processing));
+        IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.Create(AppStatus.Processing));
 
         GeometryDrawing track = glyphs[1];
         PenColor(track).Should().Be(Color.FromArgb(0x29, 0x00, 0xFF, 0x41));
@@ -211,9 +212,9 @@ public class TrayIconImageFactoryTests
     }
 
     [Theory]
-    [InlineData(TrayIconState.Processing)]
-    [InlineData(TrayIconState.Downloading)]
-    public void AnimatedArc_IsStrokedWithRoundLineCaps(TrayIconState state)
+    [InlineData(AppStatus.Processing)]
+    [InlineData(AppStatus.Downloading)]
+    public void AnimatedArc_IsStrokedWithRoundLineCaps(AppStatus state)
     {
         Pen pen = Glyphs(TrayIconImageFactory.Create(state))[2].Pen;
 
@@ -230,7 +231,7 @@ public class TrayIconImageFactoryTests
     [InlineData(7, 8.0, 14.2)]
     public void Downloading_ArcStartSweepsWithThePhase(int frame, double startX, double startY)
     {
-        IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.CreateFrames(TrayIconState.Downloading)[frame]);
+        IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.CreateFrames(AppStatus.Downloading)[frame]);
 
         glyphs.Count.Should().Be(4);
         Point start = Figure(glyphs[2]).StartPoint;
@@ -241,7 +242,7 @@ public class TrayIconImageFactoryTests
     [Fact]
     public void Downloading_HasBlueTrackAndArc()
     {
-        IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.Create(TrayIconState.Downloading));
+        IReadOnlyList<GeometryDrawing> glyphs = Glyphs(TrayIconImageFactory.Create(AppStatus.Downloading));
 
         glyphs.Count.Should().Be(4);
 
@@ -257,7 +258,7 @@ public class TrayIconImageFactoryTests
     [Fact]
     public void Downloading_CentreChevronIsAnOpenBlueVWithRoundJoins()
     {
-        GeometryDrawing chevron = Glyphs(TrayIconImageFactory.Create(TrayIconState.Downloading))[3];
+        GeometryDrawing chevron = Glyphs(TrayIconImageFactory.Create(AppStatus.Downloading))[3];
 
         chevron.Brush.Should().BeNull();
         PenColor(chevron).Should().Be(Color.FromRgb(0x3E, 0x9B, 0xFF));

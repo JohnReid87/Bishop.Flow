@@ -42,7 +42,7 @@ stack, building from source, the architecture, conventions and the release proce
   with AwesomeAssertions.
 
 The solution is `Wafl.slnx`: `src/Wafl/` (the app, organised by domain: `Audio`, `Input`,
-`Pipeline`, `Transcription`, `Injection`, `Words`, `Settings`, `Tray`, `Overlay`, `Startup`,
+`Pipeline`, `Transcription`, `Injection`, `Words`, `Settings`, `Status`, `Tray`, `Overlay`, `Startup`,
 `Infrastructure`, `Clips`, `Suggestions`, `Sync`), `tests/Wafl.Tests/` (mirroring those folders) and `tools/Wafl.Bench/`
 (the speech benchmark). `src/Wafl.Words/` is a plain `net10.0` library holding the glossary and
 replacements format (`ReplacementRule`, `SharedWords`, the cleaning in `WordLists`, and
@@ -119,9 +119,10 @@ One dictation, end to end:
    `DictationSpacing` prefixes a space when a dictation continues the last one (same window,
    within 60 s, no other key or click — the PTT hook's `OtherInput` event resets it).
 
-Around it: `Tray/` (icon state machine, menu, balloons — each service reports through its own
-`TrayIconStateMachine.CreateSource()` and the highest-priority state wins, so an overlapping
-recording isn't hidden by a transcription going idle), `Overlay/` (the pulsing recording dot at
+Around it: `Status/` (what the app is doing, `AppStatus` — each service reports through its own
+`StatusMachine.CreateSource()` and the highest-priority status wins, so an overlapping recording
+isn't hidden by a transcription going idle; the tray icon, the recording indicator and the sounds
+follow it), `Tray/` (icon, menu, balloons), `Overlay/` (the pulsing recording dot at
 the cursor), `Words/` (the glossary and replacements: their files and stores, the Words tab's form
 logic, `TranscriptReplacer`, and `WordsService`, which holds the words in use and is the one place
 they change — a Settings save, the tray's Use Glossary toggle, or a sync — applying each change the
@@ -140,7 +141,7 @@ Settings live in `AppSettings` (the `settings.json` keys are its property names;
 names each by its label in the Settings window). They are read once at startup, with these live
 exceptions: clip saving and replacements (read on each dictation),
 the microphone (read on each press), the sync server (read when signing in),
-the start/stop sounds (`Audio/RecordingCues`, which follows the tray's Recording state and plays
+the start/stop sounds (`Audio/RecordingCues`, which follows the Recording status and plays
 `%WINDIR%\Media\Speech On/Off.wav` through `WindowsCuePlayer`), and the glossary, which `WordsService` swaps into the running model through `IGlossaryModel.SetGlossaryAsync`
 (Parakeet builds a new recognizer in a few seconds and swaps it in while the old one keeps
 serving). The tray's Use Glossary toggle and the Words tab (its terms and Use glossary checkbox)

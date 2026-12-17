@@ -7,7 +7,7 @@ using Wafl.Settings;
 using Wafl.Words;
 using Wafl.Suggestions;
 using Wafl.Transcription;
-using Wafl.Tray;
+using Wafl.Status;
 
 namespace Wafl.Startup;
 
@@ -22,15 +22,15 @@ internal static class AppBootstrapper
 {
     /// <summary>
     /// Constructs the concrete dictation service graph from loaded configuration. The
-    /// <paramref name="trayState"/> machine and <paramref name="injector"/> are supplied by the host
+    /// <paramref name="status"/> machine and <paramref name="injector"/> are supplied by the host
     /// so the WPF-bound pieces (dispatcher-backed text injection) stay out of the composition root.
     /// The delegates are read live on each use so a tray toggle, a settings save, or a change of
     /// foreground window all take effect on the next dictation without a restart.
-    /// Capture and transcription each report through their own tray source, so a recording that
+    /// Capture and transcription each report through their own status source, so a recording that
     /// overlaps the previous clip's transcription still shows as recording.
     /// </summary>
     public static AppServices Build(
-        TrayIconStateMachine trayState,
+        StatusMachine status,
         AppPaths paths,
         AppSettings settings,
         IReadOnlyList<string> glossaryTerms,
@@ -45,7 +45,7 @@ internal static class AppBootstrapper
     {
         // Reads the saved device fresh on each Start so a device change applies on the next recording.
         var capture = new AudioCaptureService(
-            trayState.CreateSource(),
+            status.CreateSource(),
             TimeSpan.FromMilliseconds(Math.Max(0, settings.MinimumClipDurationMs)),
             audioDeviceProvider);
 
@@ -56,7 +56,7 @@ internal static class AppBootstrapper
         // A glossary switched off loads as no terms (Parakeet then decodes greedily); switching it on
         // swaps them in live.
         ILocalTranscriptionService transcription = CreateTranscription(
-            trayState.CreateSource(), paths, settings, glossaryTerms, inferenceThreads);
+            status.CreateSource(), paths, settings, glossaryTerms, inferenceThreads);
 
         var clips = new ClipLibrary(paths.ClipsDirectory);
         var clipRecorder = new ClipRecorder(

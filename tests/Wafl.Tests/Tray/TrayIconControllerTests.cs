@@ -1,4 +1,5 @@
 using System.Windows.Media;
+using Wafl.Status;
 using Wafl.Tray;
 
 namespace Wafl.Tests.Tray;
@@ -85,7 +86,7 @@ public class TrayIconControllerTests
     public void Status_FollowsTheDownloadAndTheModelOutcome()
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
 
         controller.SetConnecting("parakeet-unified-gpu");
         surface.Status.Should().Be("Downloading the speech model…");
@@ -104,12 +105,12 @@ public class TrayIconControllerTests
     public void TaskbarThemeChange_RedrawsTheIdleGlyphForTheNewTheme()
     {
         var surface = new FakeTrayIconSurface();
-        using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
-        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Idle)[0]);
+        using var _ = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
+        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(AppStatus.Idle)[0]);
 
         surface.SwitchTaskbarTheme(light: true);
 
-        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Idle, lightTaskbar: true)[0]);
+        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(AppStatus.Idle, lightTaskbar: true)[0]);
     }
 
     [Theory]
@@ -157,7 +158,7 @@ public class TrayIconControllerTests
     {
         var surface = new FakeTrayIconSurface();
 
-        using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: true, surface);
+        using var _ = new TrayIconController(new StatusMachine(), discordModeEnabled: true, surface);
 
         surface.Menu.Should().NotBeNull();
         surface.Menu!.Count.Should().Be(13);
@@ -170,7 +171,7 @@ public class TrayIconControllerTests
     public void Click_Settings_RaisesSettingsRequested()
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
         bool raised = false;
         controller.SettingsRequested += (_, _) => raised = true;
 
@@ -194,7 +195,7 @@ public class TrayIconControllerTests
     {
         var surface = new FakeTrayIconSurface();
         using var controller = new TrayIconController(
-            new TrayIconStateMachine(), discordModeEnabled: false, surface, updatesSupported: true);
+            new StatusMachine(), discordModeEnabled: false, surface, updatesSupported: true);
         int requests = 0;
         controller.UpdatesRequested += (_, _) => requests++;
 
@@ -209,7 +210,7 @@ public class TrayIconControllerTests
     public void Click_OpenLogsFolder_RaisesOpenLogsFolderRequested()
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
         bool raised = false;
         controller.OpenLogsFolderRequested += (_, _) => raised = true;
 
@@ -222,7 +223,7 @@ public class TrayIconControllerTests
     public void Click_Quit_RaisesQuitRequested()
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
         bool raised = false;
         controller.QuitRequested += (_, _) => raised = true;
 
@@ -237,7 +238,7 @@ public class TrayIconControllerTests
     public void Click_DiscordMode_RaisesToggledWithNewCheckedState(bool newChecked)
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
         bool? reported = null;
         controller.DiscordModeToggled += (_, isChecked) => reported = isChecked;
 
@@ -264,7 +265,7 @@ public class TrayIconControllerTests
     public void Click_Glossary_RaisesToggledWithNewCheckedState(bool newChecked)
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
         bool? reported = null;
         controller.GlossaryToggled += (_, isChecked) => reported = isChecked;
 
@@ -279,7 +280,7 @@ public class TrayIconControllerTests
     public void Click_Replacements_RaisesToggledWithNewCheckedState(bool newChecked)
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
         bool? reported = null;
         controller.ReplacementsToggled += (_, isChecked) => reported = isChecked;
 
@@ -303,7 +304,7 @@ public class TrayIconControllerTests
     public void SetWordToggles_TicksBothItemsToMatchSettings()
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
 
         controller.SetWordToggles(glossaryEnabled: false, replacementsEnabled: true);
 
@@ -317,7 +318,7 @@ public class TrayIconControllerTests
     public void Click_VerboseLogging_RaisesToggledWithNewCheckedState(bool newChecked)
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
         bool? reported = null;
         controller.VerboseLoggingToggled += (_, isChecked) => reported = isChecked;
 
@@ -330,7 +331,7 @@ public class TrayIconControllerTests
     public void Click_CopyLastTranscription_RaisesCopyRequested()
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
         bool raised = false;
         controller.CopyLastTranscriptionRequested += (_, _) => raised = true;
 
@@ -343,7 +344,7 @@ public class TrayIconControllerTests
     public void Click_AddReplacement_RaisesAddReplacementRequested()
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
         bool raised = false;
         controller.AddReplacementRequested += (_, _) => raised = true;
 
@@ -356,7 +357,7 @@ public class TrayIconControllerTests
     public void EnableLastTranscriptionItems_EnablesBothItemsOnTheSurface()
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
 
         controller.EnableLastTranscriptionItems();
 
@@ -371,9 +372,9 @@ public class TrayIconControllerTests
     {
         var surface = new FakeTrayIconSurface();
 
-        using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var _ = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
 
-        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Idle)[0]);
+        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(AppStatus.Idle)[0]);
         surface.AnimationRunning.Should().BeFalse();
     }
 
@@ -382,7 +383,7 @@ public class TrayIconControllerTests
     {
         var surface = new FakeTrayIconSurface();
 
-        using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var _ = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
 
         surface.ToolTip.Should().Be("Wafl");
     }
@@ -391,12 +392,12 @@ public class TrayIconControllerTests
     public void StateChange_ToAnimatedState_ShowsFirstFrameAndStartsAnimation()
     {
         var surface = new FakeTrayIconSurface();
-        var machine = new TrayIconStateMachine();
+        var machine = new StatusMachine();
         using var _ = new TrayIconController(machine, discordModeEnabled: false, surface);
 
-        machine.TransitionTo(TrayIconState.Recording);
+        machine.TransitionTo(AppStatus.Recording);
 
-        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Recording)[0]);
+        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(AppStatus.Recording)[0]);
         surface.AnimationRunning.Should().BeTrue();
     }
 
@@ -404,13 +405,13 @@ public class TrayIconControllerTests
     public void StateChange_BackToIdle_StopsAnimation()
     {
         var surface = new FakeTrayIconSurface();
-        var machine = new TrayIconStateMachine();
+        var machine = new StatusMachine();
         using var _ = new TrayIconController(machine, discordModeEnabled: false, surface);
-        machine.TransitionTo(TrayIconState.Recording);
+        machine.TransitionTo(AppStatus.Recording);
 
-        machine.TransitionTo(TrayIconState.Idle);
+        machine.TransitionTo(AppStatus.Idle);
 
-        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(TrayIconState.Idle)[0]);
+        surface.Icon.Should().BeSameAs(TrayIconImageFactory.CreateFrames(AppStatus.Idle)[0]);
         surface.AnimationRunning.Should().BeFalse();
     }
 
@@ -418,10 +419,10 @@ public class TrayIconControllerTests
     public void AnimationTick_AdvancesToTheNextFrame()
     {
         var surface = new FakeTrayIconSurface();
-        var machine = new TrayIconStateMachine();
+        var machine = new StatusMachine();
         using var _ = new TrayIconController(machine, discordModeEnabled: false, surface);
-        machine.TransitionTo(TrayIconState.Recording);
-        IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(TrayIconState.Recording);
+        machine.TransitionTo(AppStatus.Recording);
+        IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(AppStatus.Recording);
 
         surface.Tick();
 
@@ -432,10 +433,10 @@ public class TrayIconControllerTests
     public void AnimationTick_WrapsAroundAtTheEndOfTheCycle()
     {
         var surface = new FakeTrayIconSurface();
-        var machine = new TrayIconStateMachine();
+        var machine = new StatusMachine();
         using var _ = new TrayIconController(machine, discordModeEnabled: false, surface);
-        machine.TransitionTo(TrayIconState.Recording);
-        IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(TrayIconState.Recording);
+        machine.TransitionTo(AppStatus.Recording);
+        IReadOnlyList<ImageSource> frames = TrayIconImageFactory.CreateFrames(AppStatus.Recording);
 
         // A full cycle of ticks returns to the first frame.
         for (int i = 0; i < frames.Count; i++)
@@ -451,7 +452,7 @@ public class TrayIconControllerTests
     {
         var surface = new FakeTrayIconSurface();
         // Idle is a single static frame; a stale tick must not index past the single frame.
-        using var _ = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var _ = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
         ImageSource idle = surface.Icon!;
 
         surface.Tick();
@@ -466,7 +467,7 @@ public class TrayIconControllerTests
     public void SetConnecting_PutsTheConnectingTooltipOnTheSurface()
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
 
         controller.SetConnecting("small.en");
 
@@ -477,7 +478,7 @@ public class TrayIconControllerTests
     public void SetDownloadProgress_PutsTheProgressTooltipOnTheSurface()
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
 
         controller.SetDownloadProgress("small.en", 142_000_000, 466_000_000);
 
@@ -488,7 +489,7 @@ public class TrayIconControllerTests
     public void ClearDownloadProgress_RestoresTheDefaultTooltip()
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
         controller.SetConnecting("small.en");
 
         controller.ClearDownloadProgress();
@@ -500,7 +501,7 @@ public class TrayIconControllerTests
     public void ShowBalloon_DelegatesToTheSurface()
     {
         var surface = new FakeTrayIconSurface();
-        using var controller = new TrayIconController(new TrayIconStateMachine(), discordModeEnabled: false, surface);
+        using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
 
         controller.ShowBalloon("Wafl", "Ready");
 
@@ -513,9 +514,9 @@ public class TrayIconControllerTests
     public void Dispose_DisposesTheSurfaceAndStopsAnimation()
     {
         var surface = new FakeTrayIconSurface();
-        var machine = new TrayIconStateMachine();
+        var machine = new StatusMachine();
         var controller = new TrayIconController(machine, discordModeEnabled: false, surface);
-        machine.TransitionTo(TrayIconState.Recording);
+        machine.TransitionTo(AppStatus.Recording);
 
         controller.Dispose();
 
@@ -527,13 +528,13 @@ public class TrayIconControllerTests
     public void Dispose_UnsubscribesFromTheStateMachine()
     {
         var surface = new FakeTrayIconSurface();
-        var machine = new TrayIconStateMachine();
+        var machine = new StatusMachine();
         var controller = new TrayIconController(machine, discordModeEnabled: false, surface);
         controller.Dispose();
         ImageSource afterDispose = surface.Icon!;
 
         // A transition after disposal must not touch the (disposed) surface.
-        machine.TransitionTo(TrayIconState.Recording);
+        machine.TransitionTo(AppStatus.Recording);
 
         surface.Icon.Should().BeSameAs(afterDispose);
     }
@@ -542,9 +543,9 @@ public class TrayIconControllerTests
     public void Dispose_UnsubscribesFromTheSurface()
     {
         var surface = new FakeTrayIconSurface();
-        var machine = new TrayIconStateMachine();
+        var machine = new StatusMachine();
         var controller = new TrayIconController(machine, discordModeEnabled: false, surface);
-        machine.TransitionTo(TrayIconState.Recording);
+        machine.TransitionTo(AppStatus.Recording);
         bool settingsRaised = false;
         controller.SettingsRequested += (_, _) => settingsRaised = true;
 

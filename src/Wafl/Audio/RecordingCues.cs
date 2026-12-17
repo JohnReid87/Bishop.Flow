@@ -1,4 +1,4 @@
-using Wafl.Tray;
+using Wafl.Status;
 
 namespace Wafl.Audio;
 
@@ -13,8 +13,8 @@ internal interface ICuePlayer : IDisposable
 }
 
 /// <summary>
-/// Plays a sound when recording starts and another when it stops, driven by the tray state: entering
-/// <see cref="TrayIconState.Recording"/> is the start, leaving it the stop. That state is only reported
+/// Plays a sound when recording starts and another when it stops, driven by the app status: entering
+/// <see cref="AppStatus.Recording"/> is the start, leaving it the stop. That state is only reported
 /// once the microphone has actually opened, so the start sound means "speak now", and a press that
 /// fails to open the mic stays silent.
 /// </summary>
@@ -27,26 +27,26 @@ internal interface ICuePlayer : IDisposable
 /// </remarks>
 internal sealed class RecordingCues : IDisposable
 {
-    private readonly TrayIconStateMachine _state;
+    private readonly StatusMachine _state;
     private readonly ICuePlayer _player;
     private readonly Func<bool> _enabled;
     private bool _recording;
 
     /// <param name="enabled">Read on every transition, so the Settings toggle applies live.</param>
-    public RecordingCues(TrayIconStateMachine state, ICuePlayer player, Func<bool> enabled)
+    public RecordingCues(StatusMachine state, ICuePlayer player, Func<bool> enabled)
     {
         _state = state;
         _player = player;
         _enabled = enabled;
-        _recording = state.Current == TrayIconState.Recording;
+        _recording = state.Current == AppStatus.Recording;
         _state.StateChanged += OnStateChanged;
     }
 
     // Raised under the state machine's lock, on whichever thread reported (usually capture). Both
     // player calls are asynchronous, so this returns at once.
-    private void OnStateChanged(object? sender, TrayIconState state)
+    private void OnStateChanged(object? sender, AppStatus state)
     {
-        bool recording = state == TrayIconState.Recording;
+        bool recording = state == AppStatus.Recording;
         if (recording == _recording)
         {
             return;

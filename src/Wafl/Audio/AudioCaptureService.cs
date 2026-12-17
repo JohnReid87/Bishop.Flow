@@ -1,5 +1,5 @@
 using System.IO;
-using Wafl.Tray;
+using Wafl.Status;
 using NAudio.Wave;
 using Serilog;
 
@@ -9,8 +9,8 @@ namespace Wafl.Audio;
 /// Captures the microphone between a push-to-talk press and release in the speech model's native
 /// format (16 kHz, mono, 16-bit PCM), buffers it, and on release builds an in-memory WAV and
 /// raises <see cref="CaptureCompleted"/>. Keeping the clip in memory avoids a disk round-trip
-/// on the latency-sensitive path. Recording drives the tray icon to
-/// <see cref="TrayIconState.Recording"/> and back to <see cref="TrayIconState.Idle"/>.
+/// on the latency-sensitive path. It reports <see cref="AppStatus.Recording"/> while recording and
+/// <see cref="AppStatus.Idle"/> after.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -182,7 +182,7 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
             return;
         }
 
-        _status.Report(TrayIconState.Recording);
+        _status.Report(AppStatus.Recording);
         Log.Information("Recording started");
     }
 
@@ -274,7 +274,7 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
         byte[] pcm = _buffer is { } buffer ? buffer.ToArray() : [];
         SetNotHearing(false);
         TeardownRecorder();
-        _status.Report(TrayIconState.Idle);
+        _status.Report(AppStatus.Idle);
 
         if (_cancelled)
         {

@@ -1,5 +1,5 @@
 using Wafl.Overlay;
-using Wafl.Tray;
+using Wafl.Status;
 
 namespace Wafl.Tests.Overlay;
 
@@ -8,7 +8,7 @@ public class OverlayMotionTests
     [Fact]
     public void For_Recording_ShowsDotAndBreathesRingOnly()
     {
-        OverlayMotion motion = OverlayMotion.For(TrayIconState.Recording);
+        OverlayMotion motion = OverlayMotion.For(AppStatus.Recording);
 
         motion.ShowDot.Should().BeTrue();
         motion.BreatheRing.Should().BeTrue();
@@ -18,7 +18,7 @@ public class OverlayMotionTests
     [Fact]
     public void For_Processing_ShowsDotAndSpinsArcOnly()
     {
-        OverlayMotion motion = OverlayMotion.For(TrayIconState.Processing);
+        OverlayMotion motion = OverlayMotion.For(AppStatus.Processing);
 
         motion.ShowDot.Should().BeTrue();
         motion.BreatheRing.Should().BeFalse();
@@ -26,9 +26,9 @@ public class OverlayMotionTests
     }
 
     [Theory]
-    [InlineData(TrayIconState.Idle)]
-    [InlineData(TrayIconState.Downloading)]
-    public void For_NonActiveStates_HideEverything(TrayIconState state)
+    [InlineData(AppStatus.Idle)]
+    [InlineData(AppStatus.Downloading)]
+    public void For_NonActiveStates_HideEverything(AppStatus state)
     {
         OverlayMotion motion = OverlayMotion.For(state);
 
@@ -41,7 +41,7 @@ public class OverlayMotionTests
     public void For_UnknownState_HidesEverything()
     {
         // Defends the switch's default arm against a future enum member.
-        OverlayMotion motion = OverlayMotion.For((TrayIconState)999);
+        OverlayMotion motion = OverlayMotion.For((AppStatus)999);
 
         motion.Should().Be(new OverlayMotion(ShowDot: false, BreatheRing: false, SpinArc: false));
     }
@@ -50,7 +50,7 @@ public class OverlayMotionTests
     public void For_BreatheAndSpinAreNeverBothActive()
     {
         // Recording breathes, Processing spins, nothing does both — the two motions are exclusive.
-        foreach (TrayIconState state in Enum.GetValues<TrayIconState>())
+        foreach (AppStatus state in Enum.GetValues<AppStatus>())
         {
             OverlayMotion motion = OverlayMotion.For(state);
             (motion.BreatheRing && motion.SpinArc).Should().BeFalse();
@@ -60,14 +60,14 @@ public class OverlayMotionTests
     [Fact]
     public void For_RecordingNotHearing_StillsTheRingAndShowsTheWarning()
     {
-        OverlayMotion.For(TrayIconState.Recording, notHearing: true)
+        OverlayMotion.For(AppStatus.Recording, notHearing: true)
             .Should().Be(new OverlayMotion(ShowDot: true, BreatheRing: false, SpinArc: false, NotHearing: true));
     }
 
     [Theory]
-    [InlineData(TrayIconState.Processing)]
-    [InlineData(TrayIconState.Idle)]
-    public void For_NotRecording_IgnoresNotHearing(TrayIconState state)
+    [InlineData(AppStatus.Processing)]
+    [InlineData(AppStatus.Idle)]
+    public void For_NotRecording_IgnoresNotHearing(AppStatus state)
     {
         OverlayMotion.For(state, notHearing: true).NotHearing.Should().BeFalse();
     }
