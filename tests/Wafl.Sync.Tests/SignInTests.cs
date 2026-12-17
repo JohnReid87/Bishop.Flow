@@ -144,11 +144,12 @@ public sealed class SignInTests : IDisposable
     public async Task SigningInAgain_UsesTheSameAccount()
     {
         string first = await _host.SignInAsync(7, "old-login");
-        await _host.App(first).SendAsync(Put("{\"glossary\": [\"Kestrel\"]}", "\"0\""), TestContext.Current.CancellationToken);
+        string words = Envelopes.Of("Kestrel");
+        await _host.App(first).SendAsync(Put(words, "\"0\""), TestContext.Current.CancellationToken);
 
         string second = await _host.SignInAsync(7, "new-login");
 
-        (await _host.App(second).GetStringAsync("/words", TestContext.Current.CancellationToken)).Should().Contain("Kestrel");
+        (await _host.App(second).GetStringAsync("/words", TestContext.Current.CancellationToken)).Should().Be(words);
     }
 
     [Fact]

@@ -2,10 +2,53 @@ using Wafl.Sync;
 
 namespace Wafl.Tests.Sync;
 
-/// <summary>An in-memory sync server: one account's words and version, and what was asked of it.</summary>
+/// <summary>An in-memory sync server: one account's words document and version, and what was asked of it.</summary>
 internal sealed class FakeSyncApi : ISyncApi
 {
-    public SharedWords? Words { get; set; }
+    /// <summary>The account's passphrase in these tests.</summary>
+    public const string Passphrase = "correct horse battery";
+
+    /// <summary>The cheapest settings an envelope may have, so the tests' key derivations take milliseconds.</summary>
+    public static readonly KdfSettings Cheap = new(KdfSettings.MinMemoryKiB, 1, 1);
+
+    private static readonly WordsKey AccountKey = WordsCipher.DeriveKey(Passphrase, new byte[WordsEnvelope.SaltBytes], Cheap);
+
+    /// <summary>What the server holds, as uploaded.</summary>
+    public string? Document { get; set; }
+
+    /// <summary>
+    /// The account's words, opened with <see cref="Passphrase"/> (or read plain, as 0.5.0 uploaded
+    /// them); setting them encrypts them under it, as another PC would have: with the account's salt
+    /// when it has encrypted words already.
+    /// </summary>
+    public SharedWords? Words
+    {
+        get => WordsUnder(Passphrase);
+        set => Document = value is null ? null : WordsCipher.Encrypt(Write(value), CurrentKey()).Write();
+    }
+
+    /// <summary>Sets the account's words unencrypted, as Wafl 0.5.0 uploaded them.</summary>
+    public SharedWords PlainWords
+    {
+        set => Document = Write(value);
+    }
+
+    /// <summary>The account's words opened with <paramref name="passphrase"/>; throws if it doesn't open them.</summary>
+    public SharedWords? WordsUnder(string passphrase)
+    {
+        if (Document is null)
+        {
+            return null;
+        }
+
+        if (WordsEnvelope.Read(Document) is not { } envelope)
+        {
+            return WordsDocument.Read(Document);
+        }
+
+        WordsKey key = WordsCipher.Unlock(passphrase, envelope) ?? throw new InvalidOperationException("The passphrase doesn't open the account's words.");
+        return WordsDocument.Read(WordsCipher.Decrypt(envelope, key)!);
+    }
 
     public long Version { get; set; }
 
@@ -30,7 +73,7 @@ internal sealed class FakeSyncApi : ISyncApi
     public Task<RemoteWords> GetWordsAsync(string server, string token, CancellationToken cancellationToken = default)
     {
         ThrowIfFailing();
-        return Task.FromResult(new RemoteWords(Words, Version));
+        return Task.FromResult(new RemoteWords(Document, Version));
     }
 
     public Task<long?> PutWordsAsync(string server, string token, string document, long baseVersion, CancellationToken cancellationToken = default)
@@ -44,7 +87,7 @@ internal sealed class FakeSyncApi : ISyncApi
         }
 
         Puts++;
-        Words = WordsDocument.Read(document);
+        Document = document;
         Version++;
         return Task.FromResult<long?>(Version);
     }
@@ -62,6 +105,13 @@ internal sealed class FakeSyncApi : ISyncApi
         Deleted = true;
         return Task.CompletedTask;
     }
+
+    private WordsKey CurrentKey() =>
+        Document is not null && WordsEnvelope.Read(Document) is { } envelope
+            ? WordsCipher.Unlock(Passphrase, envelope) ?? throw new InvalidOperationException("The account's words are under another passphrase.")
+            : AccountKey;
+
+    private static string Write(SharedWords words) => WordsDocument.Write(words.Glossary ?? [], words.Replacements ?? []);
 
     private void ThrowIfFailing()
     {

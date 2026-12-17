@@ -66,6 +66,13 @@ internal partial class SettingsWindow : Window
     // Cancels a sign-in waiting on the browser.
     private CancellationTokenSource? _signIn;
 
+    // The passphrase panel: Change passphrase… or Forgot it? when one was clicked, what it's showing,
+    // why the last passphrase wasn't used, and whether one is being worked on (a key takes about a second).
+    private PassphraseMode? _askedPassphrase;
+    private PassphraseMode? _shownPassphrase;
+    private string? _passphraseProblem;
+    private bool _passphraseBusy;
+
     // The model the running app loaded (the open-time setting), so the status line can say when the
     // dropdown has moved to a different model that only loads after a restart.
     private readonly ParakeetModel _runningModel;
@@ -477,6 +484,155 @@ internal partial class SettingsWindow : Window
         SyncHint.Text = signingIn
             ? "Finish signing in in your browser."
             : SyncFormLogic.DescribeSync(status, DateTime.Now);
+        SyncChangePassphraseButton.Visibility = status.HasKey ? Visibility.Visible : Visibility.Collapsed;
+        UpdatePassphrasePanel(status);
+    }
+
+    private void UpdatePassphrasePanel(SyncStatus status)
+    {
+        // Change needs the key, and Forgot it? is only for a PC waiting to enter the passphrase; either
+        // can stop applying under it (a change on another PC, a sign-out).
+        if ((_askedPassphrase == PassphraseMode.Change && !status.HasKey)
+            || (_askedPassphrase == PassphraseMode.Reset && status.Passphrase != PassphraseNeed.Enter))
+        {
+            _askedPassphrase = null;
+        }
+
+        PassphraseMode? mode = SyncFormLogic.PanelMode(status, _askedPassphrase);
+        if (mode != _shownPassphrase)
+        {
+            _shownPassphrase = mode;
+            SyncPassphraseBox.Clear();
+            SyncPassphraseAgainBox.Clear();
+            SyncSuggestionBox.Clear();
+            SyncSuggestionRow.Visibility = Visibility.Collapsed;
+        }
+
+        SyncPassphrasePanel.Visibility = mode is null ? Visibility.Collapsed : Visibility.Visible;
+        if (mode is not { } shown)
+        {
+            return;
+        }
+
+        bool choosing = shown != PassphraseMode.Enter;
+        SyncPassphraseTitle.Text = SyncFormLogic.PanelTitle(shown);
+        SyncPassphraseAgainLabel.Visibility = choosing ? Visibility.Visible : Visibility.Collapsed;
+        SyncPassphraseAgainBox.Visibility = choosing ? Visibility.Visible : Visibility.Collapsed;
+        SyncSuggestButton.Visibility = choosing ? Visibility.Visible : Visibility.Collapsed;
+        SyncPassphraseCancelButton.Visibility = shown is PassphraseMode.Change or PassphraseMode.Reset ? Visibility.Visible : Visibility.Collapsed;
+        SyncForgotLinkText.Visibility = shown == PassphraseMode.Enter ? Visibility.Visible : Visibility.Collapsed;
+        SyncPassphraseButton.Content = SyncFormLogic.PanelButton(shown);
+        SyncPassphrasePanel.IsEnabled = !_passphraseBusy;
+        SyncPassphraseNote.Text = _passphraseBusy
+            ? (choosing ? "Encrypting your words…" : "Checking the passphrase…")
+            : _passphraseProblem ?? SyncFormLogic.PassphraseNote;
+    }
+
+    /// <summary>Chooses, enters, changes or resets the passphrase, as the panel is showing.</summary>
+    private async void SyncPassphrase_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sync is null || _passphraseBusy || _shownPassphrase is not { } mode)
+        {
+            return;
+        }
+
+        string passphrase = SyncPassphraseBox.Password;
+        string? problem = mode == PassphraseMode.Enter
+            ? (WordsCipher.Prepare(passphrase).Length == 0 ? "Type your passphrase first." : null)
+            : SyncFormLogic.CheckNewPassphrase(passphrase, SyncPassphraseAgainBox.Password);
+        if (problem is null)
+        {
+            _passphraseBusy = true;
+            _passphraseProblem = null;
+            UpdateSyncSection();
+            try
+            {
+                problem = mode switch
+                {
+                    PassphraseMode.Choose => await _sync.ChoosePassphraseAsync(passphrase),
+                    PassphraseMode.Enter => await _sync.EnterPassphraseAsync(passphrase),
+                    PassphraseMode.Change => await _sync.ChangePassphraseAsync(passphrase),
+                    _ => await _sync.ResetPassphraseAsync(passphrase),
+                };
+            }
+            catch (Exception ex)
+            {
+                // async void: log rather than let it reach the dispatcher.
+                Serilog.Log.Error(ex, "Using the passphrase failed");
+                problem = "Couldn't use the passphrase. See the log for details.";
+            }
+            finally
+            {
+                _passphraseBusy = false;
+            }
+
+            if (!IsLoaded)
+            {
+                return;
+            }
+
+            if (problem is null)
+            {
+                _askedPassphrase = null;
+            }
+        }
+
+        _passphraseProblem = problem;
+        UpdateSyncSection();
+    }
+
+    private void SyncSuggest_Click(object sender, RoutedEventArgs e)
+    {
+        string suggestion = PassphraseSuggestion.Next();
+        SyncPassphraseBox.Password = suggestion;
+        SyncPassphraseAgainBox.Password = suggestion;
+        SyncSuggestionBox.Text = suggestion;
+        SyncSuggestionRow.Visibility = Visibility.Visible;
+    }
+
+    private void SyncCopySuggestion_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            // Kept out of clipboard history and cloud clipboard, as transcripts are.
+            var data = new DataObject();
+            data.SetText(SyncSuggestionBox.Text, TextDataFormat.UnicodeText);
+            Clipboard.SetDataObject(Injection.TextInjector.ExcludeFromClipboardHistory(data), copy: true);
+        }
+        catch (System.Runtime.InteropServices.ExternalException ex)
+        {
+            // Another app holding the clipboard; the words are still there to select and copy.
+            Serilog.Log.Warning(ex, "Couldn't copy the suggested passphrase");
+        }
+    }
+
+    private void SyncChangePassphrase_Click(object sender, RoutedEventArgs e) => AskPassphrase(PassphraseMode.Change);
+
+    private void SyncPassphraseCancel_Click(object sender, RoutedEventArgs e) => AskPassphrase(null);
+
+    private void SyncForgot_Click(object sender, RoutedEventArgs e)
+    {
+        MessageBoxResult answer = MessageBox.Show(
+            this,
+            "Replace the words in your account with this PC's, under a new passphrase? Words that only your other PCs have come back when you enter the new passphrase on them.",
+            "Wafl",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Question);
+        if (answer == MessageBoxResult.OK)
+        {
+            AskPassphrase(PassphraseMode.Reset);
+        }
+    }
+
+    private void AskPassphrase(PassphraseMode? mode)
+    {
+        _askedPassphrase = mode;
+        _passphraseProblem = null;
+        UpdateSyncSection();
+        if (mode is not null)
+        {
+            SyncPassphraseBox.Focus();
+        }
     }
 
     private void SyncServerLink_Click(object sender, RoutedEventArgs e)

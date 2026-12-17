@@ -14,12 +14,15 @@ namespace Wafl.Sync;
 /// first sync after signing in.</param>
 /// <param name="Dirty">Whether the local words have changes the server hasn't had yet (a Save, or the
 /// words this PC had when it signed in), kept so an offline Save is uploaded later.</param>
+/// <param name="Key">The key the account's passphrase makes, or <c>null</c> until it's been chosen or
+/// entered on this PC (or after it was changed on another one). No words are synced without it.</param>
 internal sealed record SyncState(
-    string Server, string Token, string Login, long Version, bool Dirty, DateTimeOffset? LastSynced);
+    string Server, string Token, string Login, long Version, bool Dirty, DateTimeOffset? LastSynced, WordsKey? Key = null);
 
 /// <summary>
-/// Keeps <see cref="SyncState"/> in <c>sync.json</c> in the sync folder, with the token encrypted for
-/// the Windows user (DPAPI) so the file is no use copied to another account or PC. No file means
+/// Keeps <see cref="SyncState"/> in <c>sync.json</c> in the sync folder, with the token and the words'
+/// key encrypted for the Windows user (DPAPI) so the file is no use copied to another account or PC.
+/// The key's salt and settings aren't secret (they're in every upload) and are kept as they are. No file means
 /// signed out; one that can't be read or decrypted counts as signed out too.
 /// </summary>
 internal sealed class SyncStateStore
@@ -68,7 +71,7 @@ internal sealed class SyncStateStore
             }
 
             string token = Encoding.UTF8.GetString(_unprotect(Convert.FromBase64String(stored.ProtectedToken)));
-            return new SyncState(stored.Server, token, stored.Login, stored.Version, stored.Dirty, stored.LastSynced);
+            return new SyncState(stored.Server, token, stored.Login, stored.Version, stored.Dirty, stored.LastSynced, LoadKey(stored));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
             or FormatException or CryptographicException)
@@ -88,13 +91,31 @@ internal sealed class SyncStateStore
             Convert.ToBase64String(_protect(Encoding.UTF8.GetBytes(state.Token))),
             state.Version,
             state.Dirty,
-            state.LastSynced);
+            state.LastSynced,
+            state.Key is { } key ? Convert.ToBase64String(_protect(key.Key)) : null,
+            state.Key is { } salted ? Convert.ToBase64String(salted.Salt) : null,
+            state.Key?.Settings);
         File.WriteAllText(FilePath, JsonSerializer.Serialize(stored, JsonOptions));
     }
 
     /// <summary>Forgets the account. Throws on I/O failure.</summary>
     public void Delete() => File.Delete(FilePath);
 
+    // No key (a 0.5.0 file, or one never entered) is fine: the passphrase is asked for. A key that's
+    // there but won't decrypt throws, like the token, and the file counts as signed out.
+    private WordsKey? LoadKey(StoredState stored) =>
+        stored is { ProtectedKey: not null, Salt: not null, KeySettings: { InBounds: true } settings }
+            ? new WordsKey(_unprotect(Convert.FromBase64String(stored.ProtectedKey)), Convert.FromBase64String(stored.Salt), settings)
+            : null;
+
     private sealed record StoredState(
-        string? Server, string? Login, string? ProtectedToken, long Version, bool Dirty, DateTimeOffset? LastSynced);
+        string? Server,
+        string? Login,
+        string? ProtectedToken,
+        long Version,
+        bool Dirty,
+        DateTimeOffset? LastSynced,
+        string? ProtectedKey = null,
+        string? Salt = null,
+        KdfSettings? KeySettings = null);
 }

@@ -32,6 +32,29 @@ public class SyncStateStoreTests : IDisposable
     }
 
     [Fact]
+    public void TheWordsKey_RoundTrips_NotInPlainText()
+    {
+        var key = new WordsKey(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray(), new byte[16], new KdfSettings(131072, 3, 1));
+        var state = new SyncState("https://sync.example", "t", "octocat", 4, false, null, key);
+        SyncStateStore store = Store();
+
+        store.Save(state);
+
+        store.Load().Should().Be(state);
+        File.ReadAllText(store.FilePath).Should().NotContain(Convert.ToBase64String(key.Key));
+    }
+
+    [Fact]
+    public void AFileFrom050_WithNoKey_LoadsSignedInWithoutOne()
+    {
+        Directory.CreateDirectory(_root);
+        SyncStateStore store = Store();
+        File.WriteAllText(store.FilePath, $$"""{"Server":"https://s","Login":"o","ProtectedToken":"{{Convert.ToBase64String([.. "t"u8.ToArray().Reverse()])}}","Version":3,"Dirty":false}""");
+
+        store.Load().Should().Be(new SyncState("https://s", "t", "o", 3, false, null));
+    }
+
+    [Fact]
     public void TokenThatWontDecrypt_IsSignedOut()
     {
         Store().Save(new SyncState("https://sync.example", "t", "octocat", 1, false, null));

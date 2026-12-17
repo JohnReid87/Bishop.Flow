@@ -26,7 +26,7 @@ public sealed class AccountTests : IDisposable
     {
         string home = await _host.SignInAsync(1, "a");
         string work = await _host.SignInAsync(1, "a");
-        await _host.App(home).SendAsync(Put("{\"glossary\": [\"Roslyn\"]}", "\"0\""), TestContext.Current.CancellationToken);
+        await _host.App(home).SendAsync(Put(Envelopes.Of("Roslyn"), "\"0\""), TestContext.Current.CancellationToken);
 
         (await _host.App(home).DeleteAsync("/account", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NoContent);
 

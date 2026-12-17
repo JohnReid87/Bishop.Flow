@@ -235,6 +235,20 @@ To keep your glossary and replacements the same on every PC you use, click **Sig
 under **Sync** on the **Words** tab. Your browser opens; once you've approved it on GitHub, it hands
 back to Wafl and the section says who you're signed in as. Do the same on each PC.
 
+**Your passphrase.** Your words are encrypted on your PC with a passphrase before they're sent, so
+nobody can read them on the server, whoever runs it included. The first time you sign in, Wafl asks
+you to **choose a passphrase**: type it twice, at least 12 characters. **Suggest one** fills in four
+random words, with **Copy** beside them so you can keep them somewhere safe. On each other PC, Wafl
+asks you to **enter** it once after signing in. A wrong one says so and lets you try again. After
+that, Wafl remembers it on that PC, so you won't be asked again. Until a PC has it, its Sync section
+says **Waiting for your passphrase** and that PC doesn't sync.
+
+Wafl can't recover a forgotten passphrase, but every PC keeps its own copy of your words. **Forgot
+it?** (when you're asked to enter it) replaces the words in your account with this PC's, under a new
+passphrase. Words only another PC had come back once you enter the new passphrase on it. **Change
+passphrase…** picks a new one while you still know the old one; your other PCs then ask for the new
+one.
+
 The first time a PC signs in, its words are put together with the ones already in your account: terms
 and replacements from both are kept, and where both have a replacement for the same words with a
 different fix, the account's is kept. An account with nothing in it yet gets this PC's words.
@@ -252,10 +266,13 @@ suggestions and every other setting stay per PC.
 **Sign out** stops syncing on this PC; your words stay on it. **Delete my account…** deletes your
 account and the words kept in it on the server, and signs out every PC; the words on each PC stay.
 
-The server keeps only your GitHub user id and user name, and your glossary and replacements. Wafl
-never sees your GitHub password or email address. If a problem stops a sync (no connection, say), the
+The server keeps only your GitHub user id and user name, and your glossary and replacements encrypted
+so that only your passphrase opens them. Wafl never sees your GitHub password or email address. If a problem stops a sync (no connection, say), the
 Sync section says so and Wafl tries again later. To use a sync server of your own, click **Use a
 different server…** before signing in and type its address.
+
+Wafl 0.5.0 synced words unencrypted. A PC still on it stops syncing (the Sync section shows an error)
+until it updates; its words stay on it.
 
 ### Sharing your words
 
@@ -290,7 +307,7 @@ leaving it on is harmless everywhere else. It doesn't apply to Discord in a brow
 | Settings | `%APPDATA%\Wafl\settings\settings.json` |
 | Glossary | `%APPDATA%\Wafl\glossary\glossary.json` |
 | Replacements | `%APPDATA%\Wafl\replacements\replacements.json` |
-| The account this PC is signed in to, for syncing (its key encrypted for your Windows user) | `%APPDATA%\Wafl\sync\sync.json` |
+| The account this PC is signed in to, for syncing (its sign-in and your passphrase's key encrypted for your Windows user) | `%APPDATA%\Wafl\sync\sync.json` |
 | Speech models | `%LOCALAPPDATA%\Wafl\models\` |
 | Logs (daily, 14 days kept) | `%LOCALAPPDATA%\Wafl\logs\` |
 | GPU support (once downloaded) | `%LOCALAPPDATA%\Wafl\gpu-runtime\` |

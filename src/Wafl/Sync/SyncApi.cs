@@ -4,12 +4,14 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
-using Wafl.Words;
 
 namespace Wafl.Sync;
 
-/// <summary>The account's words as the server has them, and their version (0 when there are none).</summary>
-internal sealed record RemoteWords(SharedWords? Words, long Version);
+/// <summary>
+/// The account's words document as the server has it (an encrypted <see cref="Wafl.Words.WordsEnvelope"/>, or a
+/// plain words document uploaded by Wafl 0.5.0), and its version (0, with no document, when there's none).
+/// </summary>
+internal sealed record RemoteWords(string? Document, long Version);
 
 /// <summary>What a sign-in code is swapped for: the token this PC uses from now on, and the GitHub login.</summary>
 internal sealed record SignedInAccount(string Token, string Login);
@@ -72,9 +74,7 @@ internal sealed class SyncClient(HttpClient http) : ISyncApi
         }
 
         string document = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        return new RemoteWords(
-            WordsDocument.Read(document) ?? throw new SyncException("the words on the server weren't readable"),
-            version);
+        return new RemoteWords(document, version);
     }
 
     public async Task<long?> PutWordsAsync(

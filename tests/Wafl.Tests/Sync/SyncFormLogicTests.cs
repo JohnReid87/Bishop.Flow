@@ -59,8 +59,43 @@ public class SyncFormLogicTests
             .Should().Be("Couldn't sync: couldn't reach the server. Wafl tries again every 15 minutes, and when you save.");
 
     [Fact]
+    public void DescribeSync_WaitingForThePassphrase_SaysSo() =>
+        SyncFormLogic.DescribeSync(SignedIn() with { Passphrase = PassphraseNeed.Enter }, Now).Should().Be("Waiting for your passphrase.");
+
+    // Enums as names: internal types can't be a test method's parameters.
+    [Theory]
+    [InlineData("None", null, null)]
+    [InlineData("Choose", null, "Choose")]
+    [InlineData("Enter", null, "Enter")]
+    [InlineData("Enter", "Reset", "Reset")]
+    [InlineData("None", "Change", "Change")]
+    public void PanelMode_FollowsWhatWasAskedFor_ElseWhatSyncIsWaitingFor(string need, string? asked, string? expected) =>
+        SyncFormLogic.PanelMode(SignedIn() with { Passphrase = Enum.Parse<PassphraseNeed>(need) }, Mode(asked)).Should().Be(Mode(expected));
+
+    [Fact]
+    public void PanelMode_SignedOut_IsHidden() =>
+        SyncFormLogic.PanelMode(new SyncStatus(false, null, null, null, null, null), PassphraseMode.Change).Should().BeNull();
+
+    [Theory]
+    [InlineData("Enter", "Unlock")]
+    [InlineData("Choose", "Use this passphrase")]
+    [InlineData("Reset", "Use this passphrase")]
+    public void PanelButton_UnlocksOrUses(string mode, string expected) =>
+        SyncFormLogic.PanelButton(Mode(mode)!.Value).Should().Be(expected);
+
+    [Theory]
+    [InlineData("short", "short", "Use at least 12 characters. Suggest one makes four random words.")]
+    [InlineData("  eleven ch  ", "  eleven ch  ", "Use at least 12 characters. Suggest one makes four random words.")]
+    [InlineData("twelve chars", "twelve chars!", "The two passphrases don't match.")]
+    [InlineData("twelve chars", " twelve chars ", null)]
+    public void CheckNewPassphrase_NeedsTwelveCharactersTypedTheSameTwice(string passphrase, string again, string? expected) =>
+        SyncFormLogic.CheckNewPassphrase(passphrase, again).Should().Be(expected);
+
+    [Fact]
     public void When_OnAnEarlierDay_GivesTheDate() =>
         SyncFormLogic.When(new DateTime(2026, 12, 16, 9, 5, 0), Now).Should().Be("on 16 Dec at 09:05");
+
+    private static PassphraseMode? Mode(string? name) => name is null ? null : Enum.Parse<PassphraseMode>(name);
 
     private static SyncStatus SignedIn(
         string server = AppSettings.DefaultSyncServer, DateTimeOffset? synced = null, string? problem = null, string? change = null) =>

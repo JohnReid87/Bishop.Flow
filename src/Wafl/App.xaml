@@ -28,6 +28,13 @@
             <Setter Property="CaretBrush" Value="{StaticResource TextBrush}" />
         </Style>
 
+        <Style TargetType="PasswordBox">
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+            <Setter Property="CaretBrush" Value="{StaticResource TextBrush}" />
+        </Style>
+
         <!-- A full ControlTemplate owns every visual state; without one WPF's default Aero
              template paints its own light hover chrome under the app's light foreground, which
              reads as unreadable light-on-light on IsMouseOver. -->

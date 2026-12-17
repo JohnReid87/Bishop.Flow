@@ -29,14 +29,13 @@ public class SyncClientTests
     }
 
     [Fact]
-    public async Task GetWords_ReturnsTheDocumentAndItsVersion_WithTheToken()
+    public async Task GetWords_ReturnsTheDocumentAsItIs_AndItsVersion_WithTheToken()
     {
         _handler.Respond = _ => Json(HttpStatusCode.OK, Document, etag: "\"3\"");
 
         RemoteWords words = await _client.GetWordsAsync(Server, "t0k", TestContext.Current.CancellationToken);
 
-        words.Version.Should().Be(3);
-        words.Words!.Glossary.Should().Equal("Roslyn");
+        words.Should().Be(new RemoteWords(Document, 3));
         _handler.Last!.Headers.Authorization!.ToString().Should().Be("Bearer t0k");
         _handler.Last.RequestUri!.AbsoluteUri.Should().Be("https://sync.example/base/words");
     }
@@ -49,16 +48,6 @@ public class SyncClientTests
         RemoteWords words = await _client.GetWordsAsync(Server, "t0k", TestContext.Current.CancellationToken);
 
         words.Should().Be(new RemoteWords(null, 0));
-    }
-
-    [Fact]
-    public async Task GetWords_UnreadableDocument_Throws()
-    {
-        _handler.Respond = _ => Json(HttpStatusCode.OK, "[1,2]", etag: "\"3\"");
-
-        Func<Task> act = () => _client.GetWordsAsync(Server, "t0k", TestContext.Current.CancellationToken);
-
-        await act.Should().ThrowAsync<SyncException>().WithMessage("the words on the server weren't readable");
     }
 
     [Fact]

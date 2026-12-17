@@ -1,5 +1,3 @@
-using Wafl.Words;
-
 namespace Wafl.Sync.Tests;
 
 /// <summary>The app's <see cref="SyncClient"/> against the server, so the two agree on the wire.</summary>
@@ -38,13 +36,10 @@ public class AppClientTests : IDisposable
 
         (await _client.GetWordsAsync(_server, token, cancel)).Should().Be(new RemoteWords(null, 0));
 
-        string document = WordsDocument.Write(["Roslyn"], [new ReplacementRule("c sharp", "C#", Join: true)]);
+        string document = Envelopes.Of("Roslyn");
         (await _client.PutWordsAsync(_server, token, document, 0, cancel)).Should().Be(1);
 
-        RemoteWords words = await _client.GetWordsAsync(_server, token, cancel);
-        words.Version.Should().Be(1);
-        words.Words!.Glossary.Should().Equal("Roslyn");
-        words.Words.Replacements.Should().Equal(new ReplacementRule("c sharp", "C#", Join: true));
+        (await _client.GetWordsAsync(_server, token, cancel)).Should().Be(new RemoteWords(document, 1));
 
         (await _client.PutWordsAsync(_server, token, document, 0, cancel)).Should().BeNull("version 0 is stale now");
     }

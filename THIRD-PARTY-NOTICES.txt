@@ -22,10 +22,19 @@ NAudio                           MIT          Copyright 2008-2026 Mark Heath
 SharpZipLib                      MIT          Copyright (c) 2000-2018 SharpZipLib Contributors
 Velopack                         MIT          Copyright (c) 2021 Caelan Sayler
                                               Copyright (c) 2024 Velopack Ltd.
+Konscious.Security.Cryptography  MIT          (c) 2024 Keef Aragon
+  .Argon2 and .Blake2
 sherpa-onnx                      Apache-2.0   The k2-fsa / sherpa-onnx authors
 Serilog                          Apache-2.0   Serilog Contributors
 Serilog.Sinks.File               Apache-2.0   Serilog Contributors
 Serilog.Sinks.Debug              Apache-2.0   Serilog Contributors
+EFF long word list               CC BY 3.0    Electronic Frontier Foundation
+
+
+The EFF long word list (https://www.eff.org/dice), used for the sync passphrase's Suggest one, is by
+the Electronic Frontier Foundation and is licensed under the Creative Commons Attribution 3.0 United
+States licence (https://creativecommons.org/licenses/by/3.0/us/). Wafl ships its words without the
+dice numbers.
 
 
 MIT License (applies to each MIT component above, with that component's copyright notice)

@@ -9,9 +9,10 @@ namespace Wafl.Sync;
 
 /// <summary>
 /// The sync server: GitHub sign-in, and each account's glossary and replacements as one document with
-/// a version. The app does all the merging; the server only checks that an upload is a words document
-/// within <see cref="WordsDocument.MaxBytes"/>, and refuses one that isn't based on the latest version
-/// (412), so an out-of-date PC can't overwrite newer words.
+/// a version. The words are encrypted on the PC, so the server can't read them: the app does all the
+/// merging, and the server only checks that an upload is a <see cref="WordsEnvelope"/> within
+/// <see cref="WordsEnvelope.MaxBytes"/>, and refuses one that isn't based on the latest version (412), so
+/// an out-of-date PC can't overwrite newer words.
 /// </summary>
 internal static partial class SyncServer
 {
@@ -174,12 +175,14 @@ internal static partial class SyncServer
             return Results.BadRequest();
         }
 
-        if (await ReadBodyAsync(context.Request, WordsDocument.MaxBytes, cancellationToken) is not { } document)
+        if (await ReadBodyAsync(context.Request, WordsEnvelope.MaxBytes, cancellationToken) is not { } document)
         {
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
-        if (WordsDocument.Read(document) is null)
+        // Encrypted on the PC, so the shape is all there is to check. Plain words (from Wafl 0.5.0) are
+        // refused: nothing readable is stored from now on.
+        if (WordsEnvelope.Read(document) is null)
         {
             return Results.BadRequest();
         }

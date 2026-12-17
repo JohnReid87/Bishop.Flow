@@ -18,7 +18,7 @@ stack, building from source, the architecture, conventions and the release proce
 - **Nothing leaves the machine.** No network calls on the dictation path; the only downloads are
   the speech models and, when asked for in Settings, the GPU runtime (both pinned, hash-verified).
   The one exception is opt-in: once someone signs in on the Words tab, the glossary and replacements
-  sync with their account (see Sync server). Signed out, the sync makes no network calls at all, and
+  sync with their account (see Sync server), encrypted on the PC so the server can't read them. Signed out, the sync makes no network calls at all, and
   dictation never waits on it.
 - **MIT-licensed** (LICENSE, since Dec 2026). There are no outside contributors. Bundled
   components are credited in THIRD-PARTY-NOTICES.txt, which ships beside the exe: a new package
@@ -35,6 +35,8 @@ stack, building from source, the architecture, conventions and the release proce
   icon.
 - **[Serilog](https://serilog.net/) 4.3.1** for logging; **SharpZipLib** to unpack the GPU runtime's
   `.tar.bz2`; **[Velopack](https://velopack.io)** for the installer and self-updates.
+- **Konscious.Security.Cryptography.Argon2 1.3.1** for the sync passphrase's key (.NET 10's BCL has
+  no Argon2; this one is managed code, so nothing native can drop out of the single-file publish).
 - **xUnit v3** on the
   [Microsoft Testing Platform](https://learn.microsoft.com/dotnet/core/testing/microsoft-testing-platform-intro),
   with AwesomeAssertions.
@@ -44,8 +46,8 @@ The solution is `Wafl.slnx`: `src/Wafl/` (the app, organised by domain: `Audio`,
 `Infrastructure`, `Clips`, `Suggestions`, `Sync`), `tests/Wafl.Tests/` (mirroring those folders) and `tools/Wafl.Bench/`
 (the speech benchmark). `src/Wafl.Words/` is a plain `net10.0` library holding the glossary and
 replacements format (`ReplacementRule`, `SharedWords`, the cleaning in `WordLists`, and
-`WordsDocument`'s read, write, compare and merge), shared by the app and the sync server so the
-format can't drift; the app has `Wafl.Words` as a global using. `src/Wafl.Sync/` is the sync server
+`WordsDocument`'s read, write, compare and merge, and the sync encryption: `WordsEnvelope`,
+`WordsCipher`), shared by the app and the sync server so the format can't drift; the app has `Wafl.Words` as a global using. `src/Wafl.Sync/` is the sync server
 (ASP.NET Core, Linux container) with its tests in `tests/Wafl.Sync.Tests/`; see Sync server below.
 
 ## Architecture
@@ -450,11 +452,13 @@ The app's side is `src/Wafl/Sync` (see Syncing in the app).
   code for its token at `POST /signin/token` (`{"code"}` → `{"token", "login"}`), so the token never
   sits in the browser's history. Sign-ins in progress live in memory (`SignInFlow`: 10 minutes to
   finish on GitHub, 2 to collect the code, each usable once).
-- **Words.** `GET /words` returns the document with its version as the ETag (`"3"`), or 204 with
-  `"0"` when nothing's been uploaded. `PUT /words` needs `If-Match` with the version it was based on
-  (428 without, 412 with the current ETag when it's stale), and a body `WordsDocument.Read` accepts
-  (400) within `WordsDocument.MaxBytes`, 256 KB (413). The server stores the document as sent; all
-  merging happens in the app.
+- **Words.** `GET /words` returns the document as stored, with its version as the ETag (`"3"`), or
+  204 with `"0"` when nothing's been uploaded. `PUT /words` needs `If-Match` with the version it was
+  based on (428 without, 412 with the current ETag when it's stale), and a body `WordsEnvelope.Read`
+  accepts (400) within `WordsEnvelope.MaxBytes`, 384 KB (413). The words are encrypted on the PC (see
+  Encryption below), so the server can't read or validate them beyond the envelope's shape: it stores
+  what it's sent, and all merging happens in the app. Plain words documents, as Wafl 0.5.0 uploaded
+  them, are refused; one already stored is still returned by `GET`.
 - **Account.** `POST /signout` revokes the token it's called with; `DELETE /account` deletes the user,
   their words and every PC's token. `GET /health` checks the database.
 - **Storage.** Postgres, behind `ISyncStore`: `PostgresSyncStore` is plain Npgsql (three tables don't
@@ -484,6 +488,33 @@ behaviour, concurrent sign-ups and uploads included; its Postgres run is skipped
 `WAFL_SYNC_TEST_POSTGRES` holds a connection string (each test works in a schema of its own and
 drops it). Run it after changing `PostgresSyncStore`.
 
+### Encryption
+
+The words are encrypted end to end, so whoever runs the server (or breaks into it, or gets a backup)
+can't read them; replacements work as text expanders, so they can hold email addresses and phone
+numbers. What's uploaded is a `WordsEnvelope`, JSON with base64 fields:
+`{ v: 1, kdf: "argon2id", memoryKiB, iterations, parallelism, salt, nonce, ciphertext }`.
+
+- **The key** comes from the account's passphrase (trimmed, NFC) through Argon2id
+  (`WordsCipher.DeriveKey`), with a random 16-byte salt per account, made when the passphrase is chosen
+  and kept until it's changed. `KdfSettings.Default` is 128 MiB, 3 passes, 1 lane: 0.95 s on a Ryzen 7
+  5800X3D in Dec 2026 (64 MiB took 0.44 s). Memory-hardness is what slows GPU guessing against a
+  stolen database, and it runs once per PC, so it can be slow. The settings travel in each envelope,
+  so they can be raised later without breaking old ones; `KdfSettings.InBounds` (8–512 MiB, ≤10
+  passes, ≤8 lanes) keeps a hostile envelope from making a PC exhaust its memory.
+- **Each upload** is AES-256-GCM with a new 12-byte nonce; `ciphertext` is the encrypted words
+  document followed by the 16-byte tag. The version, settings and salt are the associated data, so
+  they can't be altered. A wrong passphrase is simply a tag that doesn't verify; there's no separate
+  check value. The server can't see the size of the words inside, so the app refuses to upload more
+  than `WordsDocument.MaxBytes` itself.
+- **The key is kept on each PC** in `sync.json` (DPAPI, like the token), with its salt and settings,
+  so the passphrase is typed once per PC. Signing out deletes it with the rest of the file.
+- **No recovery key:** every PC keeps a full copy of the words, so **Forgot it?** (replacing the
+  account's words with this PC's under a new passphrase) covers a lost passphrase.
+- **Suggest one** is four words from the EFF long word list (7,776 words, about 51 bits), embedded as
+  `Sync/PassphraseWords.txt` and picked with `RandomNumberGenerator` (`PassphraseSuggestion`). New
+  passphrases need 12 characters and nothing else: length is what matters.
+
 ### Syncing in the app
 
 `Sync/WordsSync` keeps the glossary and replacements in step with the account; `App` creates it at
@@ -494,12 +525,27 @@ holds the truth and `glossary.json` / `replacements.json` are its cache.
 - **State.** `SyncStateStore` keeps `%APPDATA%\Wafl\sync\sync.json`: the server, login, token
   (DPAPI, CurrentUser), the version the local words were last in step with (0 before the first sync
   after signing in), `Dirty` (changes here the server hasn't had, so an offline Save is uploaded later)
-  and the last sync time. Signed in or not is whether that file loads; a file that won't decrypt counts
-  as signed out. `AppSettings.SyncServer` is only where **Sign in with GitHub** goes; afterwards the
+  and the last sync time, and the passphrase's key (`WordsKey`, DPAPI) with its salt and settings, or
+  none until the passphrase is chosen or entered here (a 0.5.0 file has none). Signed in or not is
+  whether that file loads; a file that won't decrypt counts as signed out. `AppSettings.SyncServer` is only where **Sign in with GitHub** goes; afterwards the
   stored server is used.
 - **When.** At startup and every 15 minutes (a `TimeProvider` timer), when Settings opens, and after a
   Save that changed the words (`WordsSavedAsync` sets `Dirty` first). Syncs run one at a time behind a
   semaphore, off the UI thread; `IWordsHost` marshals to the dispatcher.
+- **Waiting for the passphrase.** Each sync opens what `GET` returned (`Open`). Without a key, it
+  stops with `PassphraseNeed.Choose` (an empty account, or plain 0.5.0 words) or `PassphraseNeed.Enter`
+  (an envelope), and nothing is uploaded until the Words tab's passphrase panel calls
+  `ChoosePassphraseAsync` or `EnterPassphraseAsync`; saves meanwhile only set `Dirty`. An envelope the
+  key doesn't open (another salt: the passphrase was changed or reset on another PC) makes it forget
+  the key and ask for the passphrase again. Entering it sets `Dirty`, so words only this PC has are
+  merged back in after a Forgot it? elsewhere; the cost is that after a plain Change passphrase… a word
+  deleted on the changing PC can come back, as after any conflict. With the key, plain 0.5.0 words on
+  the server are taken and uploaded encrypted.
+- **Changing and resetting.** `ChangePassphraseAsync` derives a key with a new salt and runs a sync
+  that decrypts with the old key, merges as usual and always uploads under the new one, which becomes
+  this PC's key only once the upload lands. `ResetPassphraseAsync` (Forgot it?) can't read the
+  account's words, so it uploads this PC's under the new key on whatever version is there, without
+  merging.
 - **One sync** (`SyncOnceAsync`): fetch the words and version. Not dirty and a newer version: it
   replaces the local words. Otherwise this PC's words are uploaded with `If-Match` on the version
   they're based on, after merging with the server's when the server has moved on: `WordsDocument`'s
@@ -524,7 +570,10 @@ holds the truth and `glossary.json` / `replacements.json` are its cache.
   the first `/callback` with the right state (`SignInCallback.Parse`) ends it, with a short page telling
   the user to go back to Wafl. It gives up after 10 minutes, as the server does. Non-admin users can
   listen on `127.0.0.1` without a URL reservation.
-- **Tests.** `WordsSync` runs against `FakeSyncApi` and `FakeWordsHost` (`tests/Wafl.Tests/Sync`).
+- **Tests.** `WordsSync` runs against `FakeSyncApi` and `FakeWordsHost` (`tests/Wafl.Tests/Sync`),
+  with the cheapest Argon2 settings allowed (`FakeSyncApi.Cheap`, 8 MiB and 1 pass) so each key takes
+  milliseconds; the fake keeps the document as uploaded and opens it with `FakeSyncApi.Passphrase`.
+  The server's tests upload envelopes made by `Envelopes.Of`.
   `SyncClient` (`Sync/SyncApi.cs`) is also compiled into `Wafl.Sync.Tests` and run against the server
   in memory (`AppClientTests`), so the client and server can't drift apart on the wire.
 
@@ -540,6 +589,13 @@ is the only way in), so the OAuth redirect URI is `https` and the rate limits se
 
 - **Secrets** in `~/fotmio/.env`: `WAFL_DB_PASSWORD`, and the GitHub OAuth app's
   `WAFL_GITHUB_CLIENT_ID` / `WAFL_GITHUB_CLIENT_SECRET` (callback `https://wafl.fotm.io/signin-github`).
+- **Encryption rollout (Dec 2026).** A server that refuses plain words and an app that uploads only
+  envelopes can't overlap gracefully, and a grace period wasn't worth a second code path for a handful
+  of users with daily auto-update. So: release the app (`v*` tag), then deploy the server straight
+  away. Until the server is deployed, the new app's uploads get 400 (its key is kept and it retries);
+  afterwards a 0.5.0 PC gets 400 until it updates, its local words untouched. Once every row of `words`
+  is an envelope (`select count(*) from words where not (document::jsonb ? 'ciphertext')` returns 0),
+  delete the `~/backups/wafl-*.dump` files taken before the switch, which hold plain words.
 - **To deploy,** push a `sync-v*` tag (`git tag -a sync-v1 -m "Wafl sync 1"`, `git push Wafl sync-v1`).
   `.github/workflows/sync.yml` runs the server's tests, pushes `ghcr.io/johnreid87/wafl-sync` (tagged
   `latest` and the number) and runs the deploy over SSH with the repository's `SSH_PRIVATE_KEY`, a key

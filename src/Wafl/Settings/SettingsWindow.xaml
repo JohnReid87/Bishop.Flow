@@ -591,6 +591,12 @@
             </StackPanel>
             <DockPanel x:Name="SyncSignedInPanel" Visibility="Collapsed">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button x:Name="SyncChangePassphraseButton"
+                            Content="Change passphrase…"
+                            Padding="10,4"
+                            Margin="0,0,8,0"
+                            Click="SyncChangePassphrase_Click"
+                            ToolTip="Encrypt your words with a new passphrase. Your other PCs will ask for it." />
                     <Button x:Name="SyncSignOutButton"
                             Content="Sign out"
                             Padding="10,4"
@@ -605,6 +611,52 @@
                 </StackPanel>
                 <TextBlock x:Name="SyncAccountText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
+            <StackPanel x:Name="SyncPassphrasePanel" Visibility="Collapsed" Margin="0,10,0,0">
+                <TextBlock x:Name="SyncPassphraseTitle" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Passphrase" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <PasswordBox x:Name="SyncPassphraseBox" Grid.Column="1" Padding="4,2" />
+                    <TextBlock x:Name="SyncPassphraseAgainLabel" Grid.Row="1" Text="Again" VerticalAlignment="Center" Margin="0,6,8,0" />
+                    <PasswordBox x:Name="SyncPassphraseAgainBox" Grid.Row="1" Grid.Column="1" Padding="4,2" Margin="0,6,0,0" />
+                </Grid>
+                <DockPanel x:Name="SyncSuggestionRow" Visibility="Collapsed" Margin="0,6,0,0">
+                    <Button DockPanel.Dock="Right"
+                            Content="Copy"
+                            Padding="10,2"
+                            Margin="8,0,0,0"
+                            Click="SyncCopySuggestion_Click"
+                            ToolTip="Copy the suggested passphrase, to keep it somewhere safe" />
+                    <TextBox x:Name="SyncSuggestionBox" IsReadOnly="True" Padding="4,2" VerticalContentAlignment="Center" />
+                </DockPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <Button x:Name="SyncPassphraseButton"
+                            Padding="10,4"
+                            Click="SyncPassphrase_Click" />
+                    <Button x:Name="SyncSuggestButton"
+                            Content="Suggest one"
+                            Padding="10,4"
+                            Margin="8,0,0,0"
+                            Click="SyncSuggest_Click"
+                            ToolTip="Fill in four random words" />
+                    <Button x:Name="SyncPassphraseCancelButton"
+                            Content="Cancel"
+                            Padding="10,4"
+                            Margin="8,0,0,0"
+                            Click="SyncPassphraseCancel_Click" />
+                    <TextBlock x:Name="SyncForgotLinkText" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Hyperlink Foreground="{StaticResource AccentBrush}" Click="SyncForgot_Click">Forgot it?</Hyperlink>
+                    </TextBlock>
+                </StackPanel>
+                <TextBlock x:Name="SyncPassphraseNote" Style="{StaticResource Hint}" />
+            </StackPanel>
             <TextBlock x:Name="SyncHint" Style="{StaticResource Hint}" />
 
             <!-- SHARE -->

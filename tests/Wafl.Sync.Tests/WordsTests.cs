@@ -6,7 +6,8 @@ namespace Wafl.Sync.Tests;
 
 public sealed class WordsTests : IDisposable
 {
-    private const string Words = "{\"glossary\": [\"Roslyn\"], \"replacements\": [{\"replace\": \"new get\", \"with\": \"NuGet\", \"join\": false}]}";
+    private static readonly string Words = Envelopes.Of("Roslyn");
+    private static readonly string Other = Envelopes.Of();
 
     private readonly SyncServerHost _host = new();
 
@@ -34,11 +35,11 @@ public sealed class WordsTests : IDisposable
         HttpClient app = _host.App(await _host.SignInAsync(1, "a"));
         await app.SendAsync(Put(Words, "\"0\""), TestContext.Current.CancellationToken);
 
-        HttpResponseMessage put = await app.SendAsync(Put("{\"glossary\": []}", "\"1\""), TestContext.Current.CancellationToken);
+        HttpResponseMessage put = await app.SendAsync(Put(Other, "\"1\""), TestContext.Current.CancellationToken);
 
         put.StatusCode.Should().Be(HttpStatusCode.NoContent);
         put.Headers.ETag!.Tag.Should().Be("\"2\"");
-        (await app.GetStringAsync("/words", TestContext.Current.CancellationToken)).Should().Be("{\"glossary\": []}");
+        (await app.GetStringAsync("/words", TestContext.Current.CancellationToken)).Should().Be(Other);
     }
 
     [Theory]
@@ -51,7 +52,7 @@ public sealed class WordsTests : IDisposable
         await app.SendAsync(Put(Words, "\"0\""), TestContext.Current.CancellationToken);
         await app.SendAsync(Put(Words, "\"1\""), TestContext.Current.CancellationToken);
 
-        HttpResponseMessage put = await app.SendAsync(Put("{\"glossary\": []}", ifMatch), TestContext.Current.CancellationToken);
+        HttpResponseMessage put = await app.SendAsync(Put(Other, ifMatch), TestContext.Current.CancellationToken);
 
         put.StatusCode.Should().Be(HttpStatusCode.PreconditionFailed);
         put.Headers.ETag!.Tag.Should().Be("\"2\"");
@@ -81,8 +82,9 @@ public sealed class WordsTests : IDisposable
     [Theory]
     [InlineData("not json")]
     [InlineData("{}")]
-    [InlineData("{\"glossary\": [null]}")]
-    public async Task AnUpload_ThatIsntAWordsDocument_IsRefused(string body)
+    [InlineData("{\"glossary\": [\"Roslyn\"]}")]
+    [InlineData("{\"v\":1,\"kdf\":\"argon2id\",\"memoryKiB\":131072,\"iterations\":3,\"parallelism\":1,\"salt\":\"c2hvcnQ=\",\"nonce\":\"AAAAAAAAAAAAAAAA\",\"ciphertext\":\"AAAAAAAAAAAAAAAAAAAAAA==\"}")]
+    public async Task AnUpload_ThatIsntAnEnvelope_IsRefused_PlainWordsIncluded(string body)
     {
         HttpClient app = _host.App(await _host.SignInAsync(1, "a"));
 
@@ -93,7 +95,7 @@ public sealed class WordsTests : IDisposable
     public async Task AnUpload_OverTheSizeLimit_IsRefused()
     {
         HttpClient app = _host.App(await _host.SignInAsync(1, "a"));
-        string huge = $"{{\"glossary\": [\"{new string('x', Wafl.Words.WordsDocument.MaxBytes)}\"]}}";
+        string huge = $"{{\"ciphertext\": \"{new string('A', Wafl.Words.WordsEnvelope.MaxBytes)}\"}}";
 
         (await app.SendAsync(Put(huge, "\"0\""), TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
     }
