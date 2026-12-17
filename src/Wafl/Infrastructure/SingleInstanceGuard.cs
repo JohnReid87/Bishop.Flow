@@ -56,8 +56,18 @@ internal sealed class SingleInstanceGuard : IDisposable
         }
 
         _disposed = true;
-        // Stryker disable once all : only killable via a flaky thread-pool race (equivalent mutant)
-        _registration?.Unregister(waitObject: null);
+        if (_registration is { } registration)
+        {
+            // Unregister(null) returns before the thread pool's wait thread lets go of _signal, so the
+            // named event could outlive Dispose for a moment: the release workflow's runner lost that
+            // race twice in a row (Dec 2026). Waiting for the unregistration closes it; the timeout
+            // only guards against a handler that never returns.
+            using var unregistered = new ManualResetEvent(initialState: false);
+            if (registration.Unregister(unregistered))
+            {
+                unregistered.WaitOne(TimeSpan.FromSeconds(2));
+            }
+        }
 
         if (IsFirstInstance)
         {
