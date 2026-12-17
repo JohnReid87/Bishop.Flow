@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The app's client, run against the server in AppClientTests (the app itself is Windows-only). -->
+    <Compile Include="..\..\src\Wafl\Sync\SyncApi.cs" Link="AppClient\SyncApi.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Wafl.Sync\Wafl.Sync.csproj" />
   </ItemGroup>
 

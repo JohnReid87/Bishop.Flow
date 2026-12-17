@@ -44,7 +44,17 @@ internal sealed class SettingsViewModel
         GlossaryEnabled = settings.GlossaryEnabled;
         ReplacementsEnabled = settings.ReplacementsEnabled;
         SuggestReplacements = settings.SuggestReplacements;
+        SyncServer = settings.SyncServer;
     }
+
+    /// <summary>The server Sign in with GitHub goes to, already checked by <see cref="Sync.SyncFormLogic.ParseServer"/>.</summary>
+    public string SyncServer { get; set; }
+
+    /// <summary>
+    /// The words a sync brought to this PC after the Words tab had been edited, or <c>null</c>. Save
+    /// keeps their additions alongside the form's (see <see cref="Sync.WordsSync.Reconcile"/>).
+    /// </summary>
+    public SharedWords? ArrivedWhileOpen { get; set; }
 
     /// <summary>Whether the glossary is on: the Use glossary checkbox, kept in step with the tray.</summary>
     public bool GlossaryEnabled { get; set; }
@@ -200,8 +210,11 @@ internal sealed class SettingsViewModel
     public bool TrySave()
     {
         AppSettings settings = BuildSettings();
-        var glossary = new Glossary { Terms = GlossaryFormLogic.Parse(GlossaryText) };
-        var replacements = new Replacements { Rules = ReplacementsFormLogic.Parse(ReplacementRows) };
+        SharedWords words = Sync.WordsSync.Reconcile(
+            new SharedWords(GlossaryFormLogic.Parse(GlossaryText), ReplacementsFormLogic.Parse(ReplacementRows)),
+            ArrivedWhileOpen);
+        var glossary = new Glossary { Terms = words.Glossary ?? [] };
+        var replacements = new Replacements { Rules = words.Replacements ?? [] };
         bool restart = SettingsFormLogic.RequiresRestart(_saved, settings);
 
         try
@@ -235,7 +248,8 @@ internal sealed class SettingsViewModel
         SettingsFormLogic.BuildSettings(
             PttKey, Model, MinClipText, ShowIndicator, AudioDevice, _discordModeEnabled, CpuThreadsText,
             MouseButton, PasteHotkey, pasteHotkeyCleared: PasteHotkey is null, GlossaryEnabled, PlaySounds,
-            SaveClips, StartWithWindows, CheckForUpdates, ReplacementsEnabled, SuggestReplacements);
+            SaveClips, StartWithWindows, CheckForUpdates, ReplacementsEnabled, SuggestReplacements)
+        with { SyncServer = SyncServer };
 
     /// <summary>
     /// The log-friendly label for a chosen audio device: the empty string (system default) reads as

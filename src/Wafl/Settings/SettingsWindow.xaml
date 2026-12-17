@@ -560,10 +560,57 @@
                 <TextBlock x:Name="SuggestionsHint" Style="{StaticResource Hint}" Margin="0" VerticalAlignment="Center" />
             </DockPanel>
 
+            <!-- SYNC -->
+            <TextBlock Style="{StaticResource SectionHeader}" Margin="0,28,0,0" Text="SYNC" />
+            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
+                       Text="Keep your glossary and replacements the same on every PC you sign in on. Nothing is sent anywhere until you sign in." />
+            <StackPanel x:Name="SyncSignedOutPanel">
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="SyncSignInButton"
+                            Content="Sign in with GitHub"
+                            Padding="10,4"
+                            Click="SyncSignIn_Click"
+                            ToolTip="Opens your browser to sign in. Wafl only learns your GitHub user name." />
+                    <Button x:Name="SyncCancelSignInButton"
+                            Content="Cancel"
+                            Padding="10,4"
+                            Margin="8,0,0,0"
+                            Visibility="Collapsed"
+                            Click="SyncCancelSignIn_Click" />
+                    <TextBlock x:Name="SyncServerLinkText" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Hyperlink Foreground="{StaticResource AccentBrush}" Click="SyncServerLink_Click">Use a different server…</Hyperlink>
+                    </TextBlock>
+                </StackPanel>
+                <DockPanel x:Name="SyncServerRow" Visibility="Collapsed" Margin="0,8,0,0">
+                    <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBox x:Name="SyncServerBox"
+                             Padding="4,2"
+                             TextChanged="SyncServerBox_TextChanged"
+                             ToolTip="A Wafl sync server's address. Leave it empty for the usual one." />
+                </DockPanel>
+            </StackPanel>
+            <DockPanel x:Name="SyncSignedInPanel" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button x:Name="SyncSignOutButton"
+                            Content="Sign out"
+                            Padding="10,4"
+                            Click="SyncSignOut_Click"
+                            ToolTip="Stop syncing on this PC. Your glossary and replacements stay here." />
+                    <Button x:Name="SyncDeleteAccountButton"
+                            Content="Delete my account…"
+                            Padding="10,4"
+                            Margin="8,0,0,0"
+                            Click="SyncDeleteAccount_Click"
+                            ToolTip="Delete your account and the words kept in it on the server" />
+                </StackPanel>
+                <TextBlock x:Name="SyncAccountText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <TextBlock x:Name="SyncHint" Style="{StaticResource Hint}" />
+
             <!-- SHARE -->
             <TextBlock Style="{StaticResource SectionHeader}" Margin="0,28,0,0" Text="SHARE" />
             <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
-                       Text="Copy your glossary and replacements to Wafl on another PC. Importing only adds: anything you already have stays as it is." />
+                       Text="Copy your glossary and replacements to Wafl on another PC as a file, without signing in. Importing only adds: anything you already have stays as it is." />
             <StackPanel Orientation="Horizontal">
                 <Button Content="Export…"
                         Padding="10,4"

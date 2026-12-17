@@ -9,6 +9,7 @@ using Wafl.Pipeline;
 using Wafl.Settings;
 using Wafl.Startup;
 using Wafl.Suggestions;
+using Wafl.Sync;
 using Wafl.Transcription;
 using Wafl.Tray;
 using Serilog;
@@ -22,7 +23,7 @@ namespace Wafl;
 /// Application entry point. Runs windowless in the tray: bootstraps logging and paths,
 /// enforces a single instance, and stands up the tray icon and its state machine.
 /// </summary>
-internal partial class App : Application
+internal partial class App : Application, IWordsHost
 {
     private const string InstanceName = "Wafl";
 
@@ -96,6 +97,9 @@ internal partial class App : Application
 
     // Self-updates for a copy installed by the installer; inert in an install.ps1 copy.
     private AppUpdates? _updates;
+
+    // Keeps the glossary and replacements in step with a sync account; idle until someone signs in.
+    private WordsSync? _sync;
 
     /// <summary>
     /// Whether Discord mode (lowercase, punctuation-light output while Discord is foreground) is on.
@@ -191,6 +195,51 @@ internal partial class App : Application
         InstallPasteLastTranscriptHotkey();
         StartGpuSupport(paths);
         StartUpdates();
+        StartSync(paths);
+    }
+
+    /// <summary>
+    /// Starts syncing the words with the account this PC is signed in to: now, then every 15 minutes
+    /// (and when Settings opens, and on Save). Signed out, it makes no network calls at all.
+    /// </summary>
+    private void StartSync(AppPaths paths)
+    {
+        var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Wafl");
+        _sync = new WordsSync(new SyncClient(http), new SyncStateStore(paths.SyncDirectory), this, TimeProvider.System);
+        _sync.Start();
+    }
+
+    Task<SharedWords> IWordsHost.CurrentAsync() =>
+        Dispatcher.InvokeAsync(() => new SharedWords([.. _glossary.Terms], [.. _replacements.Rules])).Task;
+
+    Task IWordsHost.ApplyAsync(SharedWords words) => Dispatcher.InvokeAsync(() => ApplySyncedWords(words)).Task;
+
+    /// <summary>
+    /// Saves words a sync brought (from the account, or merged with it) in place of this PC's and applies
+    /// them as a Save would: replacements from the next dictation, the glossary swapped into the model.
+    /// An open Settings window shows them too. Throws if they can't be saved, which the sync reports.
+    /// </summary>
+    private void ApplySyncedWords(SharedWords words)
+    {
+        var glossary = new Glossary { Terms = WordLists.CleanTerms(words.Glossary ?? []) };
+        var replacements = new Replacements { Rules = WordLists.CleanRules(words.Replacements ?? []) };
+        _glossaryStore?.Save(glossary);
+        _replacementsStore?.Save(replacements);
+
+        bool termsChanged = !glossary.Terms.SequenceEqual(_glossary.Terms);
+        _glossary = glossary;
+        _replacements = replacements;
+        _replacer = new TranscriptReplacer(_replacements.Rules);
+        _settingsWindow?.ShowSyncedWords(new SharedWords([.. glossary.Terms], [.. replacements.Rules]));
+        Log.Information(
+            "Applied synced words ({GlossaryCount} glossary terms, {ReplacementCount} replacements)",
+            glossary.Terms.Count, replacements.Rules.Count);
+
+        if (termsChanged && _settings.GlossaryEnabled)
+        {
+            _ = ApplyGlossaryAsync(_glossary.Terms, "Glossary updated from your account");
+        }
     }
 
     /// <summary>
@@ -685,7 +734,9 @@ internal partial class App : Application
         _settingsWindow = new SettingsWindow(
             _settings, _settingsStore, _glossary, _glossaryStore, _replacements, _replacementsStore,
             backendResolved, _services?.Clips, _gpuSupport, _suggestions,
-            _updates?.IsSupported ?? false);
+            _updates?.IsSupported ?? false, _sync);
+        // Fetch the account's words, so the window shows the latest.
+        _ = _sync?.SyncAsync();
         // Release the paste chord while Settings is open so its capture box can receive that chord,
         // and take it back when the window closes.
         _pasteHotkey?.Unregister();
@@ -715,6 +766,7 @@ internal partial class App : Application
     private void OnSettingsSaved(SettingsSavedEventArgs args)
     {
         bool termsChanged = !args.Glossary.Terms.SequenceEqual(_glossary.Terms);
+        bool wordsChanged = termsChanged || !args.Replacements.Rules.SequenceEqual(_replacements.Rules);
         bool glossaryToggled = args.Settings.GlossaryEnabled != _settings.GlossaryEnabled;
         _settings = args.Settings;
         AutoStart.ForCurrentUser().Apply(_settings.StartWithWindows);
@@ -722,6 +774,10 @@ internal partial class App : Application
         _replacements = args.Replacements;
         _replacer = new TranscriptReplacer(_replacements.Rules);
         _tray?.SetWordToggles(_settings.GlossaryEnabled, _settings.ReplacementsEnabled);
+        if (wordsChanged)
+        {
+            _ = _sync?.WordsSavedAsync();
+        }
 
         if (args.RequiresRestart)
         {
@@ -870,6 +926,7 @@ internal partial class App : Application
         _recordingCues?.Dispose();
         _tray?.Dispose();
         _updates?.Dispose();
+        _sync?.Dispose();
         _instanceGuard?.Dispose();
         _logger?.Dispose();
         base.OnExit(e);

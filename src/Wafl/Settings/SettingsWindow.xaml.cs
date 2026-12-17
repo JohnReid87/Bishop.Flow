@@ -10,6 +10,7 @@ using Wafl.Audio;
 using Wafl.Clips;
 using Wafl.Infrastructure;
 using Wafl.Suggestions;
+using Wafl.Sync;
 using Wafl.Transcription;
 
 namespace Wafl.Settings;
@@ -55,6 +56,16 @@ internal partial class SettingsWindow : Window
     private readonly ReplacementSuggestions? _suggestions;
     private readonly ObservableCollection<ReplacementSuggestion> _suggestionRows = [];
 
+    // Syncing the words with an account, or null when the app hasn't set it up (the section is hidden).
+    private readonly WordsSync? _sync;
+
+    // The Words lists as they were when the window opened, or last came in from a sync: a sync that
+    // finds the form untouched since then refreshes it.
+    private SharedWords _openedWords;
+
+    // Cancels a sign-in waiting on the browser.
+    private CancellationTokenSource? _signIn;
+
     // The model the running app loaded (the open-time setting), so the status line can say when the
     // dropdown has moved to a different model that only loads after a restart.
     private readonly ParakeetModel _runningModel;
@@ -92,8 +103,11 @@ internal partial class SettingsWindow : Window
         ClipLibrary? clips,
         GpuSupport? gpu,
         ReplacementSuggestions? suggestions,
-        bool updatesSupported)
+        bool updatesSupported,
+        WordsSync? sync)
     {
+        _sync = sync;
+        _openedWords = new SharedWords([.. glossary.Terms], [.. replacements.Rules]);
         _suggestions = suggestions;
         _vm = new SettingsViewModel(settings, store, glossaryStore, replacementsStore);
         _clips = clips;
@@ -162,6 +176,20 @@ internal partial class SettingsWindow : Window
         SuggestReplacementsCheck.IsChecked = settings.SuggestReplacements;
         SuggestionsList.ItemsSource = _suggestionRows;
         LoadSuggestions();
+
+        SyncServerBox.Text = settings.SyncServer == AppSettings.DefaultSyncServer ? string.Empty : settings.SyncServer;
+        SyncServerRow.Visibility = SyncServerBox.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_sync is not null)
+        {
+            _sync.Changed += OnSyncChanged;
+            Closed += (_, _) =>
+            {
+                _sync.Changed -= OnSyncChanged;
+                _signIn?.Cancel();
+            };
+        }
+
+        UpdateSyncSection();
 
         GeneralTab.IsChecked = true;
 
@@ -399,6 +427,177 @@ internal partial class SettingsWindow : Window
         }
     }
 
+    /// <summary>
+    /// A sync replaced this PC's words while the window is open. If the Words lists haven't been touched,
+    /// they show the new words; otherwise the edits stay, and Save keeps what arrived alongside them.
+    /// </summary>
+    public void ShowSyncedWords(SharedWords words)
+    {
+        PushFormIntoViewModel();
+        var form = new SharedWords(GlossaryFormLogic.Parse(GlossaryBox.Text), ReplacementsFormLogic.Parse(_vm.ReplacementRows));
+        if (!WordsSync.Same(form, _openedWords))
+        {
+            _vm.ArrivedWhileOpen = words;
+            return;
+        }
+
+        _openedWords = words;
+        _vm.ArrivedWhileOpen = null;
+        GlossaryBox.Text = string.Join(Environment.NewLine, words.Glossary ?? []);
+        _replacementRows.Clear();
+        foreach (ReplacementRule rule in words.Replacements ?? [])
+        {
+            _replacementRows.Add(new ReplacementRow { Replace = rule.Replace, With = rule.With, Join = rule.Join });
+        }
+
+        Refresh();
+    }
+
+    // WordsSync raises Changed on any thread.
+    private void OnSyncChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(UpdateSyncSection);
+
+    private void UpdateSyncSection()
+    {
+        if (_sync is null)
+        {
+            SyncSignedOutPanel.IsEnabled = false;
+            SyncSignedInPanel.Visibility = Visibility.Collapsed;
+            SyncHint.Text = "Sync isn't available until Wafl has finished starting.";
+            return;
+        }
+
+        SyncStatus status = _sync.Status;
+        bool signingIn = _signIn is not null;
+        SyncSignedOutPanel.Visibility = status.SignedIn ? Visibility.Collapsed : Visibility.Visible;
+        SyncSignedInPanel.Visibility = status.SignedIn ? Visibility.Visible : Visibility.Collapsed;
+        SyncSignInButton.IsEnabled = !signingIn;
+        SyncServerBox.IsEnabled = !signingIn;
+        SyncCancelSignInButton.Visibility = signingIn ? Visibility.Visible : Visibility.Collapsed;
+        SyncAccountText.Text = status.SignedIn ? SyncFormLogic.DescribeAccount(status) : string.Empty;
+        SyncHint.Text = signingIn
+            ? "Finish signing in in your browser."
+            : SyncFormLogic.DescribeSync(status, DateTime.Now);
+    }
+
+    private void SyncServerLink_Click(object sender, RoutedEventArgs e)
+    {
+        SyncServerRow.Visibility = Visibility.Visible;
+        SyncServerBox.Focus();
+    }
+
+    private void SyncServerBox_TextChanged(object sender, TextChangedEventArgs e) => Refresh();
+
+    /// <summary>Signs in through the browser to the server in the field (the usual one when it's empty).</summary>
+    private async void SyncSignIn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sync is null || _signIn is not null)
+        {
+            return;
+        }
+
+        if (SyncFormLogic.ParseServer(SyncServerBox.Text) is not { } server)
+        {
+            SyncHint.Text = "That isn't a server address. It should look like https://wafl.example.com.";
+            return;
+        }
+
+        _signIn = new CancellationTokenSource();
+        UpdateSyncSection();
+        string? problem;
+        try
+        {
+            problem = await _sync.SignInAsync(server, new LoopbackSignIn(), _signIn.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            problem = null;
+        }
+        catch (Exception ex)
+        {
+            // async void: log rather than let it reach the dispatcher.
+            Serilog.Log.Error(ex, "Signing in failed");
+            problem = "Couldn't sign in. See the log for details.";
+        }
+        finally
+        {
+            _signIn.Dispose();
+            _signIn = null;
+        }
+
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        UpdateSyncSection();
+        if (problem is not null)
+        {
+            SyncHint.Text = problem;
+        }
+    }
+
+    private void SyncCancelSignIn_Click(object sender, RoutedEventArgs e) => _signIn?.Cancel();
+
+    private async void SyncSignOut_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sync is null)
+        {
+            return;
+        }
+
+        SyncSignOutButton.IsEnabled = false;
+        try
+        {
+            await _sync.SignOutAsync();
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Error(ex, "Signing out failed");
+        }
+        finally
+        {
+            SyncSignOutButton.IsEnabled = true;
+        }
+    }
+
+    private async void SyncDeleteAccount_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sync is null)
+        {
+            return;
+        }
+
+        MessageBoxResult answer = MessageBox.Show(
+            this,
+            "Delete your Wafl account, and the glossary and replacements kept in it on the server? Every PC signed in to it is signed out. The words on this PC stay. This can't be undone.",
+            "Wafl",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.OK)
+        {
+            return;
+        }
+
+        SyncDeleteAccountButton.IsEnabled = false;
+        string? problem;
+        try
+        {
+            problem = await _sync.DeleteAccountAsync();
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Error(ex, "Deleting the account failed");
+            problem = "Couldn't delete the account. See the log for details.";
+        }
+        finally
+        {
+            SyncDeleteAccountButton.IsEnabled = true;
+        }
+
+        UpdateSyncSection();
+        SyncHint.Text = problem ?? "Your account has been deleted.";
+    }
+
     /// <summary>Saves the glossary and replacements, as the form has them now, to a file.</summary>
     private void ExportWords_Click(object sender, RoutedEventArgs e)
     {
@@ -591,6 +790,8 @@ internal partial class SettingsWindow : Window
         _vm.ReplacementsEnabled = UseReplacementsCheck.IsChecked == true;
         _vm.SuggestReplacements = SuggestReplacementsCheck.IsChecked == true;
         _vm.ReplacementRows = [.. _replacementRows.Select(row => new ReplacementRule(row.Replace, row.With, row.Join))];
+        // An address that doesn't parse is left as it was; Sign in says what's wrong with it.
+        _vm.SyncServer = SyncFormLogic.ParseServer(SyncServerBox.Text) ?? _vm.SyncServer;
     }
 
     // GpuSupport raises Changed on a background thread.

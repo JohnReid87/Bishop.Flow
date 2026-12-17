@@ -351,6 +351,35 @@ public class SettingsViewModelTests : IDisposable
         vm.RequiresRestart().Should().BeTrue();
     }
 
+    [Fact]
+    public void TrySave_KeepsTheSyncServer()
+    {
+        var vm = new SettingsViewModel(Settings() with { SyncServer = "http://localhost:5199" }, _store, _glossaryStore, _replacementsStore);
+
+        vm.TrySave().Should().BeTrue();
+        _store.Load().Value.SyncServer.Should().Be("http://localhost:5199");
+
+        vm.SyncServer = "https://wafl.example.com";
+        vm.TrySave().Should().BeTrue();
+        _store.Load().Value.SyncServer.Should().Be("https://wafl.example.com");
+    }
+
+    [Fact]
+    public void TrySave_WordsArrivedWhileOpen_KeepsTheirAdditionsAlongsideTheForms()
+    {
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore)
+        {
+            GlossaryText = "Roslyn\nSerilog",
+            ReplacementRows = [new ReplacementRule("c sharp", "C#")],
+            ArrivedWhileOpen = new SharedWords(["Roslyn", "Kestrel"], [new("c sharp", "C♯"), new("new get", "NuGet")]),
+        };
+
+        vm.TrySave().Should().BeTrue();
+
+        _glossaryStore.Load().Terms.Should().Equal("Roslyn", "Serilog", "Kestrel");
+        _replacementsStore.Load().Rules.Should().Equal(new ReplacementRule("c sharp", "C#"), new ReplacementRule("new get", "NuGet"));
+    }
+
     private static AppSettings Settings(int pttKey = 0x5C) => new() { PushToTalkKey = pttKey };
 
     public void Dispose()

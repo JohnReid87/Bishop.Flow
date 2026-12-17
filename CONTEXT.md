@@ -17,6 +17,9 @@ stack, building from source, the architecture, conventions and the release proce
   is the default wherever the GPU runtime is downloaded, the CPU model everywhere else.
 - **Nothing leaves the machine.** No network calls on the dictation path; the only downloads are
   the speech models and, when asked for in Settings, the GPU runtime (both pinned, hash-verified).
+  The one exception is opt-in: once someone signs in on the Words tab, the glossary and replacements
+  sync with their account (see Sync server). Signed out, the sync makes no network calls at all, and
+  dictation never waits on it.
 - **MIT-licensed** (LICENSE, since Dec 2026). There are no outside contributors. Bundled
   components are credited in THIRD-PARTY-NOTICES.txt, which ships beside the exe: a new package
   (or one that changes licence) needs its entry there.
@@ -38,7 +41,7 @@ stack, building from source, the architecture, conventions and the release proce
 
 The solution is `Wafl.slnx`: `src/Wafl/` (the app, organised by domain: `Audio`, `Input`,
 `Pipeline`, `Transcription`, `Injection`, `Settings`, `Tray`, `Overlay`, `Startup`,
-`Infrastructure`, `Clips`), `tests/Wafl.Tests/` (mirroring those folders) and `tools/Wafl.Bench/`
+`Infrastructure`, `Clips`, `Suggestions`, `Sync`), `tests/Wafl.Tests/` (mirroring those folders) and `tools/Wafl.Bench/`
 (the speech benchmark). `src/Wafl.Words/` is a plain `net10.0` library holding the glossary and
 replacements format (`ReplacementRule`, `SharedWords`, the cleaning in `WordLists`, and
 `WordsDocument`'s read, write, compare and merge), shared by the app and the sync server so the
@@ -130,7 +133,7 @@ dictation to `ClipRecorder` after the paste, which writes a `.wav` + `.json` pai
 Settings live in `AppSettings` (the `settings.json` keys are its property names; README's table
 names each by its label in the Settings window). They are read once at startup, with these live
 exceptions: clip saving and replacements (read on each dictation),
-the microphone (read on each press),
+the microphone (read on each press), the sync server (read when signing in),
 the start/stop sounds (`Audio/RecordingCues`, which follows the tray's Recording state and plays
 `%WINDIR%\Media\Speech On/Off.wav` through `WindowsCuePlayer`), and the glossary, which `ILocalTranscriptionService.SetGlossaryAsync` swaps into the running model
 (Parakeet builds a new recognizer in a few seconds and swaps it in while the old one keeps
@@ -152,7 +155,7 @@ changing behaviour.
 ```powershell
 dotnet tool restore                      # slopwatch + Stryker (once per clone)
 dotnet build
-dotnet test                              # ~1,060 tests (app and sync server), a few seconds (+~11 s for the real-model test; the GPU one skips: the test process doesn't activate the GPU runtime)
+dotnet test                              # ~1,130 tests (app and sync server), a few seconds (+~11 s for the real-model test; the GPU one skips: the test process doesn't activate the GPU runtime)
 dotnet tool run slopwatch -- analyze     # must report 0 issues
 pwsh install.ps1                         # publish + install + launch, to try a change for real
 ```
@@ -436,7 +439,7 @@ nothing was seen at 60 s, and hold-to-talk dictations rarely pass 30 s.
 
 `src/Wafl.Sync` is a small ASP.NET Core minimal API (`SyncServer`) for keeping an account's glossary
 and replacements on a server: GitHub sign-in, and one words document per account with a version.
-The app doesn't use it yet.
+The app's side is `src/Wafl/Sync` (see Syncing in the app).
 
 - **Signing in.** The app listens on a loopback port and opens `GET /signin?port=<n>&state=<s>` in
   the browser; the server remembers the port and state and sends the browser to GitHub (an OAuth app
@@ -480,6 +483,50 @@ clock, so `dotnet test` needs no database. `SyncStoreContract` holds both stores
 behaviour, concurrent sign-ups and uploads included; its Postgres run is skipped unless
 `WAFL_SYNC_TEST_POSTGRES` holds a connection string (each test works in a schema of its own and
 drops it). Run it after changing `PostgresSyncStore`.
+
+### Syncing in the app
+
+`Sync/WordsSync` keeps the glossary and replacements in step with the account; `App` creates it at
+startup and is its `IWordsHost` (the words as saved, and applying new ones: saved to the stores and
+applied as a Save is, with an open Settings window shown them through `ShowSyncedWords`). The server
+holds the truth and `glossary.json` / `replacements.json` are its cache.
+
+- **State.** `SyncStateStore` keeps `%APPDATA%\Wafl\sync\sync.json`: the server, login, token
+  (DPAPI, CurrentUser), the version the local words were last in step with (0 before the first sync
+  after signing in), `Dirty` (changes here the server hasn't had, so an offline Save is uploaded later)
+  and the last sync time. Signed in or not is whether that file loads; a file that won't decrypt counts
+  as signed out. `AppSettings.SyncServer` is only where **Sign in with GitHub** goes; afterwards the
+  stored server is used.
+- **When.** At startup and every 15 minutes (a `TimeProvider` timer), when Settings opens, and after a
+  Save that changed the words (`WordsSavedAsync` sets `Dirty` first). Syncs run one at a time behind a
+  semaphore, off the UI thread; `IWordsHost` marshals to the dispatcher.
+- **One sync** (`SyncOnceAsync`): fetch the words and version. Not dirty and a newer version: it
+  replaces the local words. Otherwise this PC's words are uploaded with `If-Match` on the version
+  they're based on, after merging with the server's when the server has moved on: `WordsDocument`'s
+  Import merge, additions from both kept, this PC's replacement winning, except on the first sync
+  after signing in, where the account's wins. Nothing is uploaded when the result is what the server
+  already has. A 412 (another PC uploaded in between) goes round again, up to 3 times. On the same
+  version, local words that differ from the server's are uploaded even without `Dirty`, which covers a
+  Save just before a restart that never got to write it.
+- **Conflicts merge without asking**, and the Sync section says so. Handing the merged words back to
+  the form for another Save doesn't work: Save closes the window before the upload answers, and pulls
+  and offline Saves have no form at all. The cost: a deletion on one PC can come back after a
+  conflict, which needs edits on two PCs between syncs.
+- **Words arriving while Settings is open.** If the Words lists are untouched since the window opened
+  (or last updated), they show the new words; otherwise the edits stay and Save keeps what arrived
+  alongside them (`WordsSync.Reconcile`, the form's replacement winning).
+- **Failures** (offline, server errors, a file that won't save) are logged and shown on the Sync line,
+  with no balloon; the next sync retries. A 401 means the account was deleted or this PC signed out
+  elsewhere: the state is forgotten and the section says why. Sign out revokes the token (forgetting it
+  here even if the server can't be reached); Delete my account needs the server, and signs out after.
+- **Signing in** (`LoopbackSignIn`, glue over `HttpListener`): a random `127.0.0.1` port, found by
+  binding a `TcpListener` to port 0, and a random state; the browser opens the server's `/signin`, and
+  the first `/callback` with the right state (`SignInCallback.Parse`) ends it, with a short page telling
+  the user to go back to Wafl. It gives up after 10 minutes, as the server does. Non-admin users can
+  listen on `127.0.0.1` without a URL reservation.
+- **Tests.** `WordsSync` runs against `FakeSyncApi` and `FakeWordsHost` (`tests/Wafl.Tests/Sync`).
+  `SyncClient` (`Sync/SyncApi.cs`) is also compiled into `Wafl.Sync.Tests` and run against the server
+  in memory (`AppClientTests`), so the client and server can't drift apart on the wire.
 
 ### Hosting
 

@@ -5,6 +5,11 @@ GitHub release notes.
 
 ## Unreleased
 
+- **Sync** on the Words tab: sign in with GitHub to keep your glossary and replacements the same on
+  every PC you use. Changes saved on one PC reach the others within 15 minutes, or when you open
+  Settings, and changes made on two PCs at once are put together. Nothing is sent anywhere until you
+  sign in; **Sign out** and **Delete my account…** are in the same place.
+
 ## 0.4.0 (15 Dec 2026)
 
 - **Join** on a replacement removes the spaces either side, so `slash` → `/` turns "GPU slash CPU"

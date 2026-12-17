@@ -47,6 +47,12 @@ internal sealed class AppPaths
     /// <summary>Holds the user's replacements.</summary>
     public string ReplacementsDirectory => Path.Combine(RoamingRoot, "replacements");
 
+    /// <summary>
+    /// Holds the sync account this PC is signed in to (see <see cref="Sync.SyncStateStore"/>). Created
+    /// on the first sign-in.
+    /// </summary>
+    public string SyncDirectory => Path.Combine(RoamingRoot, "sync");
+
     /// <summary>Holds downloaded models.</summary>
     public string ModelsDirectory => Path.Combine(LocalRoot, "models");
 

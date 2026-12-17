@@ -7,7 +7,9 @@ words are transcribed on your PC and pasted into whatever app has focus. It runs
 tray and starts with Windows.
 
 No audio ever leaves your machine: transcription runs locally with NVIDIA's Parakeet speech model,
-on the CPU or an NVIDIA graphics card.
+on the CPU or an NVIDIA graphics card. If you choose to, you can sign in to keep your glossary and
+replacements the same on each PC you use; that's the only thing Wafl ever sends anywhere, and only once
+you've signed in.
 
 ## Install
 
@@ -130,7 +132,7 @@ relaunches Wafl. **Status** shows what the running model loaded on.
 | **Show recording indicator near the pointer** | On | A pulsing dot beside the pointer while recording and transcribing |
 | **Play a sound when recording starts and stops** | On | Windows' own *Speech On* and *Speech Off* sounds. On speakers, the microphone may catch the start sound |
 | **Start Wafl when I sign in to Windows** | On | Starts Wafl in the tray when you sign in |
-| **Check for updates automatically** | On | Checks GitHub for a new version shortly after starting and once a day. The only network use besides downloading the speech model and GPU support |
+| **Check for updates automatically** | On | Checks GitHub for a new version shortly after starting and once a day. The only network use besides downloading the speech model and GPU support, and syncing your words once you've signed in |
 | **Model** | The GPU model once GPU support is downloaded, otherwise the CPU model | The speech model; see [Models](#models) |
 | **Ignore taps under** (Advanced) | 300 ms | Recordings shorter than this are ignored |
 | **CPU threads** (Advanced) | Auto | How many CPU threads the model uses. Auto picks the performance cores on Intel's hybrid CPUs |
@@ -143,7 +145,8 @@ relaunches Wafl. **Status** shows what the running model loaded on.
 | **Glossary** / **Use glossary** | A set of common .NET terms; on | Terms to spell your way, one per line; see [Glossary](#glossary) |
 | **Replacements** / **Use replacements** | `C sharp` → `C#`; on | Words to change after transcription; see [Replacements](#replacements) |
 | **Suggestions** / **Suggest replacements** | On | Suggests replacements for words Wafl keeps being unsure of; see [Suggested replacements](#suggested-replacements). **Forget unsure words** deletes what it has counted |
-| **Share** / **Export…**, **Import…** | | Copies your glossary and replacements to Wafl on another PC; see [Sharing your words](#sharing-your-words) |
+| **Sync** / **Sign in with GitHub** | Signed out | Keeps your glossary and replacements the same on every PC signed in to your account; see [Syncing your words](#syncing-your-words). **Use a different server…** names another sync server |
+| **Share** / **Export…**, **Import…** | | Copies your glossary and replacements to Wafl on another PC as a file; see [Sharing your words](#sharing-your-words) |
 
 **Use glossary** and **Use replacements** are the same switches as **Use Glossary** and **Use
 Replacements** in the tray menu: change either and the other follows. Discord Mode is switched
@@ -226,9 +229,38 @@ the model was unsure of and how often, never what you said, on this PC in
 `%LOCALAPPDATA%\Wafl\suggestions\`. **Suggest replacements** switches it off, and **Forget unsure
 words** deletes everything it has counted, dismissed words included.
 
+### Syncing your words
+
+To keep your glossary and replacements the same on every PC you use, click **Sign in with GitHub**
+under **Sync** on the **Words** tab. Your browser opens; once you've approved it on GitHub, it hands
+back to Wafl and the section says who you're signed in as. Do the same on each PC.
+
+The first time a PC signs in, its words are put together with the ones already in your account: terms
+and replacements from both are kept, and where both have a replacement for the same words with a
+different fix, the account's is kept. An account with nothing in it yet gets this PC's words.
+
+From then on, **Save** on the Words tab sends your changes to the account, and Wafl fetches changes
+made on your other PCs when it starts, when you open Settings and every 15 minutes, applying them
+straight away (no restart). Wafl keeps working offline: changes saved then are sent the next time it
+can reach the server. If two PCs changed the words before either synced, the two are put together:
+additions from both are kept, and on a replacement both changed, the PC syncing last keeps its own. A
+term or replacement deleted on one PC can come back that way.
+
+What's synced is the glossary and the replacements. **Use glossary**, **Use replacements**,
+suggestions and every other setting stay per PC.
+
+**Sign out** stops syncing on this PC; your words stay on it. **Delete my account…** deletes your
+account and the words kept in it on the server, and signs out every PC; the words on each PC stay.
+
+The server keeps only your GitHub user id and user name, and your glossary and replacements. Wafl
+never sees your GitHub password or email address. If a problem stops a sync (no connection, say), the
+Sync section says so and Wafl tries again later. To use a sync server of your own, click **Use a
+different server…** before signing in and type its address.
+
 ### Sharing your words
 
-To use your glossary and replacements on another PC, click **Export…** under **Share** on the
+Syncing is the easier way to keep several PCs in step. Without signing in, you can copy your words
+as a file instead. To use your glossary and replacements on another PC, click **Export…** under **Share** on the
 **Words** tab and save the file somewhere the other PC can reach. It saves both lists as the tab
 shows them, changes you haven't saved included.
 
@@ -258,6 +290,7 @@ leaving it on is harmless everywhere else. It doesn't apply to Discord in a brow
 | Settings | `%APPDATA%\Wafl\settings\settings.json` |
 | Glossary | `%APPDATA%\Wafl\glossary\glossary.json` |
 | Replacements | `%APPDATA%\Wafl\replacements\replacements.json` |
+| The account this PC is signed in to, for syncing (its key encrypted for your Windows user) | `%APPDATA%\Wafl\sync\sync.json` |
 | Speech models | `%LOCALAPPDATA%\Wafl\models\` |
 | Logs (daily, 14 days kept) | `%LOCALAPPDATA%\Wafl\logs\` |
 | GPU support (once downloaded) | `%LOCALAPPDATA%\Wafl\gpu-runtime\` |
