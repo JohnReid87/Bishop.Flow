@@ -5,6 +5,8 @@ GitHub release notes.
 
 ## Unreleased
 
+## 0.6.0 (17 Dec 2026)
+
 - **Synced words are encrypted on your PC** before they're sent, with a passphrase only you know, so
   nobody can read them on the server, whoever runs it included. After signing in, Wafl asks you to
   choose a passphrase (**Suggest one** makes four random words), or to enter it if your account
