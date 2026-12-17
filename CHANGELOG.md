@@ -5,6 +5,8 @@ GitHub release notes.
 
 ## Unreleased
 
+## 0.5.0 (17 Dec 2026)
+
 - **Sync** on the Words tab: sign in with GitHub to keep your glossary and replacements the same on
   every PC you use. Changes saved on one PC reach the others within 15 minutes, or when you open
   Settings, and changes made on two PCs at once are put together. Nothing is sent anywhere until you
