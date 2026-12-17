@@ -1,0 +1,199 @@
+<UserControl x:Class="Wafl.Words.WordsPanel" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary Source="/Wafl;component/Settings/SettingsStyles.xaml" />
+    </UserControl.Resources>
+    <!-- The Settings window's Words tab: the glossary, replacements and suggestions. -->
+    <StackPanel>
+
+        <!-- GLOSSARY -->
+        <DockPanel Margin="0,20,0,0">
+            <CheckBox x:Name="UseGlossaryCheck"
+                      DockPanel.Dock="Right"
+                      Content="Use glossary"
+                      VerticalAlignment="Center"
+                      Checked="OnFormChanged"
+                      Unchecked="OnFormChanged"
+                      ToolTip="Also in the tray menu as Use Glossary." />
+            <TextBlock Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center"
+                       Text="GLOSSARY" />
+        </DockPanel>
+        <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
+                   Text="Helps the speech model recognise names and jargon it doesn't know. One term per line." />
+        <!-- Grows with the glossary: the page scrolls, not the box (an inner scroller swallows the wheel). -->
+        <TextBox x:Name="GlossaryBox"
+                 MinHeight="140"
+                 Padding="4,2"
+                 AcceptsReturn="True"
+                 TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Disabled"
+                 HorizontalScrollBarVisibility="Disabled"
+                 TextChanged="GlossaryBox_TextChanged" />
+        <TextBlock x:Name="GlossaryHint" Style="{StaticResource Hint}" />
+
+        <!-- REPLACEMENTS -->
+        <DockPanel Margin="0,28,0,0">
+            <CheckBox x:Name="UseReplacementsCheck"
+                      DockPanel.Dock="Right"
+                      Content="Use replacements"
+                      VerticalAlignment="Center"
+                      Checked="OnFormChanged"
+                      Unchecked="OnFormChanged"
+                      ToolTip="Also in the tray menu as Use Replacements." />
+            <TextBlock Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center"
+                       Text="REPLACEMENTS" />
+        </DockPanel>
+        <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
+                   Text="Changes a word Wafl always gets wrong into what you meant, after transcription. Matches whole words, ignoring case." />
+
+        <!-- Shown by the tray's "Add replacement…": the last dictation's words, to click rather than
+             retype what Wafl wrote. -->
+        <Border x:Name="PickWordsPanel"
+                Visibility="Collapsed"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="1"
+                Padding="10,8"
+                Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
+                           Text="From your last dictation: click a word Wafl got wrong. For a phrase, click the words after it too." />
+                <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="PickWordsList" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding Text}"
+                                        Padding="6,2"
+                                        Margin="0,0,4,4"
+                                        Click="PickWord_Click" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+        </Border>
+
+        <!-- Column headings, hidden while there are no rows. Same columns as each row below. -->
+        <Grid x:Name="ReplacementsHeader" Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="42" />
+                <ColumnDefinition Width="30" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="11" Text="Replace" />
+            <TextBlock Grid.Column="2" Foreground="{StaticResource MutedBrush}" FontSize="11" Text="With" />
+            <TextBlock Grid.Column="3" Foreground="{StaticResource MutedBrush}" FontSize="11" Text="Join"
+                       HorizontalAlignment="Center"
+                       ToolTip="Remove the spaces either side, so GPU slash CPU becomes GPU/CPU" />
+        </Grid>
+        <Border>
+            <ItemsControl x:Name="ReplacementsList" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="24" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="42" />
+                                <ColumnDefinition Width="30" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Padding="4,2"
+                                     Text="{Binding Replace, UpdateSourceTrigger=PropertyChanged}"
+                                     TextChanged="ReplacementText_Changed"
+                                     ToolTip="The word or phrase as Wafl writes it, e.g. c sharp" />
+                            <TextBlock Grid.Column="1" Text="→" HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                            <TextBox Grid.Column="2"
+                                     Padding="4,2"
+                                     Text="{Binding With, UpdateSourceTrigger=PropertyChanged}"
+                                     TextChanged="ReplacementText_Changed"
+                                     ToolTip="What to write instead, e.g. C#" />
+                            <CheckBox Grid.Column="3"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      IsChecked="{Binding Join, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Checked="OnFormChanged"
+                                      Unchecked="OnFormChanged"
+                                      ToolTip="Remove the spaces either side, so GPU slash CPU becomes GPU/CPU" />
+                            <Button Grid.Column="4"
+                                    Content="✕"
+                                    Margin="6,0,0,0"
+                                    Padding="0,2"
+                                    Click="RemoveReplacement_Click"
+                                    ToolTip="Remove this replacement" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+        <Button Content="+ Add replacement"
+                HorizontalAlignment="Left"
+                Padding="8,4"
+                Margin="0,2,0,0"
+                Click="AddReplacement_Click" />
+        <TextBlock x:Name="ReplacementsHint" Style="{StaticResource Hint}" />
+
+        <!-- SUGGESTIONS -->
+        <DockPanel Margin="0,28,0,0">
+            <CheckBox x:Name="SuggestReplacementsCheck"
+                      DockPanel.Dock="Right"
+                      Content="Suggest replacements"
+                      VerticalAlignment="Center"
+                      Checked="OnFormChanged"
+                      Unchecked="OnFormChanged"
+                      ToolTip="Keeps count of the words Wafl is unsure of, on this PC, and suggests a replacement for the ones it keeps getting wrong. Applies when you save, without a restart." />
+            <TextBlock Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center"
+                       Text="SUGGESTIONS" />
+        </DockPanel>
+        <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
+                   Text="Words Wafl keeps being unsure of that aren't in the dictionary, usually names and jargon it spells its own way. Only these words and how often, never what you said." />
+        <Border x:Name="SuggestionsBox">
+            <ItemsControl x:Name="SuggestionsList" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Spelling}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Detail}" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="Add"
+                                    Padding="10,2"
+                                    Margin="6,0,0,0"
+                                    Click="AddSuggestion_Click"
+                                    ToolTip="Add a replacement for this word, then type what it should be" />
+                            <Button Grid.Column="2"
+                                    Content="Dismiss"
+                                    Padding="10,2"
+                                    Margin="6,0,0,0"
+                                    Click="DismissSuggestion_Click"
+                                    ToolTip="Don't suggest this word again" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+        <DockPanel Margin="0,2,0,0">
+            <Button x:Name="ForgetUnsureWordsButton"
+                    DockPanel.Dock="Right"
+                    Content="Forget unsure words"
+                    Padding="8,4"
+                    Click="ForgetUnsureWords_Click"
+                    ToolTip="Deletes the words Wafl has kept count of, dismissed suggestions included" />
+            <TextBlock x:Name="SuggestionsHint" Style="{StaticResource Hint}" Margin="0" VerticalAlignment="Center" />
+        </DockPanel>
+    </StackPanel>
+</UserControl>

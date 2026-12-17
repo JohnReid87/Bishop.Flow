@@ -125,10 +125,13 @@ Around it: `Status/` (what the app is doing, `AppStatus` — each service report
 isn't hidden by a transcription going idle; the tray icon, the recording indicator and the sounds
 follow it), `Tray/` (icon, menu, balloons), `Overlay/` (the pulsing recording dot at
 the cursor), `Words/` (the glossary and replacements: their files and stores, the Words tab's form
-logic, `TranscriptReplacer`, and `WordsService`, which holds the words in use and is the one place
+logic and `WordsPanel` (the tab itself), `TranscriptReplacer`, and `WordsService`, which holds the words in use and is the one place
 they change — a Settings save, the tray's Use Glossary toggle, or a sync — applying each change the
 same way), `Settings/` (JSON-persisted settings and the settings window —
-General, Words and Sync tabs in one resizable window whose page scrolls as a whole: the lists and
+General, Words and Sync tabs in one resizable window whose page scrolls as a whole; each tab is a
+UserControl in its own slice (`Settings/GeneralPanel`, `Words/WordsPanel`, `Sync/SyncPanel`) that the
+window collects into the view-model on Save, and they share `Settings/SettingsStyles.xaml`, which each
+merges itself since a control's `StaticResource`s resolve before it is in the window: the lists and
 the glossary box inside have no height caps or scrollers of their own, since an inner ScrollViewer
 swallows the mouse wheel; the Sync tab's actions take effect at once rather than on Save — and its
 view-model), `Infrastructure/` (paths, `JsonFileStore`, Serilog, single-instance mutex, fatal-exception handler,

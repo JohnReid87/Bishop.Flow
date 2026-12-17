@@ -1,0 +1,108 @@
+<UserControl x:Class="Wafl.Sync.SyncPanel" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary Source="/Wafl;component/Settings/SettingsStyles.xaml" />
+    </UserControl.Resources>
+    <!-- The Settings window's Sync tab. Its actions take effect at once, not on Save. -->
+    <StackPanel>
+
+        <!-- SYNC: no section header, which would only repeat the tab's name. -->
+        <TextBlock Style="{StaticResource Hint}" Margin="0,20,0,10"
+                   Text="Keep your glossary and replacements the same on every PC you sign in on. Nothing is sent anywhere until you sign in." />
+        <StackPanel x:Name="SyncSignedOutPanel">
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="SyncSignInButton"
+                        Content="Sign in with GitHub"
+                        Padding="10,4"
+                        Click="SyncSignIn_Click"
+                        ToolTip="Opens your browser to sign in. Wafl only learns your GitHub user name." />
+                <Button x:Name="SyncCancelSignInButton"
+                        Content="Cancel"
+                        Padding="10,4"
+                        Margin="8,0,0,0"
+                        Visibility="Collapsed"
+                        Click="SyncCancelSignIn_Click" />
+                <TextBlock x:Name="SyncServerLinkText" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Hyperlink Foreground="{StaticResource AccentBrush}" Click="SyncServerLink_Click">Use a different server…</Hyperlink>
+                </TextBlock>
+            </StackPanel>
+            <DockPanel x:Name="SyncServerRow" Visibility="Collapsed" Margin="0,8,0,0">
+                <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox x:Name="SyncServerBox"
+                         Padding="4,2"
+                         TextChanged="SyncServerBox_TextChanged"
+                         ToolTip="A Wafl sync server's address. Leave it empty for the usual one." />
+            </DockPanel>
+        </StackPanel>
+        <DockPanel x:Name="SyncSignedInPanel" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                <Button x:Name="SyncChangePassphraseButton"
+                        Content="Change passphrase…"
+                        Padding="10,4"
+                        Margin="0,0,8,0"
+                        Click="SyncChangePassphrase_Click"
+                        ToolTip="Encrypt your words with a new passphrase. Your other PCs will ask for it." />
+                <Button x:Name="SyncSignOutButton"
+                        Content="Sign out"
+                        Padding="10,4"
+                        Click="SyncSignOut_Click"
+                        ToolTip="Stop syncing on this PC. Your glossary and replacements stay here." />
+                <Button x:Name="SyncDeleteAccountButton"
+                        Content="Delete my account…"
+                        Padding="10,4"
+                        Margin="8,0,0,0"
+                        Click="SyncDeleteAccount_Click"
+                        ToolTip="Delete your account and the words kept in it on the server" />
+            </StackPanel>
+            <TextBlock x:Name="SyncAccountText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <StackPanel x:Name="SyncPassphrasePanel" Visibility="Collapsed" Margin="0,10,0,0">
+            <TextBlock x:Name="SyncPassphraseTitle" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Passphrase" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <PasswordBox x:Name="SyncPassphraseBox" Grid.Column="1" Padding="4,2" />
+                <TextBlock x:Name="SyncPassphraseAgainLabel" Grid.Row="1" Text="Again" VerticalAlignment="Center" Margin="0,6,8,0" />
+                <PasswordBox x:Name="SyncPassphraseAgainBox" Grid.Row="1" Grid.Column="1" Padding="4,2" Margin="0,6,0,0" />
+            </Grid>
+            <DockPanel x:Name="SyncSuggestionRow" Visibility="Collapsed" Margin="0,6,0,0">
+                <Button DockPanel.Dock="Right"
+                        Content="Copy"
+                        Padding="10,2"
+                        Margin="8,0,0,0"
+                        Click="SyncCopySuggestion_Click"
+                        ToolTip="Copy the suggested passphrase, to keep it somewhere safe" />
+                <TextBox x:Name="SyncSuggestionBox" IsReadOnly="True" Padding="4,2" VerticalContentAlignment="Center" />
+            </DockPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <Button x:Name="SyncPassphraseButton"
+                        Padding="10,4"
+                        Click="SyncPassphrase_Click" />
+                <Button x:Name="SyncSuggestButton"
+                        Content="Suggest one"
+                        Padding="10,4"
+                        Margin="8,0,0,0"
+                        Click="SyncSuggest_Click"
+                        ToolTip="Fill in four random words" />
+                <Button x:Name="SyncPassphraseCancelButton"
+                        Content="Cancel"
+                        Padding="10,4"
+                        Margin="8,0,0,0"
+                        Click="SyncPassphraseCancel_Click" />
+                <TextBlock x:Name="SyncForgotLinkText" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Hyperlink Foreground="{StaticResource AccentBrush}" Click="SyncForgot_Click">Forgot it?</Hyperlink>
+                </TextBlock>
+            </StackPanel>
+            <TextBlock x:Name="SyncPassphraseNote" Style="{StaticResource Hint}" />
+        </StackPanel>
+        <TextBlock x:Name="SyncHint" Style="{StaticResource Hint}" />
+    </StackPanel>
+</UserControl>
