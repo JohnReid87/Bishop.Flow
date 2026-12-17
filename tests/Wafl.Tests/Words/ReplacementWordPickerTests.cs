@@ -1,7 +1,6 @@
 using System.ComponentModel;
-using Wafl.Settings;
 
-namespace Wafl.Tests.Settings;
+namespace Wafl.Tests.Words;
 
 public class ReplacementWordPickerTests
 {

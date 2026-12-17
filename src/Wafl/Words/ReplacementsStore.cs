@@ -1,7 +1,7 @@
 using System.IO;
 using Wafl.Infrastructure;
 
-namespace Wafl.Settings;
+namespace Wafl.Words;
 
 /// <summary>
 /// Reads and writes <c>replacements.json</c> under <see cref="AppPaths.ReplacementsDirectory"/>, like

@@ -1,11 +1,11 @@
 using System.IO;
 using Wafl.Infrastructure;
 
-namespace Wafl.Settings;
+namespace Wafl.Words;
 
 /// <summary>
 /// Reads and writes <c>glossary.json</c> under <see cref="AppPaths.GlossaryDirectory"/>, mirroring
-/// <see cref="SettingsStore"/>. A missing file is written out with the .NET-seeded defaults so the
+/// <see cref="Settings.SettingsStore"/>. A missing file is written out with the .NET-seeded defaults so the
 /// user has a starting point to edit; a corrupt file resolves to the seeded defaults (never throws)
 /// so startup can always proceed. A thin, type-specific wrapper over <see cref="JsonFileStore{T}"/>,
 /// which holds the shared load/save/fallback behaviour.

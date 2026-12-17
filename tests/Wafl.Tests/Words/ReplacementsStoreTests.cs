@@ -1,8 +1,7 @@
 using System.IO;
 using Wafl.Infrastructure;
-using Wafl.Settings;
 
-namespace Wafl.Tests.Settings;
+namespace Wafl.Tests.Words;
 
 public class ReplacementsStoreTests : IDisposable
 {

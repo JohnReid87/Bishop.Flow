@@ -42,7 +42,7 @@ stack, building from source, the architecture, conventions and the release proce
   with AwesomeAssertions.
 
 The solution is `Wafl.slnx`: `src/Wafl/` (the app, organised by domain: `Audio`, `Input`,
-`Pipeline`, `Transcription`, `Injection`, `Settings`, `Tray`, `Overlay`, `Startup`,
+`Pipeline`, `Transcription`, `Injection`, `Words`, `Settings`, `Tray`, `Overlay`, `Startup`,
 `Infrastructure`, `Clips`, `Suggestions`, `Sync`), `tests/Wafl.Tests/` (mirroring those folders) and `tools/Wafl.Bench/`
 (the speech benchmark). `src/Wafl.Words/` is a plain `net10.0` library holding the glossary and
 replacements format (`ReplacementRule`, `SharedWords`, the cleaning in `WordLists`, and
@@ -81,7 +81,7 @@ One dictation, end to end:
    warms it at startup and serialises decodes.
    `TranscriptText` cleans the output. `DictationPipeline` then applies the user's replacements
    (`TranscriptReplacer`: one case-insensitive, whole-word, longest-first regex over all rules,
-   rebuilt by the app when they're saved and read per dictation, `None` while switched off; a
+   rebuilt by `WordsService` whenever they change and read per dictation, `None` while switched off; a
    **Join** rule's output is wrapped in a `\u0001` marker that a second pass deletes with the spaces
    beside it, and a transcript that starts with one is injected with `joinsPrevious`, so
    `DictationSpacing` adds no continuation space), and
@@ -122,11 +122,14 @@ One dictation, end to end:
 Around it: `Tray/` (icon state machine, menu, balloons — each service reports through its own
 `TrayIconStateMachine.CreateSource()` and the highest-priority state wins, so an overlapping
 recording isn't hidden by a transcription going idle), `Overlay/` (the pulsing recording dot at
-the cursor), `Settings/` (JSON-persisted settings, glossary and replacements, the settings window —
+the cursor), `Words/` (the glossary and replacements: their files and stores, the Words tab's form
+logic, `TranscriptReplacer`, and `WordsService`, which holds the words in use and is the one place
+they change — a Settings save, the tray's Use Glossary toggle, or a sync — applying each change the
+same way), `Settings/` (JSON-persisted settings and the settings window —
 General, Words and Sync tabs in one resizable window whose page scrolls as a whole: the lists and
 the glossary box inside have no height caps or scrollers of their own, since an inner ScrollViewer
 swallows the mouse wheel; the Sync tab's actions take effect at once rather than on Save — and its
-view-model), `Infrastructure/` (paths, Serilog, single-instance mutex, fatal-exception handler,
+view-model), `Infrastructure/` (paths, `JsonFileStore`, Serilog, single-instance mutex, fatal-exception handler,
 P-core detection), `Input/GlobalHotkey` (the Win+Alt+V "paste last transcript" chord), and
 `Clips/` (opt-in saving of dictation clips for benchmarking: `DictationPipeline` hands each finished
 dictation to `ClipRecorder` after the paste, which writes a `.wav` + `.json` pair through
@@ -138,7 +141,7 @@ names each by its label in the Settings window). They are read once at startup, 
 exceptions: clip saving and replacements (read on each dictation),
 the microphone (read on each press), the sync server (read when signing in),
 the start/stop sounds (`Audio/RecordingCues`, which follows the tray's Recording state and plays
-`%WINDIR%\Media\Speech On/Off.wav` through `WindowsCuePlayer`), and the glossary, which `ILocalTranscriptionService.SetGlossaryAsync` swaps into the running model
+`%WINDIR%\Media\Speech On/Off.wav` through `WindowsCuePlayer`), and the glossary, which `WordsService` swaps into the running model through `IGlossaryModel.SetGlossaryAsync`
 (Parakeet builds a new recognizer in a few seconds and swaps it in while the old one keeps
 serving). The tray's Use Glossary toggle and the Words tab (its terms and Use glossary checkbox)
 both use it. Use Glossary / Use Replacements exist in both the tray and Settings; the app keeps them
@@ -519,8 +522,9 @@ numbers. What's uploaded is a `WordsEnvelope`, JSON with base64 fields:
 ### Syncing in the app
 
 `Sync/WordsSync` keeps the glossary and replacements in step with the account; `App` creates it at
-startup and is its `IWordsHost` (the words as saved, and applying new ones: saved to the stores and
-applied as a Save is, with an open Settings window shown them through `ShowSyncedWords`). The server
+startup, and `Words/WordsService` is its `IWordsHost` (the words as saved, and applying new ones: saved
+to the stores and applied as a Save is, with an open Settings window shown them through
+`ShowSyncedWords`). The server
 holds the truth and `glossary.json` / `replacements.json` are its cache.
 
 - **State.** `SyncStateStore` keeps `%APPDATA%\Wafl\sync\sync.json`: the server, login, token
@@ -532,7 +536,8 @@ holds the truth and `glossary.json` / `replacements.json` are its cache.
   stored server is used.
 - **When.** At startup and every 15 minutes (a `TimeProvider` timer), when Settings opens, and after a
   Save that changed the words (`WordsSavedAsync` sets `Dirty` first). Syncs run one at a time behind a
-  semaphore, off the UI thread; `IWordsHost` marshals to the dispatcher.
+  semaphore, off the UI thread; `WordsService` applies what they bring on the dispatcher, so a sync can't
+  interleave with a Save.
 - **Waiting for the passphrase.** Each sync opens what `GET` returned (`Open`). Without a key, it
   stops with `PassphraseNeed.Choose` (an empty account, or plain 0.5.0 words) or `PassphraseNeed.Enter`
   (an envelope), and nothing is uploaded until the Sync tab's passphrase panel calls

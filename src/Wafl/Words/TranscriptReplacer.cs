@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
-using Wafl.Settings;
 
-namespace Wafl.Transcription;
+namespace Wafl.Words;
 
 /// <summary>
 /// Applies the user's replacements to a finished transcript: each rule's <c>Replace</c> phrase, found

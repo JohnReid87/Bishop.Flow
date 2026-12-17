@@ -2,7 +2,7 @@ using System.IO;
 using System.Text.Json;
 using Serilog;
 
-namespace Wafl.Settings;
+namespace Wafl.Infrastructure;
 
 /// <summary>How <see cref="JsonFileStore{T}.Load"/> arrived at the value it returned.</summary>
 internal enum JsonFileLoadStatus

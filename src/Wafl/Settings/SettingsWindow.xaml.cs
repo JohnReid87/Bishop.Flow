@@ -99,10 +99,7 @@ internal partial class SettingsWindow : Window
     internal SettingsWindow(
         AppSettings settings,
         SettingsStore store,
-        Glossary glossary,
-        GlossaryStore glossaryStore,
-        Replacements replacements,
-        ReplacementsStore replacementsStore,
+        WordsService words,
         Task<string> backendResolved,
         ClipLibrary? clips,
         GpuSupport? gpu,
@@ -111,9 +108,11 @@ internal partial class SettingsWindow : Window
         WordsSync? sync)
     {
         _sync = sync;
+        Glossary glossary = words.Glossary;
+        Replacements replacements = words.Replacements;
         _openedWords = new SharedWords([.. glossary.Terms], [.. replacements.Rules]);
         _suggestions = suggestions;
-        _vm = new SettingsViewModel(settings, store, glossaryStore, replacementsStore);
+        _vm = new SettingsViewModel(settings, store, words.GlossaryStore, words.ReplacementsStore);
         _clips = clips;
         _gpu = gpu;
         _runningModel = SpeechModels.FromId(settings.Model);

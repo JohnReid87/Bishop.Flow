@@ -1,9 +1,9 @@
-namespace Wafl.Settings;
+namespace Wafl.Words;
 
 /// <summary>
-/// View-independent glossary logic backing <see cref="SettingsWindow"/>: parses the glossary text box
+/// View-independent glossary logic backing <see cref="Settings.SettingsWindow"/>: parses the glossary text box
 /// into a clean term list and describes it, with its speed cost, for the live hint. Split out
-/// of <see cref="SettingsFormLogic"/> so each stays small and focused; both are pure and unit-testable.
+/// of <see cref="Settings.SettingsFormLogic"/> so each stays small and focused; both are pure and unit-testable.
 /// </summary>
 internal static class GlossaryFormLogic
 {

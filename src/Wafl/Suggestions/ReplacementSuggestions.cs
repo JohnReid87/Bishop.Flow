@@ -1,7 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using Serilog;
-using Wafl.Settings;
+using Wafl.Infrastructure;
 using Wafl.Transcription;
 
 namespace Wafl.Suggestions;

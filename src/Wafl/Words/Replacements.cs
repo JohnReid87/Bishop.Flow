@@ -1,4 +1,4 @@
-namespace Wafl.Settings;
+namespace Wafl.Words;
 
 /// <summary>
 /// The user's replacements, persisted as <c>replacements.json</c> under

@@ -12,6 +12,7 @@ using Wafl.Suggestions;
 using Wafl.Sync;
 using Wafl.Transcription;
 using Wafl.Tray;
+using Wafl.Words;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -23,7 +24,7 @@ namespace Wafl;
 /// Application entry point. Runs windowless in the tray: bootstraps logging and paths,
 /// enforces a single instance, and stands up the tray icon and its state machine.
 /// </summary>
-internal partial class App : Application, IWordsHost
+internal partial class App : Application
 {
     private const string InstanceName = "Wafl";
 
@@ -60,17 +61,12 @@ internal partial class App : Application, IWordsHost
     private SettingsStore? _settingsStore;
     private AppPaths? _paths;
     private AppSettings _settings = new();
-    private GlossaryStore? _glossaryStore;
-    private Glossary _glossary = new();
-    private ReplacementsStore? _replacementsStore;
-    private Replacements _replacements = new();
+
+    // The glossary and replacements in use, and where every change to them is applied.
+    private WordsService? _words;
 
     // Replacement suggestions: counts the words the model is unsure of, after each paste.
     private ReplacementSuggestions? _suggestions;
-
-    // The compiled rules the pipeline applies, rebuilt whenever they're saved. Read on the
-    // transcription thread; swapped whole (a reference write), so a dictation sees old or new rules.
-    private volatile TranscriptReplacer _replacer = TranscriptReplacer.None;
     private SettingsWindow? _settingsWindow;
 
     // The global "paste last transcript" chord and the injector it re-pastes through. The chord is
@@ -175,7 +171,7 @@ internal partial class App : Application, IWordsHost
         _paths = paths;
         _instanceGuard!.SecondInstanceAttempted += OnSecondInstanceAttempted;
 
-        JsonFileLoadStatus settingsStatus = LoadSettingsAndGlossary(paths);
+        JsonFileLoadStatus settingsStatus = LoadSettingsAndWords(paths);
         // Re-applied every start, so the entry follows the exe if the install moves.
         AutoStart.ForCurrentUser().Apply(_settings.StartWithWindows);
         _updates = new AppUpdates(new VelopackUpdateSource(), () => _settings.CheckForUpdates);
@@ -206,40 +202,8 @@ internal partial class App : Application, IWordsHost
     {
         var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Wafl");
-        _sync = new WordsSync(new SyncClient(http), new SyncStateStore(paths.SyncDirectory), this, TimeProvider.System);
+        _sync = new WordsSync(new SyncClient(http), new SyncStateStore(paths.SyncDirectory), _words!, TimeProvider.System);
         _sync.Start();
-    }
-
-    Task<SharedWords> IWordsHost.CurrentAsync() =>
-        Dispatcher.InvokeAsync(() => new SharedWords([.. _glossary.Terms], [.. _replacements.Rules])).Task;
-
-    Task IWordsHost.ApplyAsync(SharedWords words) => Dispatcher.InvokeAsync(() => ApplySyncedWords(words)).Task;
-
-    /// <summary>
-    /// Saves words a sync brought (from the account, or merged with it) in place of this PC's and applies
-    /// them as a Save would: replacements from the next dictation, the glossary swapped into the model.
-    /// An open Settings window shows them too. Throws if they can't be saved, which the sync reports.
-    /// </summary>
-    private void ApplySyncedWords(SharedWords words)
-    {
-        var glossary = new Glossary { Terms = WordLists.CleanTerms(words.Glossary ?? []) };
-        var replacements = new Replacements { Rules = WordLists.CleanRules(words.Replacements ?? []) };
-        _glossaryStore?.Save(glossary);
-        _replacementsStore?.Save(replacements);
-
-        bool termsChanged = !glossary.Terms.SequenceEqual(_glossary.Terms);
-        _glossary = glossary;
-        _replacements = replacements;
-        _replacer = new TranscriptReplacer(_replacements.Rules);
-        _settingsWindow?.ShowSyncedWords(new SharedWords([.. glossary.Terms], [.. replacements.Rules]));
-        Log.Information(
-            "Applied synced words ({GlossaryCount} glossary terms, {ReplacementCount} replacements)",
-            glossary.Terms.Count, replacements.Rules.Count);
-
-        if (termsChanged && _settings.GlossaryEnabled)
-        {
-            _ = ApplyGlossaryAsync(_glossary.Terms, "Glossary updated from your account");
-        }
     }
 
     /// <summary>
@@ -362,25 +326,27 @@ internal partial class App : Application, IWordsHost
     }
 
     /// <summary>
-    /// Loads user settings and the glossary into the cached fields, before the services that consume
-    /// them are stood up. A missing or corrupt file falls back to defaults / the seeded list; the
-    /// returned status lets the caller surface that fallback once the tray exists.
+    /// Loads user settings and the words, before the services that consume them are stood up. A missing
+    /// or corrupt file falls back to defaults / the seeded lists; the returned status lets the caller
+    /// surface that fallback once the tray exists.
     /// </summary>
-    private JsonFileLoadStatus LoadSettingsAndGlossary(AppPaths paths)
+    private JsonFileLoadStatus LoadSettingsAndWords(AppPaths paths)
     {
         _settingsStore = new SettingsStore(paths);
         JsonFileLoadResult<AppSettings> load = _settingsStore.Load();
         _settings = load.Value;
         _discordMode = _settings.DiscordModeEnabled;
 
-        // The glossary biases Parakeet toward the user's spellings. Like settings, a missing or
-        // corrupt file falls back to the seeded defaults so startup always has a usable list.
-        _glossaryStore = new GlossaryStore(paths);
-        _glossary = _glossaryStore.Load();
-
-        _replacementsStore = new ReplacementsStore(paths);
-        _replacements = _replacementsStore.Load();
-        _replacer = new TranscriptReplacer(_replacements.Rules);
+        // The model and tray are read live: both are built later, and a glossary change before then
+        // has nothing to swap into (the model starts with the words as they are by then).
+        _words = new WordsService(
+            new GlossaryStore(paths),
+            new ReplacementsStore(paths),
+            () => _settings.GlossaryEnabled,
+            () => _transcription,
+            message => _tray?.ShowBalloon("Wafl", message),
+            action => Dispatcher.InvokeAsync(action).Task);
+        _words.Synced += (_, words) => _settingsWindow?.ShowSyncedWords(words);
 
         return load.Status;
     }
@@ -431,21 +397,21 @@ internal partial class App : Application, IWordsHost
         _suggestions = new ReplacementSuggestions(
             paths.SuggestionsDirectory,
             () => _settings.SuggestReplacements,
-            () => UnsureWordRules.Covered(_replacements.Rules.Select(rule => rule.Replace), _glossary.Terms),
+            () => UnsureWordRules.Covered(_words!.Replacements.Rules.Select(rule => rule.Replace), _words.Glossary.Terms),
             WindowsDictionary.Open);
         _suggestions.SuggestionAdded += OnSuggestionAdded;
         _services = AppBootstrapper.Build(
             TrayState,
             paths,
             _settings,
-            _glossary,
+            _words!.ActiveTerms,
             injector,
             () => _settings.AudioDevice,
             () => _discordMode,
             () => ForegroundWindow.IsDiscord(ForegroundWindow.ProcessName()),
             () => _settings.SaveClips,
             () => _settings.GlossaryEnabled,
-            () => _settings.ReplacementsEnabled ? _replacer : TranscriptReplacer.None,
+            () => _settings.ReplacementsEnabled ? _words.Replacer : TranscriptReplacer.None,
             _suggestions);
 
         _audioCapture = _services.Capture;
@@ -714,7 +680,7 @@ internal partial class App : Application, IWordsHost
     /// stores are loaded.</summary>
     private SettingsWindow? OpenSettings()
     {
-        if (_settingsStore is null || _glossaryStore is null || _replacementsStore is null)
+        if (_settingsStore is null || _words is null)
         {
             return null;
         }
@@ -732,8 +698,7 @@ internal partial class App : Application, IWordsHost
         Task<string> backendResolved =
             _transcription?.BackendDescription ?? new TaskCompletionSource<string>().Task;
         _settingsWindow = new SettingsWindow(
-            _settings, _settingsStore, _glossary, _glossaryStore, _replacements, _replacementsStore,
-            backendResolved, _services?.Clips, _gpuSupport, _suggestions,
+            _settings, _settingsStore, _words, backendResolved, _services?.Clips, _gpuSupport, _suggestions,
             _updates?.IsSupported ?? false, _sync);
         // Fetch the account's words, so the window shows the latest.
         _ = _sync?.SyncAsync();
@@ -758,41 +723,19 @@ internal partial class App : Application, IWordsHost
     }
 
     /// <summary>
-    /// Refreshes the cached settings, glossary and replacements after a save, and applies the Words tab
-    /// live: the glossary is swapped into the model when its terms or its Use checkbox changed (unless
-    /// the save is about to restart the app anyway), replacements apply from the next dictation, and
-    /// the tray's ticks follow the Use checkboxes.
+    /// Refreshes the cached settings after a save and hands the words to <see cref="WordsService"/>, which
+    /// applies them live (unless the save is about to restart the app anyway). The tray's ticks follow
+    /// the Use checkboxes, and changed words are synced.
     /// </summary>
     private void OnSettingsSaved(SettingsSavedEventArgs args)
     {
-        bool termsChanged = !args.Glossary.Terms.SequenceEqual(_glossary.Terms);
-        bool wordsChanged = termsChanged || !args.Replacements.Rules.SequenceEqual(_replacements.Rules);
-        bool glossaryToggled = args.Settings.GlossaryEnabled != _settings.GlossaryEnabled;
+        bool glossarySwitched = args.Settings.GlossaryEnabled != _settings.GlossaryEnabled;
         _settings = args.Settings;
         AutoStart.ForCurrentUser().Apply(_settings.StartWithWindows);
-        _glossary = args.Glossary;
-        _replacements = args.Replacements;
-        _replacer = new TranscriptReplacer(_replacements.Rules);
         _tray?.SetWordToggles(_settings.GlossaryEnabled, _settings.ReplacementsEnabled);
-        if (wordsChanged)
+        if (_words?.Saved(args.Glossary, args.Replacements, glossarySwitched, applyLive: !args.RequiresRestart) == true)
         {
             _ = _sync?.WordsSavedAsync();
-        }
-
-        if (args.RequiresRestart)
-        {
-            return;
-        }
-
-        if (glossaryToggled)
-        {
-            _ = ApplyGlossaryAsync(
-                _settings.GlossaryEnabled ? _glossary.Terms : [],
-                _settings.GlossaryEnabled ? $"Glossary on ({_glossary.Terms.Count} terms)" : "Glossary off");
-        }
-        else if (termsChanged && _settings.GlossaryEnabled)
-        {
-            _ = ApplyGlossaryAsync(_glossary.Terms, "Glossary updated");
         }
     }
 
@@ -806,7 +749,7 @@ internal partial class App : Application, IWordsHost
         _settingsStore?.Save(_settings);
         _settingsWindow?.SetWordToggles(_settings.GlossaryEnabled, enabled);
         _tray?.ShowBalloon(
-            "Wafl", enabled ? $"Replacements on ({_replacer.Count})" : "Replacements off");
+            "Wafl", enabled ? $"Replacements on ({_words?.Replacer.Count ?? 0})" : "Replacements off");
     }
 
     /// <summary>
@@ -832,29 +775,7 @@ internal partial class App : Application, IWordsHost
         _settings = _settings with { GlossaryEnabled = enabled };
         _settingsStore?.Save(_settings);
         _settingsWindow?.SetWordToggles(enabled, _settings.ReplacementsEnabled);
-        _ = ApplyGlossaryAsync(
-            enabled ? _glossary.Terms : [],
-            enabled ? $"Glossary on ({_glossary.Terms.Count} terms)" : "Glossary off");
-    }
-
-    /// <summary>Swaps <paramref name="terms"/> into the running model, then confirms with a balloon.</summary>
-    private async Task ApplyGlossaryAsync(IReadOnlyList<string> terms, string confirmation)
-    {
-        if (_transcription is null)
-        {
-            return;
-        }
-
-        try
-        {
-            bool applied = await _transcription.SetGlossaryAsync(terms);
-            _tray?.ShowBalloon(
-                "Wafl", applied ? confirmation : "Couldn't change the glossary — see the log for details");
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Applying the glossary failed");
-        }
+        _ = _words?.GlossarySwitchedAsync();
     }
 
     /// <summary>

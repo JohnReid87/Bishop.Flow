@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Wafl.Clips;
 using Wafl.Infrastructure;
-using Wafl.Settings;
+using Wafl.Words;
 using Wafl.Transcription;
 using Wafl.Tray;
 

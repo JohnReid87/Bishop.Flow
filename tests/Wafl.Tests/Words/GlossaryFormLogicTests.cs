@@ -1,7 +1,6 @@
-using Wafl.Settings;
 using Wafl.Transcription;
 
-namespace Wafl.Tests.Settings;
+namespace Wafl.Tests.Words;
 
 public class GlossaryFormLogicTests
 {

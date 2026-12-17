@@ -1,7 +1,5 @@
-using Wafl.Settings;
-using Wafl.Transcription;
 
-namespace Wafl.Tests.Transcription;
+namespace Wafl.Tests.Words;
 
 public class TranscriptReplacerTests
 {

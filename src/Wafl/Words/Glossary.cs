@@ -1,4 +1,4 @@
-namespace Wafl.Settings;
+namespace Wafl.Words;
 
 /// <summary>
 /// The user's jargon glossary, persisted as <c>glossary.json</c> under

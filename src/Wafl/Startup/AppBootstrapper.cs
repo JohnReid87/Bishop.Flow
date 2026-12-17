@@ -4,6 +4,7 @@ using Wafl.Infrastructure;
 using Wafl.Injection;
 using Wafl.Pipeline;
 using Wafl.Settings;
+using Wafl.Words;
 using Wafl.Suggestions;
 using Wafl.Transcription;
 using Wafl.Tray;
@@ -32,7 +33,7 @@ internal static class AppBootstrapper
         TrayIconStateMachine trayState,
         AppPaths paths,
         AppSettings settings,
-        Glossary glossary,
+        IReadOnlyList<string> glossaryTerms,
         ITextInjector injector,
         Func<string> audioDeviceProvider,
         Func<bool> isDiscordModeEnabled,
@@ -52,10 +53,10 @@ internal static class AppBootstrapper
         // performance-core count on hybrid CPUs (falling back to the logical count when detection fails).
         int inferenceThreads = ParakeetTranscriptionService.ResolveInferenceThreads(
             settings.CpuInferenceThreads, ProcessorTopology.PerformanceCoreCount());
-        // A glossary switched off in the tray loads as no glossary (Parakeet then decodes greedily);
-        // the tray toggle swaps it back in live.
+        // A glossary switched off loads as no terms (Parakeet then decodes greedily); switching it on
+        // swaps them in live.
         ILocalTranscriptionService transcription = CreateTranscription(
-            trayState.CreateSource(), paths, settings, settings.GlossaryEnabled ? glossary.Terms : [], inferenceThreads);
+            trayState.CreateSource(), paths, settings, glossaryTerms, inferenceThreads);
 
         var clips = new ClipLibrary(paths.ClipsDirectory);
         var clipRecorder = new ClipRecorder(

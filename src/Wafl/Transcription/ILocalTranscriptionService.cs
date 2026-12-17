@@ -3,10 +3,11 @@ namespace Wafl.Transcription;
 /// <summary>
 /// The full surface the app host drives on an on-device transcription engine: the pipeline's
 /// <see cref="ITranscriptionService"/> plus model download/warm-up lifecycle events and the
-/// resolved-backend description the settings window shows. Implemented by
+/// resolved-backend description the settings window shows, and the glossary swap
+/// (<see cref="IGlossaryModel"/>). Implemented by
 /// <see cref="ParakeetTranscriptionService"/>; the host depends on this seam so its tests can fake it.
 /// </summary>
-internal interface ILocalTranscriptionService : ITranscriptionService, IDisposable
+internal interface ILocalTranscriptionService : ITranscriptionService, IGlossaryModel, IDisposable
 {
     /// <summary>Raised when a background model download begins, carrying the approximate total size.</summary>
     event EventHandler<ModelDownloadProgressEventArgs>? DownloadStarted;
@@ -31,12 +32,4 @@ internal interface ILocalTranscriptionService : ITranscriptionService, IDisposab
     /// surfaced through the events above rather than thrown. A no-op once ready.
     /// </summary>
     Task WarmUpAsync();
-
-    /// <summary>
-    /// Replaces the glossary the engine biases toward — an empty list turns biasing off — without
-    /// restarting the app. Before warm-up completes it only records the terms for warm-up to use.
-    /// Dictation keeps working throughout; a press during the swap waits for it. Returns <c>false</c>
-    /// (having logged why) if the swap failed and the previous glossary is still in use.
-    /// </summary>
-    Task<bool> SetGlossaryAsync(IReadOnlyList<string> terms);
 }
