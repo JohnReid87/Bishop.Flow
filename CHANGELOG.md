@@ -5,6 +5,8 @@ GitHub release notes.
 
 ## Unreleased
 
+## 0.6.3 (18 Dec 2026)
+
 - The **Words** tab in Settings puts **Replacements** first, with **Suggestions** below them and the
   **Glossary** last.
 - The **Sync** tab shows your account and when it last synced in a panel of its own, with **Change
