@@ -5,6 +5,10 @@ GitHub release notes.
 
 ## Unreleased
 
+## 0.6.5 (18 Dec 2026)
+
+- Wafl now checks for updates at its new GitHub address.
+
 ## 0.6.4 (18 Dec 2026)
 
 - The **Sync** tab has **Sync now**, to sync straight away, and **Sync automatically**: turn it off
