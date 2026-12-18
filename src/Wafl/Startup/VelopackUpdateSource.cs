@@ -14,7 +14,7 @@ namespace Wafl.Startup;
 internal sealed class VelopackUpdateSource : IAppUpdateSource
 {
     /// <summary>The repository whose releases carry the installer and updates.</summary>
-    internal const string RepositoryUrl = "https://github.com/JohnReid87/Wafl";
+    internal const string RepositoryUrl = "https://github.com/johnreid-dev/Wafl";
 
     /// <summary>The environment variable that points update checks at a local folder instead.</summary>
     internal const string LocalFolderVariable = "WAFL_UPDATE_FOLDER";

@@ -328,7 +328,7 @@ Users install from the release's `Setup.exe` (README → Install). From a clone,
 [.NET 10 SDK](https://dotnet.microsoft.com/download):
 
 ```powershell
-git clone https://github.com/JohnReid87/Wafl.git
+git clone https://github.com/johnreid-dev/Wafl.git
 cd Wafl
 pwsh install.ps1
 ```

@@ -14,7 +14,7 @@ you've signed in.
 ## Install
 
 1. Download **`Wafl.App-win-Setup.exe`** from the
-   [latest release](https://github.com/JohnReid87/Wafl/releases/latest).
+   [latest release](https://github.com/johnreid-dev/Wafl/releases/latest).
 2. Run it. It isn't code-signed, so Windows SmartScreen warns the first time: choose
    **More info → Run anyway**.
 
