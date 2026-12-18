@@ -3,6 +3,10 @@
     <!-- The Settings window's styles, shared by the window and each tab's panel. A panel's StaticResource
          lookups run while it loads, before it is in the window, so they can't find the window's own
          resources: each merges this dictionary instead. -->
+    <!-- A status dot's colours: ready (the model loaded, the words synced) and failed. -->
+    <SolidColorBrush x:Key="ReadyBrush" Color="#4CAF50" />
+    <SolidColorBrush x:Key="FailedBrush" Color="#E57373" />
+
     <!-- Small upper-case section headings. -->
     <Style x:Key="SectionHeader" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />

@@ -5,6 +5,12 @@ GitHub release notes.
 
 ## Unreleased
 
+- The **Words** tab in Settings puts **Replacements** first, with **Suggestions** below them and the
+  **Glossary** last.
+- The **Sync** tab shows your account and when it last synced in a panel of its own, with **Change
+  passphrase…** and **Sign out** beneath it. **Delete my account…** has its own section at the
+  bottom, away from the everyday buttons.
+
 ## 0.6.2 (17 Dec 2026)
 
 - Switching **Discord Mode** in the tray while Settings was open, then saving Settings, switched it

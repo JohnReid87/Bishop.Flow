@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace Wafl.Sync;
 
@@ -87,13 +88,30 @@ internal partial class SyncPanel : UserControl
         SyncSignInButton.IsEnabled = !signingIn;
         SyncServerBox.IsEnabled = !signingIn;
         SyncCancelSignInButton.Visibility = signingIn ? Visibility.Visible : Visibility.Collapsed;
-        SyncAccountText.Text = status.SignedIn ? SyncFormLogic.DescribeAccount(status) : string.Empty;
-        SyncHint.Text = signingIn
-            ? "Finish signing in in your browser."
-            : SyncFormLogic.DescribeSync(status, DateTime.Now);
+        SyncDeleteSection.Visibility = status.SignedIn ? Visibility.Visible : Visibility.Collapsed;
+        if (status.SignedIn)
+        {
+            SyncAccountText.Text = SyncFormLogic.DescribeAccount(status);
+            SyncStatusText.Text = SyncFormLogic.DescribeSync(status, DateTime.Now);
+            SyncStatusDot.Fill = (Brush)FindResource(SyncStatusBrush(status));
+            SyncHint.Text = string.Empty;
+        }
+        else
+        {
+            SyncHint.Text = signingIn
+                ? "Finish signing in in your browser."
+                : SyncFormLogic.DescribeSync(status, DateTime.Now);
+        }
+
         SyncChangePassphraseButton.Visibility = status.HasKey ? Visibility.Visible : Visibility.Collapsed;
         UpdatePassphrasePanel(status);
     }
+
+    // The account's dot: red when the last sync failed, green once synced, grey while waiting.
+    private static string SyncStatusBrush(SyncStatus status) =>
+        status.Problem is not null ? "FailedBrush"
+        : status.Passphrase == PassphraseNeed.None && status.LastSynced is not null ? "ReadyBrush"
+        : "MutedBrush";
 
     private void UpdatePassphrasePanel(SyncStatus status)
     {
@@ -342,6 +360,7 @@ internal partial class SyncPanel : UserControl
         }
 
         SyncDeleteAccountButton.IsEnabled = false;
+        SyncDeleteHint.Text = string.Empty;
         string? problem;
         try
         {
@@ -358,6 +377,11 @@ internal partial class SyncPanel : UserControl
         }
 
         UpdateSyncSection();
-        SyncHint.Text = problem ?? "Your account has been deleted.";
+        if (problem is null)
+        {
+            SyncHint.Text = "Your account has been deleted.";
+        }
+
+        SyncDeleteHint.Text = problem ?? string.Empty;
     }
 }

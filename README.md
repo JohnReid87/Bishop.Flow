@@ -117,7 +117,7 @@ animated.
 ## Settings
 
 Open **Settings…** from the tray menu. You can resize the window, and each tab scrolls when it
-doesn't all fit. It has three tabs: **General**; **Words** for the glossary and replacements; and
+doesn't all fit. It has three tabs: **General**; **Words** for replacements and the glossary; and
 **Sync**. The microphone, sounds, clip saving, update checks and everything on the Words tab apply
 when you save, without a restart; for anything else the Save button reads **Save & restart** and
 relaunches Wafl. What you do on the Sync tab happens at once, without Save. **Status** shows what
@@ -143,9 +143,9 @@ the running model loaded on.
 
 | Setting | Default | What it does |
 |---|---|---|
-| **Glossary** / **Use glossary** | A set of common .NET terms; on | Terms to spell your way, one per line; see [Glossary](#glossary) |
 | **Replacements** / **Use replacements** | `C sharp` → `C#`; on | Words to change after transcription; see [Replacements](#replacements) |
 | **Suggestions** / **Suggest replacements** | On | Suggests replacements for words Wafl keeps being unsure of; see [Suggested replacements](#suggested-replacements). **Forget unsure words** deletes what it has counted |
+| **Glossary** / **Use glossary** | A set of common .NET terms; on | Terms to spell your way, one per line; see [Glossary](#glossary) |
 
 **Use glossary** and **Use replacements** are the same switches as **Use Glossary** and **Use
 Replacements** in the tray menu: change either and the other follows. Discord Mode is switched

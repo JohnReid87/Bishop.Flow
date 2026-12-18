@@ -4,36 +4,11 @@
     <UserControl.Resources>
         <ResourceDictionary Source="/Wafl;component/Settings/SettingsStyles.xaml" />
     </UserControl.Resources>
-    <!-- The Settings window's Words tab: the glossary, replacements and suggestions. -->
+    <!-- The Settings window's Words tab: replacements and the suggestions that feed them, then the glossary. -->
     <StackPanel>
 
-        <!-- GLOSSARY -->
-        <DockPanel Margin="0,20,0,0">
-            <CheckBox x:Name="UseGlossaryCheck"
-                      DockPanel.Dock="Right"
-                      Content="Use glossary"
-                      VerticalAlignment="Center"
-                      Checked="OnFormChanged"
-                      Unchecked="OnFormChanged"
-                      ToolTip="Also in the tray menu as Use Glossary." />
-            <TextBlock Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center"
-                       Text="GLOSSARY" />
-        </DockPanel>
-        <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
-                   Text="Helps the speech model recognise names and jargon it doesn't know. One term per line." />
-        <!-- Grows with the glossary: the page scrolls, not the box (an inner scroller swallows the wheel). -->
-        <TextBox x:Name="GlossaryBox"
-                 MinHeight="140"
-                 Padding="4,2"
-                 AcceptsReturn="True"
-                 TextWrapping="Wrap"
-                 VerticalScrollBarVisibility="Disabled"
-                 HorizontalScrollBarVisibility="Disabled"
-                 TextChanged="GlossaryBox_TextChanged" />
-        <TextBlock x:Name="GlossaryHint" Style="{StaticResource Hint}" />
-
         <!-- REPLACEMENTS -->
-        <DockPanel Margin="0,28,0,0">
+        <DockPanel Margin="0,20,0,0">
             <CheckBox x:Name="UseReplacementsCheck"
                       DockPanel.Dock="Right"
                       Content="Use replacements"
@@ -195,5 +170,31 @@
                     ToolTip="Deletes the words Wafl has kept count of, dismissed suggestions included" />
             <TextBlock x:Name="SuggestionsHint" Style="{StaticResource Hint}" Margin="0" VerticalAlignment="Center" />
         </DockPanel>
+
+        <!-- GLOSSARY -->
+        <DockPanel Margin="0,28,0,0">
+            <CheckBox x:Name="UseGlossaryCheck"
+                      DockPanel.Dock="Right"
+                      Content="Use glossary"
+                      VerticalAlignment="Center"
+                      Checked="OnFormChanged"
+                      Unchecked="OnFormChanged"
+                      ToolTip="Also in the tray menu as Use Glossary." />
+            <TextBlock Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center"
+                       Text="GLOSSARY" />
+        </DockPanel>
+        <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
+                   Text="Helps the speech model recognise names and jargon it doesn't know. One term per line." />
+        <!-- Grows with the glossary: the page scrolls, not the box (an inner scroller swallows the wheel). -->
+        <TextBox x:Name="GlossaryBox"
+                 MinHeight="140"
+                 Padding="4,2"
+                 AcceptsReturn="True"
+                 TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Disabled"
+                 HorizontalScrollBarVisibility="Disabled"
+                 TextChanged="GlossaryBox_TextChanged" />
+        <TextBlock x:Name="GlossaryHint" Style="{StaticResource Hint}" />
+
     </StackPanel>
 </UserControl>

@@ -8,7 +8,7 @@
     <StackPanel>
 
         <!-- SYNC: no section header, which would only repeat the tab's name. -->
-        <TextBlock Style="{StaticResource Hint}" Margin="0,20,0,10"
+        <TextBlock Style="{StaticResource Hint}" Margin="0,20,0,16"
                    Text="Keep your glossary and replacements the same on every PC you sign in on. Nothing is sent anywhere until you sign in." />
         <StackPanel x:Name="SyncSignedOutPanel">
             <StackPanel Orientation="Horizontal">
@@ -35,8 +35,30 @@
                          ToolTip="A Wafl sync server's address. Leave it empty for the usual one." />
             </DockPanel>
         </StackPanel>
-        <DockPanel x:Name="SyncSignedInPanel" Visibility="Collapsed">
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+        <!-- Signed in: the account and how syncing is going, then what you can do with it. -->
+        <StackPanel x:Name="SyncSignedInPanel" Visibility="Collapsed">
+            <Border BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1"
+                    Background="{StaticResource SurfaceBrush}"
+                    CornerRadius="2"
+                    Padding="14,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Ellipse x:Name="SyncStatusDot"
+                             Width="8" Height="8"
+                             Margin="0,6,10,0"
+                             VerticalAlignment="Top"
+                             Fill="{StaticResource MutedBrush}" />
+                    <StackPanel Grid.Column="1">
+                        <TextBlock x:Name="SyncAccountText" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="SyncStatusText" Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                 <Button x:Name="SyncChangePassphraseButton"
                         Content="Change passphrase…"
                         Padding="10,4"
@@ -48,16 +70,9 @@
                         Padding="10,4"
                         Click="SyncSignOut_Click"
                         ToolTip="Stop syncing on this PC. Your glossary and replacements stay here." />
-                <Button x:Name="SyncDeleteAccountButton"
-                        Content="Delete my account…"
-                        Padding="10,4"
-                        Margin="8,0,0,0"
-                        Click="SyncDeleteAccount_Click"
-                        ToolTip="Delete your account and the words kept in it on the server" />
             </StackPanel>
-            <TextBlock x:Name="SyncAccountText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-        </DockPanel>
-        <StackPanel x:Name="SyncPassphrasePanel" Visibility="Collapsed" Margin="0,10,0,0">
+        </StackPanel>
+        <StackPanel x:Name="SyncPassphrasePanel" Visibility="Collapsed" Margin="0,20,0,0">
             <TextBlock x:Name="SyncPassphraseTitle" TextWrapping="Wrap" Margin="0,0,0,8" />
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -103,6 +118,20 @@
             </StackPanel>
             <TextBlock x:Name="SyncPassphraseNote" Style="{StaticResource Hint}" />
         </StackPanel>
+        <!-- Signed out: why signing in failed, or what it's waiting for. Signed in, the card says it. -->
         <TextBlock x:Name="SyncHint" Style="{StaticResource Hint}" />
+
+        <!-- Kept apart from the everyday buttons: it can't be undone. -->
+        <StackPanel x:Name="SyncDeleteSection" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource SectionHeader}" Margin="0,32,0,6" Text="DELETE ACCOUNT" />
+            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,10"
+                       Text="Deletes your account and the words kept in it on the server, and signs out every PC. The words on this PC stay." />
+            <Button x:Name="SyncDeleteAccountButton"
+                    Content="Delete my account…"
+                    HorizontalAlignment="Left"
+                    Padding="10,4"
+                    Click="SyncDeleteAccount_Click" />
+            <TextBlock x:Name="SyncDeleteHint" Style="{StaticResource Hint}" />
+        </StackPanel>
     </StackPanel>
 </UserControl>

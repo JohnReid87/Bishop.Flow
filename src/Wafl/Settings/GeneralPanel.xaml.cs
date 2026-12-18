@@ -18,9 +18,6 @@ namespace Wafl.Settings;
 [ExcludeFromCodeCoverage]
 internal partial class GeneralPanel : UserControl
 {
-    private static readonly Brush ReadyBrush = new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50));
-    private static readonly Brush FailedBrush = new SolidColorBrush(Color.FromRgb(0xE5, 0x73, 0x73));
-
     private SettingsViewModel _vm = null!;
 
     // The saved-clips folder, or null when the dictation graph isn't up (the delete row is hidden).
@@ -168,12 +165,12 @@ internal partial class GeneralPanel : UserControl
         try
         {
             _runningStatus = SettingsFormLogic.DescribeRunningStatus(await backendResolved);
-            _runningStatusBrush = ReadyBrush;
+            _runningStatusBrush = (Brush)FindResource("ReadyBrush");
         }
         catch
         {
             _runningStatus = "Failed to load — see the log";
-            _runningStatusBrush = FailedBrush;
+            _runningStatusBrush = (Brush)FindResource("FailedBrush");
         }
 
         ShowStatus();
