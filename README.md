@@ -118,9 +118,10 @@ animated.
 
 Open **Settings…** from the tray menu. You can resize the window, and each tab scrolls when it
 doesn't all fit. It has three tabs: **General**; **Words** for replacements and the glossary; and
-**Sync**. The microphone, sounds, clip saving, update checks and everything on the Words tab apply
-when you save, without a restart; for anything else the Save button reads **Save & restart** and
-relaunches Wafl. What you do on the Sync tab happens at once, without Save. **Status** shows what
+**Sync**. The microphone, sounds, clip saving, update checks, everything on the Words tab and **Sync
+automatically** apply when you save, without a restart; for anything else the Save button reads
+**Save & restart** and relaunches Wafl. Everything else on the Sync tab (signing in, **Sync now**,
+the passphrase) happens at once, without Save. **Status** shows what
 the running model loaded on.
 
 **General**
@@ -156,6 +157,8 @@ from the tray menu only. All of them are remembered.
 | Setting | Default | What it does |
 |---|---|---|
 | **Sign in with GitHub** | Signed out | Keeps your glossary and replacements the same on every PC signed in to your account; see [Syncing your words](#syncing-your-words). **Use a different server…** names another sync server |
+| **Sync automatically** (once signed in) | On | Syncs when Wafl starts, every 15 minutes, when you open Settings and when you save. Off, this PC syncs only when you click **Sync now**. Each PC has its own |
+| **Sync now** (once signed in) | | Sends this PC's changes to your account and fetches your other PCs' straight away |
 
 ### Models
 
@@ -263,7 +266,9 @@ different fix, the account's is kept. An account with nothing in it yet gets thi
 From then on, **Save** on the Words tab sends your changes to the account, and Wafl fetches changes
 made on your other PCs when it starts, when you open Settings and every 15 minutes, applying them
 straight away (no restart). Wafl keeps working offline: changes saved then are sent the next time it
-can reach the server. If two PCs changed the words before either synced, the two are put together:
+can reach the server. **Sync now** syncs straight away. Turn off **Sync automatically** and this PC
+syncs only when you click **Sync now**: what you save waits until then, and the Sync tab says so.
+Saving with it turned back on syncs at once. If two PCs changed the words before either synced, the two are put together:
 additions from both are kept, and on a replacement both changed, the PC syncing last keeps its own. A
 term or replacement deleted on one PC can come back that way.
 
@@ -275,7 +280,8 @@ account and the words kept in it on the server, and signs out every PC; the word
 
 The server keeps only your GitHub user id and user name, and your glossary and replacements encrypted
 so that only your passphrase opens them. Wafl never sees your GitHub password or email address. If a problem stops a sync (no connection, say), the
-Sync tab says so and Wafl tries again later. To use a sync server of your own, click **Use a
+Sync tab says so and Wafl tries again later (or when you click **Sync now**, with **Sync
+automatically** off). To use a sync server of your own, click **Use a
 different server…** before signing in and type its address.
 
 Wafl 0.5.0 synced words unencrypted. A PC still on it stops syncing (the Sync tab shows an error)

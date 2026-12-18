@@ -14,6 +14,12 @@ public class SettingsFormLogicRestartTests
     }
 
     [Fact]
+    public void RequiresRestart_SyncAutomaticallyAppliesLive_IsFalse()
+    {
+        SettingsFormLogic.RequiresRestart(Saved, Saved with { SyncAutomatically = false }).Should().BeFalse();
+    }
+
+    [Fact]
     public void RequiresRestart_SyncServerIsReadWhenSigningIn_IsFalse()
     {
         SettingsFormLogic.RequiresRestart(Saved, Saved with { SyncServer = "http://localhost:5199" }).Should().BeFalse();

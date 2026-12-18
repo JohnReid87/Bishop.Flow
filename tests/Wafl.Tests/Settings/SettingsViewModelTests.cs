@@ -370,6 +370,19 @@ public class SettingsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void TrySave_KeepsSyncAutomatically()
+    {
+        var vm = new SettingsViewModel(Settings() with { SyncAutomatically = false }, _store, _glossaryStore, _replacementsStore);
+
+        vm.TrySave().Should().BeTrue();
+        _store.Load().Value.SyncAutomatically.Should().BeFalse();
+
+        vm.SyncAutomatically = true;
+        vm.TrySave().Should().BeTrue();
+        _store.Load().Value.SyncAutomatically.Should().BeTrue();
+    }
+
+    [Fact]
     public void TrySave_KeepsTheSyncServer()
     {
         var vm = new SettingsViewModel(Settings() with { SyncServer = "http://localhost:5199" }, _store, _glossaryStore, _replacementsStore);

@@ -41,10 +41,14 @@ internal sealed class SettingsViewModel
         ReplacementsEnabled = settings.ReplacementsEnabled;
         SuggestReplacements = settings.SuggestReplacements;
         SyncServer = settings.SyncServer;
+        SyncAutomatically = settings.SyncAutomatically;
     }
 
     /// <summary>The server Sign in with GitHub goes to, already checked by <see cref="Sync.SyncFormLogic.ParseServer"/>.</summary>
     public string SyncServer { get; set; }
+
+    /// <summary>Whether the words sync by themselves: the Sync tab's Sync automatically checkbox.</summary>
+    public bool SyncAutomatically { get; set; }
 
     /// <summary>
     /// The words a sync brought to this PC after the Words tab had been edited, or <c>null</c>. Save
@@ -251,7 +255,7 @@ internal sealed class SettingsViewModel
             PttKey, Model, MinClipText, ShowIndicator, AudioDevice, DiscordModeEnabled, CpuThreadsText,
             MouseButton, PasteHotkey, pasteHotkeyCleared: PasteHotkey is null, GlossaryEnabled, PlaySounds,
             SaveClips, StartWithWindows, CheckForUpdates, ReplacementsEnabled, SuggestReplacements)
-        with { SyncServer = SyncServer };
+        with { SyncServer = SyncServer, SyncAutomatically = SyncAutomatically };
 
     /// <summary>
     /// The log-friendly label for a chosen audio device: the empty string (system default) reads as

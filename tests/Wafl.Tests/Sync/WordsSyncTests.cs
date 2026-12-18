@@ -273,6 +273,54 @@ public class WordsSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task SyncAutomaticallyOff_ASaveWaits_UntilSyncNow()
+    {
+        var host = new FakeWordsHost(Words(["Roslyn"]));
+        using WordsSync sync = await SignedIn(host);
+        await sync.SetAutomatic(false);
+        int puts = _api.Puts;
+        host.Words = Words(["Roslyn", "Serilog"]);
+
+        await sync.WordsSavedAsync();
+
+        _api.Puts.Should().Be(puts);
+        sync.Status.Should().BeEquivalentTo(new { Automatic = false, Pending = true });
+
+        await sync.SyncAsync();
+
+        _api.Words!.Glossary.Should().Equal("Roslyn", "Serilog");
+        sync.Status.Pending.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SyncAutomaticallyOff_AutomaticSyncsFetchNothing()
+    {
+        var host = new FakeWordsHost(Words(["Roslyn"]));
+        using WordsSync sync = await SignedIn(host);
+        await sync.SetAutomatic(false);
+        _api.Failure = new InvalidOperationException("no network calls while Sync automatically is off");
+
+        await sync.AutoSyncAsync();
+
+        sync.Status.Problem.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SyncAutomaticallyTurnedBackOn_SyncsWhatWaited()
+    {
+        var host = new FakeWordsHost(Words(["Roslyn"]));
+        using WordsSync sync = await SignedIn(host);
+        await sync.SetAutomatic(false);
+        host.Words = Words(["Roslyn", "Serilog"]);
+        await sync.WordsSavedAsync();
+
+        await sync.SetAutomatic(true);
+
+        _api.Words!.Glossary.Should().Equal("Roslyn", "Serilog");
+        sync.Status.Should().BeEquivalentTo(new { Automatic = true, Pending = false, Syncing = false });
+    }
+
+    [Fact]
     public async Task Save_WhileOffline_IsUploadedAtTheNextSync()
     {
         var host = new FakeWordsHost(Words(["Roslyn"]));

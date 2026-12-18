@@ -4,7 +4,7 @@
     <UserControl.Resources>
         <ResourceDictionary Source="/Wafl;component/Settings/SettingsStyles.xaml" />
     </UserControl.Resources>
-    <!-- The Settings window's Sync tab. Its actions take effect at once, not on Save. -->
+    <!-- The Settings window's Sync tab. Its actions take effect at once; Sync automatically, a setting, waits for Save. -->
     <StackPanel>
 
         <!-- SYNC: no section header, which would only repeat the tab's name. -->
@@ -58,7 +58,19 @@
                     </StackPanel>
                 </Grid>
             </Border>
+            <CheckBox x:Name="SyncAutomaticCheck"
+                      Content="Sync automatically"
+                      Margin="0,12,0,0"
+                      Checked="SyncAutomatic_Changed"
+                      Unchecked="SyncAutomatic_Changed"
+                      ToolTip="Sync when Wafl starts, every 15 minutes, when you open Settings and when you save. Off, this PC only syncs when you click Sync now." />
             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <Button x:Name="SyncNowButton"
+                        Content="Sync now"
+                        Padding="10,4"
+                        Margin="0,0,8,0"
+                        Click="SyncNow_Click"
+                        ToolTip="Send your changes to your account and fetch the ones from your other PCs" />
                 <Button x:Name="SyncChangePassphraseButton"
                         Content="Change passphrase…"
                         Padding="10,4"

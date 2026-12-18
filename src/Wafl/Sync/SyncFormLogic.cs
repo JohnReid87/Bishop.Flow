@@ -48,7 +48,8 @@ internal static class SyncFormLogic
 
     /// <summary>
     /// The line under the account: the last sync and what it did, or why it failed. Signed out, only a
-    /// problem (such as being signed out by the server) is shown.
+    /// problem (such as being signed out by the server) is shown. With Sync automatically off, it says
+    /// when changes here are waiting for Sync now.
     /// </summary>
     public static string DescribeSync(SyncStatus status, DateTime nowLocal)
     {
@@ -57,9 +58,16 @@ internal static class SyncFormLogic
             return status.Problem ?? string.Empty;
         }
 
+        if (status.Syncing)
+        {
+            return "Syncing…";
+        }
+
         if (status.Problem is { } problem)
         {
-            return $"Couldn't sync: {problem}. Wafl tries again every {WordsSync.PullInterval.TotalMinutes:F0} minutes, and when you save.";
+            return status.Automatic
+                ? $"Couldn't sync: {problem}. Wafl tries again every {WordsSync.PullInterval.TotalMinutes:F0} minutes, and when you save."
+                : $"Couldn't sync: {problem}. Click Sync now to try again.";
         }
 
         if (status.Passphrase != PassphraseNeed.None)
@@ -69,11 +77,16 @@ internal static class SyncFormLogic
 
         if (status.LastSynced is not { } synced)
         {
-            return "Syncing…";
+            return status.Automatic ? "Syncing…" : "Not synced yet.";
         }
 
         string line = $"Last synced {When(synced.LocalDateTime, nowLocal)}.";
-        return status.Change is { } change ? $"{line} {change}" : line;
+        if (status.Change is { } change)
+        {
+            line = $"{line} {change}";
+        }
+
+        return !status.Automatic && status.Pending ? $"{line} Changes on this PC are waiting for Sync now." : line;
     }
 
     /// <summary>What the passphrase panel shows, or <c>null</c> when it's hidden: Change or Forgot it? while asked for, else what the sync is waiting for.</summary>

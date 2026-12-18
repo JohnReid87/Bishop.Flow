@@ -32,6 +32,9 @@ internal enum PassphraseNeed
 /// <param name="Change">What the last sync did to the words on this PC, if anything.</param>
 /// <param name="Passphrase">Whether syncing is waiting for the passphrase.</param>
 /// <param name="HasKey">Whether this PC has the key, so the passphrase can be changed.</param>
+/// <param name="Automatic">Whether Sync automatically is on.</param>
+/// <param name="Pending">Whether this PC has changes the account hasn't had yet.</param>
+/// <param name="Syncing">Whether a sync is running now.</param>
 internal sealed record SyncStatus(
     bool SignedIn,
     string? Login,
@@ -40,7 +43,10 @@ internal sealed record SyncStatus(
     string? Problem,
     string? Change,
     PassphraseNeed Passphrase = PassphraseNeed.None,
-    bool HasKey = false);
+    bool HasKey = false,
+    bool Automatic = true,
+    bool Pending = false,
+    bool Syncing = false);
 
 /// <summary>
 /// Keeps the glossary and replacements in step with the account this PC is signed in to. The server
@@ -56,6 +62,12 @@ internal sealed record SyncStatus(
 /// </list>
 /// An upload names the version it was based on, so one that loses a race to another PC is refused and
 /// the sync goes round again. Syncs run one at a time.
+/// <para>
+/// Syncs run by themselves at startup, every <see cref="PullInterval"/>, when Settings opens and after a
+/// Save (<see cref="AutoSyncAsync"/>), unless the Sync automatically setting is off (<see cref="SetAutomatic"/>):
+/// then only <see cref="SyncAsync"/> (Sync now) and the passphrase panel sync, and a Save only notes the
+/// words need uploading.
+/// </para>
 /// <para>
 /// The words are encrypted end to end (<see cref="WordsCipher"/>): merging works on the decrypted words,
 /// and nothing is synced until this PC has the key the account's passphrase makes. After signing in,
@@ -84,6 +96,8 @@ internal sealed class WordsSync : IDisposable
     private string? _problem;
     private string? _change;
     private PassphraseNeed _need;
+    private volatile bool _syncing;
+    private volatile bool _automatic = true;
 
     /// <param name="newKeys">How a newly chosen passphrase becomes a key; tests pass cheaper settings.</param>
     public WordsSync(ISyncApi api, SyncStateStore store, IWordsHost host, TimeProvider time, KdfSettings? newKeys = null)
@@ -106,12 +120,16 @@ internal sealed class WordsSync : IDisposable
             SyncState? state = _state;
             return new SyncStatus(
                 state is not null, state?.Login, state?.Server, state?.LastSynced, _problem, _change,
-                state is null ? PassphraseNeed.None : _need, state?.Key is not null);
+                state is null ? PassphraseNeed.None : _need, state?.Key is not null,
+                Automatic: _automatic, Pending: state?.Dirty == true, Syncing: _syncing);
         }
     }
 
-    /// <summary>Syncs now, then every <see cref="PullInterval"/>. Does nothing on the network while signed out.</summary>
-    public void Start() => _timer ??= _time.CreateTimer(_ => _ = SyncAsync(), null, TimeSpan.Zero, PullInterval);
+    /// <summary>
+    /// Syncs now, then every <see cref="PullInterval"/>, while Sync automatically is on. Does nothing on
+    /// the network while signed out.
+    /// </summary>
+    public void Start() => _timer ??= _time.CreateTimer(_ => _ = AutoSyncAsync(), null, TimeSpan.Zero, PullInterval);
 
     /// <summary>
     /// Signs in through <paramref name="browser"/> to <paramref name="server"/>, then syncs: this PC's
@@ -163,7 +181,10 @@ internal sealed class WordsSync : IDisposable
         return null;
     }
 
-    /// <summary>The Words tab was saved with changes: upload them (now, or at the next sync if this fails).</summary>
+    /// <summary>
+    /// The Words tab was saved with changes: upload them (now, or at the next sync if this fails). With
+    /// Sync automatically off, they wait for Sync now.
+    /// </summary>
     public async Task WordsSavedAsync()
     {
         await _gate.WaitAsync().ConfigureAwait(false);
@@ -185,12 +206,37 @@ internal sealed class WordsSync : IDisposable
         finally
         {
             _gate.Release();
+            Changed?.Invoke(this, EventArgs.Empty);
         }
 
-        await SyncAsync().ConfigureAwait(false);
+        await AutoSyncAsync().ConfigureAwait(false);
     }
 
-    /// <summary>Brings this PC and the account into step. Never throws: a failure is logged and shown, and the next sync tries again.</summary>
+    /// <summary>A sync Wafl starts by itself (the timer, Settings opening, a Save): skipped while Sync automatically is off.</summary>
+    public Task AutoSyncAsync() => _automatic ? SyncAsync() : Task.CompletedTask;
+
+    /// <summary>
+    /// Follows the Sync automatically setting (<see cref="Settings.AppSettings.SyncAutomatically"/>): the
+    /// app passes it at startup and after each Save. Turning it on syncs straight away, to catch up on
+    /// what waited; the returned task is that sync.
+    /// </summary>
+    public Task SetAutomatic(bool automatic)
+    {
+        if (_automatic == automatic)
+        {
+            return Task.CompletedTask;
+        }
+
+        _automatic = automatic;
+        Log.Information("Sync automatically turned {State}", automatic ? "on" : "off");
+        Changed?.Invoke(this, EventArgs.Empty);
+        return automatic ? SyncAsync() : Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Brings this PC and the account into step, whether or not Sync automatically is on (Sync now). Never
+    /// throws: a failure is logged and shown, and the next sync tries again.
+    /// </summary>
     public async Task SyncAsync()
     {
         await _gate.WaitAsync().ConfigureAwait(false);
@@ -201,6 +247,8 @@ internal sealed class WordsSync : IDisposable
                 return;
             }
 
+            _syncing = true;
+            Changed?.Invoke(this, EventArgs.Empty);
             _change = await SyncOnceAsync(_state).ConfigureAwait(false);
             _state = _state with { LastSynced = _time.GetUtcNow() };
             _store.Save(_state);
@@ -227,6 +275,7 @@ internal sealed class WordsSync : IDisposable
         }
         finally
         {
+            _syncing = false;
             _gate.Release();
             Changed?.Invoke(this, EventArgs.Empty);
         }

@@ -7,7 +7,8 @@ namespace Wafl.Sync;
 
 /// <summary>
 /// The Settings window's Sync tab: signing in, the account, and the passphrase. Its actions take effect
-/// at once rather than on Save; the only value Save takes from it is the server Sign in goes to. The logic
+/// at once rather than on Save; the values Save takes from it are the server Sign in goes to and Sync
+/// automatically. The logic
 /// lives in <see cref="SyncFormLogic"/> and <see cref="WordsSync"/>.
 /// </summary>
 [ExcludeFromCodeCoverage]
@@ -31,7 +32,7 @@ internal partial class SyncPanel : UserControl
         InitializeComponent();
     }
 
-    /// <summary>Raised when the server field changes, so the window can refresh what depends on it.</summary>
+    /// <summary>Raised when the server field or Sync automatically changes, so the window can refresh what depends on it.</summary>
     public event EventHandler? Changed;
 
     /// <summary>
@@ -40,14 +41,18 @@ internal partial class SyncPanel : UserControl
     /// </summary>
     public string? Server => SyncFormLogic.ParseServer(SyncServerBox.Text);
 
+    /// <summary>The Sync automatically checkbox, saved with the other settings.</summary>
+    public bool SyncAutomatically => SyncAutomaticCheck.IsChecked == true;
+
     /// <summary>
     /// Fills the tab. <paramref name="customServer"/> is the saved server when it isn't the usual one, or
     /// empty. Call once, after the window's <c>InitializeComponent</c>.
     /// </summary>
-    public void Initialise(WordsSync? sync, string customServer)
+    public void Initialise(WordsSync? sync, string customServer, bool syncAutomatically)
     {
         _sync = sync;
         SyncServerBox.Text = customServer;
+        SyncAutomaticCheck.IsChecked = syncAutomatically;
         SyncServerRow.Visibility = customServer.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_sync is not null)
         {
@@ -95,6 +100,7 @@ internal partial class SyncPanel : UserControl
             SyncStatusText.Text = SyncFormLogic.DescribeSync(status, DateTime.Now);
             SyncStatusDot.Fill = (Brush)FindResource(SyncStatusBrush(status));
             SyncHint.Text = string.Empty;
+            SyncNowButton.IsEnabled = !status.Syncing && status.Passphrase == PassphraseNeed.None;
         }
         else
         {
@@ -318,6 +324,28 @@ internal partial class SyncPanel : UserControl
     }
 
     private void SyncCancelSignIn_Click(object sender, RoutedEventArgs e) => _signIn?.Cancel();
+
+    private void SyncAutomatic_Changed(object sender, RoutedEventArgs e) => Changed?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Syncs now, whether or not Sync automatically is on; the card shows how it went.</summary>
+    private async void SyncNow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sync is null)
+        {
+            return;
+        }
+
+        SyncNowButton.IsEnabled = false;
+        try
+        {
+            await _sync.SyncAsync();
+        }
+        catch (Exception ex)
+        {
+            // SyncAsync doesn't throw, but this is async void: log rather than let anything reach the dispatcher.
+            Serilog.Log.Error(ex, "Syncing now failed");
+        }
+    }
 
     private async void SyncSignOut_Click(object sender, RoutedEventArgs e)
     {

@@ -190,13 +190,15 @@ internal partial class App : Application
 
     /// <summary>
     /// Starts syncing the words with the account this PC is signed in to: now, then every 15 minutes
-    /// (and when Settings opens, and on Save). Signed out, it makes no network calls at all.
+    /// (and when Settings opens, and on Save), unless the Sync automatically setting is off. Signed
+    /// out, it makes no network calls at all.
     /// </summary>
     private void StartSync(AppPaths paths)
     {
         var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Wafl");
         _sync = new WordsSync(new SyncClient(http), new SyncStateStore(paths.SyncDirectory), _words!, TimeProvider.System);
+        _ = _sync.SetAutomatic(_settings.SyncAutomatically);
         _sync.Start();
     }
 
@@ -689,8 +691,8 @@ internal partial class App : Application
         _settingsWindow = new SettingsWindow(
             _settings, _settingsStore, _words, backendResolved, _services?.Clips, _gpuSupport, _suggestions,
             _updates?.IsSupported ?? false, _sync);
-        // Fetch the account's words, so the window shows the latest.
-        _ = _sync?.SyncAsync();
+        // Fetch the account's words, so the window shows the latest (unless Sync automatically is off).
+        _ = _sync?.AutoSyncAsync();
         // Release the paste chord while Settings is open so its capture box can receive that chord,
         // and take it back when the window closes.
         _pasteHotkey?.Unregister();
@@ -722,6 +724,8 @@ internal partial class App : Application
         _settings = args.Settings;
         AutoStart.ForCurrentUser().Apply(_settings.StartWithWindows);
         _tray?.SetWordToggles(_settings.GlossaryEnabled, _settings.ReplacementsEnabled);
+        // Before the words are synced below, so a Save that turns it off doesn't upload.
+        _ = _sync?.SetAutomatic(_settings.SyncAutomatically);
         if (_words?.Saved(args.Glossary, args.Replacements, glossarySwitched, applyLive: !args.RequiresRestart) == true)
         {
             _ = _sync?.WordsSavedAsync();

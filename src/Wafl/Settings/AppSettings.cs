@@ -192,4 +192,11 @@ internal sealed record AppSettings
     /// signed in Wafl keeps using the server it signed in to. Nothing is sent to it until someone signs in.
     /// </summary>
     public string SyncServer { get; init; } = DefaultSyncServer;
+
+    /// <summary>
+    /// Whether the words sync by themselves once signed in: at startup, every 15 minutes, when Settings
+    /// opens and after a Save. Off, they sync only on the Sync tab's Sync now (or the passphrase panel).
+    /// Applies live.
+    /// </summary>
+    public bool SyncAutomatically { get; init; } = true;
 }

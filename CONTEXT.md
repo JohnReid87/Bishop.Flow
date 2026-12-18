@@ -133,7 +133,8 @@ UserControl in its own slice (`Settings/GeneralPanel`, `Words/WordsPanel`, `Sync
 window collects into the view-model on Save, and they share `Settings/SettingsStyles.xaml`, which each
 merges itself since a control's `StaticResource`s resolve before it is in the window: the lists and
 the glossary box inside have no height caps or scrollers of their own, since an inner ScrollViewer
-swallows the mouse wheel; the Sync tab's actions take effect at once rather than on Save — and its
+swallows the mouse wheel; the Sync tab's actions take effect at once rather than on Save, though its
+two settings, the server and Sync automatically, wait for Save — and its
 view-model), `Infrastructure/` (paths, `JsonFileStore`, Serilog, single-instance mutex, fatal-exception handler,
 P-core detection), `Input/GlobalHotkey` (the Win+Alt+V "paste last transcript" chord), and
 `Clips/` (opt-in saving of dictation clips for benchmarking: `DictationPipeline` hands each finished
@@ -144,7 +145,8 @@ dictation to `ClipRecorder` after the paste, which writes a `.wav` + `.json` pai
 Settings live in `AppSettings` (the `settings.json` keys are its property names; README's table
 names each by its label in the Settings window). They are read once at startup, with these live
 exceptions: clip saving and replacements (read on each dictation),
-the microphone (read on each press), the sync server (read when signing in),
+the microphone (read on each press), the sync server (read when signing in), Sync automatically
+(handed to `WordsSync` on Save),
 the start/stop sounds (`Audio/RecordingCues`, which follows the Recording status and plays
 `%WINDIR%\Media\Speech On/Off.wav` through `WindowsCuePlayer`), and the glossary, which `WordsService` swaps into the running model through `IGlossaryModel.SetGlossaryAsync`
 (Parakeet builds a new recognizer in a few seconds and swaps it in while the old one keeps
@@ -541,7 +543,12 @@ holds the truth and `glossary.json` / `replacements.json` are its cache.
   whether that file loads; a file that won't decrypt counts as signed out. `AppSettings.SyncServer` is only where **Sign in with GitHub** goes; afterwards the
   stored server is used.
 - **When.** At startup and every 15 minutes (a `TimeProvider` timer), when Settings opens, and after a
-  Save that changed the words (`WordsSavedAsync` sets `Dirty` first). Syncs run one at a time behind a
+  Save that changed the words (`WordsSavedAsync` sets `Dirty` first), all through `AutoSyncAsync`, which
+  does nothing while the **Sync automatically** setting (`AppSettings.SyncAutomatically`, live) is off.
+  `App` passes the setting to `WordsSync.SetAutomatic` at startup and after each Save, before the
+  Save's words are synced; turning it back on syncs at once. **Sync now** calls `SyncAsync` whatever
+  the setting; signing in and the passphrase panel sync either way too, being things the user did. `SyncStatus.Syncing` and `Pending`
+  (`Dirty`) let the tab say "Syncing…" and that changes are waiting for Sync now. Syncs run one at a time behind a
   semaphore, off the UI thread; `WordsService` applies what they bring on the dispatcher, so a sync can't
   interleave with a Save.
 - **Waiting for the passphrase.** Each sync opens what `GET` returned (`Open`). Without a key, it

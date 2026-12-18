@@ -76,7 +76,8 @@ internal partial class SettingsWindow : Window
             words.Glossary, words.Replacements, settings.GlossaryEnabled, settings.ReplacementsEnabled,
             settings.SuggestReplacements, suggestions);
         SyncPage.Initialise(
-            sync, settings.SyncServer == AppSettings.DefaultSyncServer ? string.Empty : settings.SyncServer);
+            sync, settings.SyncServer == AppSettings.DefaultSyncServer ? string.Empty : settings.SyncServer,
+            settings.SyncAutomatically);
 
         GeneralPage.Changed += (_, _) => Refresh();
         GeneralPage.GpuRestartRequested += (_, _) => GpuRestartRequested?.Invoke(this, EventArgs.Empty);
@@ -182,6 +183,7 @@ internal partial class SettingsWindow : Window
         _vm.ArrivedWhileOpen = WordsPage.ArrivedWhileOpen;
         // An address that doesn't parse is left as it was; Sign in says what's wrong with it.
         _vm.SyncServer = SyncPage.Server ?? _vm.SyncServer;
+        _vm.SyncAutomatically = SyncPage.SyncAutomatically;
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)

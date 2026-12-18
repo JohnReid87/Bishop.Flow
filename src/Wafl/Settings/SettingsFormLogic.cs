@@ -179,7 +179,7 @@ internal static class SettingsFormLogic
     /// <summary>
     /// Whether saving <paramref name="edited"/> over <paramref name="saved"/> needs an app restart to take
     /// effect. The microphone, the sounds, clip saving, update checks, starting with Windows, Discord mode
-    /// and the sync server (read when signing in) apply live, the glossary is swapped in live and replacements and suggestions are read on each
+    /// the sync server (read when signing in) and Sync automatically apply live, the glossary is swapped in live and replacements and suggestions are read on each
     /// dictation, so none of them needs one; every other setting binds at startup. The saved model compares by the model it loaded, so an
     /// unset or retired saved id doesn't call for a restart when the form shows that model unchanged.
     /// </summary>
@@ -196,6 +196,7 @@ internal static class SettingsFormLogic
             ReplacementsEnabled = edited.ReplacementsEnabled,
             SuggestReplacements = edited.SuggestReplacements,
             SyncServer = edited.SyncServer,
+            SyncAutomatically = edited.SyncAutomatically,
             Model = SpeechModels.FromId(saved.Model).Id,
         } != edited;
 

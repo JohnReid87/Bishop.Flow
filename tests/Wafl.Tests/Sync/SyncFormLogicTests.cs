@@ -59,6 +59,32 @@ public class SyncFormLogicTests
             .Should().Be("Couldn't sync: couldn't reach the server. Wafl tries again every 15 minutes, and when you save.");
 
     [Fact]
+    public void DescribeSync_FailedWithSyncAutomaticallyOff_PointsToSyncNow() =>
+        SyncFormLogic.DescribeSync(
+                SignedIn(synced: new DateTimeOffset(Now), problem: "couldn't reach the server") with { Automatic = false }, Now)
+            .Should().Be("Couldn't sync: couldn't reach the server. Click Sync now to try again.");
+
+    [Fact]
+    public void DescribeSync_WhileSyncing_SaysSo_OverAnEarlierProblem() =>
+        SyncFormLogic.DescribeSync(
+                SignedIn(synced: new DateTimeOffset(Now), problem: "couldn't reach the server") with { Syncing = true }, Now)
+            .Should().Be("Syncing…");
+
+    [Fact]
+    public void DescribeSync_SyncAutomaticallyOffWithChangesHere_SaysTheyWait() =>
+        SyncFormLogic.DescribeSync(SignedIn(synced: new DateTimeOffset(Now)) with { Automatic = false, Pending = true }, Now)
+            .Should().Be("Last synced at 15:00. Changes on this PC are waiting for Sync now.");
+
+    [Fact]
+    public void DescribeSync_SyncAutomaticallyOnWithChangesHere_SaysNothingOfThem() =>
+        SyncFormLogic.DescribeSync(SignedIn(synced: new DateTimeOffset(Now)) with { Pending = true }, Now)
+            .Should().Be("Last synced at 15:00.");
+
+    [Fact]
+    public void DescribeSync_NeverSyncedWithSyncAutomaticallyOff_SaysSo() =>
+        SyncFormLogic.DescribeSync(SignedIn() with { Automatic = false }, Now).Should().Be("Not synced yet.");
+
+    [Fact]
     public void DescribeSync_WaitingForThePassphrase_SaysSo() =>
         SyncFormLogic.DescribeSync(SignedIn() with { Passphrase = PassphraseNeed.Enter }, Now).Should().Be("Waiting for your passphrase.");
 

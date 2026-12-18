@@ -5,6 +5,9 @@ GitHub release notes.
 
 ## Unreleased
 
+- The **Sync** tab has **Sync now**, to sync straight away, and **Sync automatically**: turn it off
+  and that PC syncs only when you click **Sync now**.
+
 ## 0.6.3 (18 Dec 2026)
 
 - The **Words** tab in Settings puts **Replacements** first, with **Suggestions** below them and the
