@@ -611,7 +611,7 @@ is the only way in), so the OAuth redirect URI is `https` and the rate limits se
 - **Plain words** have been refused since `sync-v2` (Dec 2026, with Wafl 0.6.0); every stored
   document is an envelope.
 - **To deploy,** push a `sync-v*` tag (`git tag -a sync-v1 -m "Wafl sync 1"`, `git push Wafl sync-v1`).
-  `.github/workflows/sync.yml` runs the server's tests, pushes `ghcr.io/johnreid87/wafl-sync` (tagged
+  `.github/workflows/sync.yml` runs the server's tests, pushes `ghcr.io/johnreid-dev/wafl-sync` (tagged
   `latest` and the number) and runs the deploy over SSH with the repository's `SSH_PRIVATE_KEY`, a key
   restricted on the server to `deploy-from-ci.sh wafl`, which pulls the image and restarts only
   `wafl-sync`. `SSH_KNOWN_HOSTS`, `SSH_USER` and `SSH_HOST` as in FotM.IO. App releases (`v*` tags)

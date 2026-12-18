@@ -1,5 +1,5 @@
 # Builds the sync server (src/Wafl.Sync) when a sync tag (e.g. sync-v1) is pushed: runs its tests, pushes
-# the image to GHCR as ghcr.io/johnreid87/wafl-sync and deploys it to the Hetzner box. App releases are
+# the image to GHCR as ghcr.io/johnreid-dev/wafl-sync and deploys it to the Hetzner box. App releases are
 # v* tags and don't touch the server. See CONTEXT.md → Sync server.
 name: Sync server
 
@@ -9,7 +9,7 @@ on:
       - 'sync-v*'
 
 env:
-  IMAGE: ghcr.io/johnreid87/wafl-sync
+  IMAGE: ghcr.io/johnreid-dev/wafl-sync
 
 jobs:
   test:
