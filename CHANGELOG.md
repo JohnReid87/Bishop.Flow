@@ -5,6 +5,8 @@ GitHub release notes.
 
 ## Unreleased
 
+## 0.6.4 (18 Dec 2026)
+
 - The **Sync** tab has **Sync now**, to sync straight away, and **Sync automatically**: turn it off
   and that PC syncs only when you click **Sync now**.
 
