@@ -20,9 +20,20 @@ public class SyncStateStoreTests : IDisposable
     public void NoFile_IsSignedOut() => Store().Load().Should().BeNull();
 
     [Fact]
+    public void CustomServer_ForgetsTheAccountLocally()
+    {
+        SyncStateStore store = Store();
+        store.Save(new SyncState("t", "octocat", 1, false, null));
+        File.WriteAllText(store.FilePath, File.ReadAllText(store.FilePath).Replace(SyncClient.Origin, "https://sync.example"));
+
+        store.Load().Should().BeNull();
+        File.Exists(store.FilePath).Should().BeFalse();
+    }
+
+    [Fact]
     public void SaveThenLoad_RoundTrips_WithTheTokenNotInPlainText()
     {
-        var state = new SyncState("https://sync.example", "secret-token", "octocat", 4, true, new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero));
+        var state = new SyncState("secret-token", "octocat", 4, true, new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero));
         SyncStateStore store = Store();
 
         store.Save(state);
@@ -35,7 +46,7 @@ public class SyncStateStoreTests : IDisposable
     public void TheWordsKey_RoundTrips_NotInPlainText()
     {
         var key = new WordsKey(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray(), new byte[16], new KdfSettings(131072, 3, 1));
-        var state = new SyncState("https://sync.example", "t", "octocat", 4, false, null, key);
+        var state = new SyncState("t", "octocat", 4, false, null, key);
         SyncStateStore store = Store();
 
         store.Save(state);
@@ -49,15 +60,15 @@ public class SyncStateStoreTests : IDisposable
     {
         Directory.CreateDirectory(_root);
         SyncStateStore store = Store();
-        File.WriteAllText(store.FilePath, $$"""{"Server":"https://s","Login":"o","ProtectedToken":"{{Convert.ToBase64String([.. "t"u8.ToArray().Reverse()])}}","Version":3,"Dirty":false}""");
+        File.WriteAllText(store.FilePath, $$"""{"Server":"https://wafl.fotm.io","Login":"o","ProtectedToken":"{{Convert.ToBase64String([.. "t"u8.ToArray().Reverse()])}}","Version":3,"Dirty":false}""");
 
-        store.Load().Should().Be(new SyncState("https://s", "t", "o", 3, false, null));
+        store.Load().Should().Be(new SyncState("t", "o", 3, false, null));
     }
 
     [Fact]
     public void TokenThatWontDecrypt_IsSignedOut()
     {
-        Store().Save(new SyncState("https://sync.example", "t", "octocat", 1, false, null));
+        Store().Save(new SyncState("t", "octocat", 1, false, null));
         var other = new SyncStateStore(_root, bytes => bytes, _ => throw new CryptographicException("another user's"));
 
         other.Load().Should().BeNull();
@@ -66,7 +77,7 @@ public class SyncStateStoreTests : IDisposable
     [Theory]
     [InlineData("not json")]
     [InlineData("{}")]
-    [InlineData("""{"Server":"https://s","Login":"o","ProtectedToken":"%%%"}""")]
+    [InlineData("""{"Server":"https://wafl.fotm.io","Login":"o","ProtectedToken":"%%%"}""")]
     public void UnreadableFile_IsSignedOut(string content)
     {
         Directory.CreateDirectory(_root);
@@ -80,7 +91,7 @@ public class SyncStateStoreTests : IDisposable
     public void Delete_SignsOut()
     {
         SyncStateStore store = Store();
-        store.Save(new SyncState("https://sync.example", "t", "octocat", 1, false, null));
+        store.Save(new SyncState("t", "octocat", 1, false, null));
 
         store.Delete();
 
@@ -91,7 +102,7 @@ public class SyncStateStoreTests : IDisposable
     public void RealProtection_RoundTripsForThisUser()
     {
         var store = new SyncStateStore(_root);
-        var state = new SyncState("https://sync.example", "secret-token", "octocat", 2, false, null);
+        var state = new SyncState("secret-token", "octocat", 2, false, null);
 
         store.Save(state);
 

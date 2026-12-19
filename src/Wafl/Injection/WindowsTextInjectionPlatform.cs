@@ -54,16 +54,20 @@ internal sealed class WindowsTextInjectionPlatform : ITextInjectionPlatform
     public IntPtr ForegroundWindowHandle() => GetForegroundWindow();
 
     /// <inheritdoc />
-    public DataObject? SnapshotClipboard()
+    public uint ClipboardSequence => GetClipboardSequenceNumber();
+
+    public bool TrySnapshotClipboard(out DataObject? snapshot)
     {
         try
         {
-            return TextInjector.CopyDataObject(Clipboard.GetDataObject());
+            snapshot = TextInjector.CopyDataObject(Clipboard.GetDataObject());
+            return snapshot is not null || CountClipboardFormats() == 0;
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "Could not snapshot clipboard before injection; it will not be restored");
-            return null;
+            Log.Warning(ex, "Could not snapshot clipboard before injection; using Unicode input");
+            snapshot = null;
+            return false;
         }
     }
 
@@ -123,7 +127,19 @@ internal sealed class WindowsTextInjectionPlatform : ITextInjectionPlatform
     }
 
     /// <inheritdoc />
-    public void RestoreClipboard(DataObject snapshot)
+    public void RestoreClipboard(DataObject? snapshot)
+    {
+        if (snapshot is null)
+        {
+            Clipboard.Clear();
+        }
+        else
+        {
+            Clipboard.SetDataObject(TextInjector.ExcludeFromClipboardHistory(snapshot), copy: true);
+        }
+    }
+
+    public void AfterPaste(Action cleanup)
     {
         var timer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
@@ -134,8 +150,7 @@ internal sealed class WindowsTextInjectionPlatform : ITextInjectionPlatform
             timer.Stop();
             try
             {
-                Clipboard.SetDataObject(TextInjector.ExcludeFromClipboardHistory(snapshot), copy: true);
-                Log.Debug("Restored clipboard contents after injection");
+                cleanup();
             }
             catch (Exception ex)
             {
@@ -164,6 +179,12 @@ internal sealed class WindowsTextInjectionPlatform : ITextInjectionPlatform
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
+
+    [DllImport("user32.dll")]
+    private static extern int CountClipboardFormats();
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();

@@ -50,13 +50,13 @@ internal sealed record SignInCallback(string? Code, SignInError? Error)
         });
     }
 
-    /// <summary>The address that starts a sign-in on <paramref name="server"/>, coming back to <paramref name="port"/>.</summary>
-    public static Uri StartAddress(string server, int port, string state) =>
-        SyncClient.Address(server, $"signin?port={port}&state={Uri.EscapeDataString(state)}");
+    /// <summary>The address that starts a sign-in, coming back to <paramref name="port"/>.</summary>
+    public static Uri StartAddress(int port, string state) =>
+        SyncClient.Address($"signin?port={port}&state={Uri.EscapeDataString(state)}");
 }
 
 /// <summary>Sends the user through the server's sign-in in their browser and waits for it to come back.</summary>
 internal interface ISignInBrowser
 {
-    Task<SignInCallback> SignInAsync(string server, CancellationToken cancellationToken);
+    Task<SignInCallback> SignInAsync(CancellationToken cancellationToken);
 }

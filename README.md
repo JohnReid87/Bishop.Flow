@@ -60,9 +60,11 @@ carries on with the CPU model.
    chosen in Settings.
 3. **Let go.** The speech model transcribes the clip, biased toward the spellings in your
    [glossary](#glossary), and your [replacements](#replacements) fix any words it always gets wrong.
-4. **It's pasted** into the app you're typing in. Your clipboard is put back afterwards, and the
-   transcript is kept out of Windows clipboard history (Win+V) and cloud clipboard sync.
-   Terminals don't paste on Ctrl+V, so there the text is typed instead.
+4. **It's pasted** into the app you're typing in. Wafl restores your clipboard afterwards,
+   even if it was empty. If you copy something else in the meantime, Wafl leaves it alone.
+   Other apps can read the transcript while it's on the clipboard, but Wafl keeps it out of
+   Windows clipboard history (Win+V) and cloud clipboard sync. In terminals or when Wafl
+   can't read your clipboard, it types the text instead.
 
 Dictating again into the same window within a minute, without typing or clicking in between,
 continues the previous dictation: a space is added so the sentences don't run together. (Wafl
@@ -156,7 +158,7 @@ from the tray menu only. All of them are remembered.
 
 | Setting | Default | What it does |
 |---|---|---|
-| **Sign in with GitHub** | Signed out | Keeps your glossary and replacements the same on every PC signed in to your account; see [Syncing your words](#syncing-your-words). **Use a different server…** names another sync server |
+| **Sign in with GitHub** | Signed out | Keeps your glossary and replacements the same on every PC signed in to your account; see [Syncing your words](#syncing-your-words). |
 | **Sync automatically** (once signed in) | On | Syncs when Wafl starts, every 15 minutes, when you open Settings and when you save. Off, this PC syncs only when you click **Sync now**. Each PC has its own |
 | **Sync now** (once signed in) | | Sends this PC's changes to your account and fetches your other PCs' straight away |
 
@@ -281,11 +283,11 @@ account and the words kept in it on the server, and signs out every PC; the word
 The server keeps only your GitHub user id and user name, and your glossary and replacements encrypted
 so that only your passphrase opens them. Wafl never sees your GitHub password or email address. If a problem stops a sync (no connection, say), the
 Sync tab says so and Wafl tries again later (or when you click **Sync now**, with **Sync
-automatically** off). To use a sync server of your own, click **Use a
-different server…** before signing in and type its address.
+automatically** off).
 
-Wafl 0.5.0 synced words unencrypted. A PC still on it stops syncing (the Sync tab shows an error)
-until it updates; its words stay on it.
+Wafl syncs only with wafl.fotm.io and accepts only encrypted words. If you used a different
+server, updating signs you out on this PC. Your words stay on the PC. Sign in again if you'd
+like to sync them with Wafl.
 
 ### Discord Mode
 

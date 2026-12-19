@@ -23,17 +23,7 @@
                         Margin="8,0,0,0"
                         Visibility="Collapsed"
                         Click="SyncCancelSignIn_Click" />
-                <TextBlock x:Name="SyncServerLinkText" VerticalAlignment="Center" Margin="12,0,0,0">
-                    <Hyperlink Foreground="{StaticResource AccentBrush}" Click="SyncServerLink_Click">Use a different server…</Hyperlink>
-                </TextBlock>
             </StackPanel>
-            <DockPanel x:Name="SyncServerRow" Visibility="Collapsed" Margin="0,8,0,0">
-                <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <TextBox x:Name="SyncServerBox"
-                         Padding="4,2"
-                         TextChanged="SyncServerBox_TextChanged"
-                         ToolTip="A Wafl sync server's address. Leave it empty for the usual one." />
-            </DockPanel>
         </StackPanel>
         <!-- Signed in: the account and how syncing is going, then what you can do with it. -->
         <StackPanel x:Name="SyncSignedInPanel" Visibility="Collapsed">

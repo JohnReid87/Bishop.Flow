@@ -1,4 +1,3 @@
-using Wafl.Settings;
 using Wafl.Sync;
 
 namespace Wafl.Tests.Sync;
@@ -7,40 +6,17 @@ public class SyncFormLogicTests
 {
     private static readonly DateTime Now = new(2026, 12, 17, 15, 0, 0, DateTimeKind.Local);
 
-    [Theory]
-    [InlineData("", AppSettings.DefaultSyncServer)]
-    [InlineData("   ", AppSettings.DefaultSyncServer)]
-    [InlineData("https://wafl.example.com", "https://wafl.example.com")]
-    [InlineData(" https://wafl.example.com/ ", "https://wafl.example.com")]
-    [InlineData("http://localhost:5199", "http://localhost:5199")]
-    [InlineData("https://example.com/wafl/", "https://example.com/wafl")]
-    public void ParseServer_AcceptsWebAddresses(string text, string expected) =>
-        SyncFormLogic.ParseServer(text).Should().Be(expected);
-
-    [Theory]
-    [InlineData("wafl.example.com")]
-    [InlineData("ftp://wafl.example.com")]
-    [InlineData("https://wafl.example.com/?x=1")]
-    [InlineData("https://user:pw@wafl.example.com")]
-    [InlineData("not a url")]
-    public void ParseServer_RefusesAnythingElse(string text) =>
-        SyncFormLogic.ParseServer(text).Should().BeNull();
-
     [Fact]
     public void DescribeAccount_OnTheUsualServer_NamesTheLogin() =>
-        SyncFormLogic.DescribeAccount(SignedIn(server: AppSettings.DefaultSyncServer)).Should().Be("Signed in as octocat");
-
-    [Fact]
-    public void DescribeAccount_OnAnotherServer_NamesItToo() =>
-        SyncFormLogic.DescribeAccount(SignedIn(server: "http://localhost:5199")).Should().Be("Signed in as octocat on localhost:5199");
+        SyncFormLogic.DescribeAccount(SignedIn()).Should().Be("Signed in as octocat");
 
     [Fact]
     public void DescribeSync_SignedOutWithoutAProblem_IsEmpty() =>
-        SyncFormLogic.DescribeSync(new SyncStatus(false, null, null, null, null, null), Now).Should().BeEmpty();
+        SyncFormLogic.DescribeSync(new SyncStatus(false, null, null, null, null), Now).Should().BeEmpty();
 
     [Fact]
     public void DescribeSync_SignedOutByTheServer_SaysWhy() =>
-        SyncFormLogic.DescribeSync(new SyncStatus(false, null, null, null, "You were signed out.", null), Now)
+        SyncFormLogic.DescribeSync(new SyncStatus(false, null, null, "You were signed out.", null), Now)
             .Should().Be("You were signed out.");
 
     [Fact]
@@ -100,7 +76,7 @@ public class SyncFormLogicTests
 
     [Fact]
     public void PanelMode_SignedOut_IsHidden() =>
-        SyncFormLogic.PanelMode(new SyncStatus(false, null, null, null, null, null), PassphraseMode.Change).Should().BeNull();
+        SyncFormLogic.PanelMode(new SyncStatus(false, null, null, null, null), PassphraseMode.Change).Should().BeNull();
 
     [Theory]
     [InlineData("Enter", "Unlock")]
@@ -124,6 +100,6 @@ public class SyncFormLogicTests
     private static PassphraseMode? Mode(string? name) => name is null ? null : Enum.Parse<PassphraseMode>(name);
 
     private static SyncStatus SignedIn(
-        string server = AppSettings.DefaultSyncServer, DateTimeOffset? synced = null, string? problem = null, string? change = null) =>
-        new(true, "octocat", server, synced, problem, change);
+        DateTimeOffset? synced = null, string? problem = null, string? change = null) =>
+        new(true, "octocat", synced, problem, change);
 }

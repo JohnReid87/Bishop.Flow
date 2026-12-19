@@ -20,7 +20,7 @@ internal enum PassphraseNeed
     /// <summary>Not waiting: this PC has the key, or hasn't heard from the server yet.</summary>
     None,
 
-    /// <summary>The account has no encrypted words yet (it's empty, or holds plain words from 0.5.0): choose a passphrase.</summary>
+    /// <summary>The account has no words yet: choose a passphrase.</summary>
     Choose,
 
     /// <summary>The account's words are encrypted under a passphrase this PC doesn't have the key for: enter it.</summary>
@@ -38,7 +38,6 @@ internal enum PassphraseNeed
 internal sealed record SyncStatus(
     bool SignedIn,
     string? Login,
-    string? Server,
     DateTimeOffset? LastSynced,
     string? Problem,
     string? Change,
@@ -119,7 +118,7 @@ internal sealed class WordsSync : IDisposable
         {
             SyncState? state = _state;
             return new SyncStatus(
-                state is not null, state?.Login, state?.Server, state?.LastSynced, _problem, _change,
+                state is not null, state?.Login, state?.LastSynced, _problem, _change,
                 state is null ? PassphraseNeed.None : _need, state?.Key is not null,
                 Automatic: _automatic, Pending: state?.Dirty == true, Syncing: _syncing);
         }
@@ -132,38 +131,38 @@ internal sealed class WordsSync : IDisposable
     public void Start() => _timer ??= _time.CreateTimer(_ => _ = AutoSyncAsync(), null, TimeSpan.Zero, PullInterval);
 
     /// <summary>
-    /// Signs in through <paramref name="browser"/> to <paramref name="server"/>, then syncs: this PC's
+    /// Signs in through <paramref name="browser"/>, then syncs: this PC's
     /// words count as changes, so an empty account gets them and a used one is merged with them. Returns
     /// why it failed, or <c>null</c> once signed in. Throws <see cref="OperationCanceledException"/> if cancelled.
     /// </summary>
-    public async Task<string?> SignInAsync(string server, ISignInBrowser browser, CancellationToken cancellationToken)
+    public async Task<string?> SignInAsync(ISignInBrowser browser, CancellationToken cancellationToken)
     {
         SignedInAccount account;
         try
         {
-            SignInCallback callback = await browser.SignInAsync(server, cancellationToken).ConfigureAwait(false);
+            SignInCallback callback = await browser.SignInAsync(cancellationToken).ConfigureAwait(false);
             if (callback.Code is not { } code)
             {
                 return DescribeSignInError(callback.Error ?? SignInError.Denied);
             }
 
-            account = await _api.RedeemCodeAsync(server, code, cancellationToken).ConfigureAwait(false);
+            account = await _api.RedeemCodeAsync(code, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (IsSyncFailure(ex) && !cancellationToken.IsCancellationRequested)
         {
-            Log.Warning(ex, "Signing in to {Server} failed", server);
+            Log.Warning(ex, "Signing in to {Server} failed", SyncClient.Origin);
             return $"Couldn't sign in: {Describe(ex)}.";
         }
 
         await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
-            _state = new SyncState(server, account.Token, account.Login, Version: 0, Dirty: true, LastSynced: null);
+            _state = new SyncState(account.Token, account.Login, Version: 0, Dirty: true, LastSynced: null);
             _store.Save(_state);
             _problem = null;
             _change = null;
             _need = PassphraseNeed.None;
-            Log.Information("Signed in to {Server} for syncing words", server);
+            Log.Information("Signed in to {Server} for syncing words", SyncClient.Origin);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -297,7 +296,7 @@ internal sealed class WordsSync : IDisposable
 
             try
             {
-                await _api.SignOutAsync(state.Server, state.Token).ConfigureAwait(false);
+                await _api.SignOutAsync(state.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (IsSyncFailure(ex))
             {
@@ -331,7 +330,7 @@ internal sealed class WordsSync : IDisposable
                 return null;
             }
 
-            await _api.DeleteAccountAsync(state.Server, state.Token).ConfigureAwait(false);
+            await _api.DeleteAccountAsync(state.Token).ConfigureAwait(false);
             Forget();
             _problem = null;
             Log.Information("Deleted the sync account");
@@ -357,7 +356,7 @@ internal sealed class WordsSync : IDisposable
 
     /// <summary>
     /// Sets the account's first passphrase, when it has no encrypted words (<see cref="PassphraseNeed.Choose"/>):
-    /// the key is kept on this PC, and the words (this PC's, merged with any plain ones from 0.5.0) are
+    /// the key is kept on this PC and this PC's words are
     /// uploaded encrypted. Returns why it couldn't, or <c>null</c>.
     /// </summary>
     public Task<string?> ChoosePassphraseAsync(string passphrase) =>
@@ -383,11 +382,10 @@ internal sealed class WordsSync : IDisposable
     public Task<string?> EnterPassphraseAsync(string passphrase) =>
         WithPassphraseAsync("Couldn't check the passphrase", async state =>
         {
-            RemoteWords remote = await _api.GetWordsAsync(state.Server, state.Token).ConfigureAwait(false);
+            RemoteWords remote = await _api.GetWordsAsync(state.Token).ConfigureAwait(false);
             if (remote.Document is null || WordsEnvelope.Read(remote.Document) is not { } envelope)
             {
-                // Rare: emptied, or overwritten by a 0.5.0 PC, since the passphrase was asked for.
-                throw remote.Document is null || WordsDocument.Read(remote.Document) is not null
+                throw remote.Document is null
                     ? new PassphraseNeededException(PassphraseNeed.Choose)
                     : new SyncException("the words on the server weren't readable");
             }
@@ -437,9 +435,9 @@ internal sealed class WordsSync : IDisposable
             WordsKey key = await Task.Run(() => WordsCipher.NewKey(passphrase, _newKeys)).ConfigureAwait(false);
             for (int attempt = 1; attempt <= MaxAttempts; attempt++)
             {
-                RemoteWords remote = await _api.GetWordsAsync(state.Server, state.Token).ConfigureAwait(false);
+                RemoteWords remote = await _api.GetWordsAsync(state.Token).ConfigureAwait(false);
                 SharedWords local = await _host.CurrentAsync().ConfigureAwait(false);
-                if (await _api.PutWordsAsync(state.Server, state.Token, Seal(local, key), remote.Version).ConfigureAwait(false) is { } saved)
+                if (await _api.PutWordsAsync(state.Token, Seal(local, key), remote.Version).ConfigureAwait(false) is { } saved)
                 {
                     SaveState(state with { Key = key, Version = saved, Dirty = false, LastSynced = _time.GetUtcNow() });
                     _need = PassphraseNeed.None;
@@ -523,11 +521,8 @@ internal sealed class WordsSync : IDisposable
         string? change = null;
         for (int attempt = 1; attempt <= MaxAttempts; attempt++)
         {
-            RemoteWords remote = await _api.GetWordsAsync(state.Server, state.Token).ConfigureAwait(false);
-            (SharedWords? theirs, bool encrypted) = Open(state, remote);
-
-            // A plain (0.5.0) document, or a new passphrase, still needs an upload after taking the words.
-            bool mustUpload = !encrypted || rekey is not null;
+            RemoteWords remote = await _api.GetWordsAsync(state.Token).ConfigureAwait(false);
+            SharedWords? theirs = Open(state, remote);
 
             if (!state.Dirty && remote.Version != state.Version && theirs is { } newer)
             {
@@ -535,7 +530,7 @@ internal sealed class WordsSync : IDisposable
                 SaveState(state = state with { Version = remote.Version });
                 Log.Information("Words updated from the sync server (version {Version})", remote.Version);
                 change = "Updated from your account.";
-                if (!mustUpload)
+                if (rekey is null)
                 {
                     return change;
                 }
@@ -568,7 +563,7 @@ internal sealed class WordsSync : IDisposable
                 }
             }
 
-            if (!mustUpload && theirs is { } current && Same(upload, current))
+            if (rekey is null && theirs is { } current && Same(upload, current))
             {
                 // Nothing the server hasn't got: no need for a new version.
                 SaveState(state = state with { Version = remote.Version, Dirty = false });
@@ -576,7 +571,7 @@ internal sealed class WordsSync : IDisposable
             }
 
             WordsKey key = rekey ?? state.Key!;
-            long? version = await _api.PutWordsAsync(state.Server, state.Token, Seal(upload, key), remote.Version)
+            long? version = await _api.PutWordsAsync(state.Token, Seal(upload, key), remote.Version)
                 .ConfigureAwait(false);
             if (version is { } saved)
             {
@@ -592,11 +587,11 @@ internal sealed class WordsSync : IDisposable
     }
 
     /// <summary>
-    /// The account's words from <paramref name="remote"/>, and whether they were encrypted. Throws
+    /// The account's words from <paramref name="remote"/>, or null for an empty account. Throws
     /// <see cref="PassphraseNeededException"/> when they can't be synced without a passphrase: none
     /// chosen yet, or this PC lacks the key, or the key no longer fits (it's then forgotten).
     /// </summary>
-    private (SharedWords? Words, bool Encrypted) Open(SyncState state, RemoteWords remote)
+    private SharedWords? Open(SyncState state, RemoteWords remote)
     {
         if (remote.Document is not { } document)
         {
@@ -605,7 +600,7 @@ internal sealed class WordsSync : IDisposable
                 throw new PassphraseNeededException(PassphraseNeed.Choose);
             }
 
-            return (null, false);
+            return null;
         }
 
         if (WordsEnvelope.Read(document) is { } envelope)
@@ -623,19 +618,7 @@ internal sealed class WordsSync : IDisposable
                 throw new PassphraseNeededException(PassphraseNeed.Enter);
             }
 
-            return (WordsDocument.Read(plain) ?? throw new SyncException("the words on the server weren't readable"), true);
-        }
-
-        if (WordsDocument.Read(document) is { } plainWords)
-        {
-            // Uploaded by Wafl 0.5.0, before encryption: once a passphrase is chosen they're merged and
-            // uploaded encrypted.
-            if (state.Key is null)
-            {
-                throw new PassphraseNeededException(PassphraseNeed.Choose);
-            }
-
-            return (plainWords, false);
+            return WordsDocument.Read(plain) ?? throw new SyncException("the words on the server weren't readable");
         }
 
         throw new SyncException("the words on the server weren't readable");
@@ -679,12 +662,12 @@ internal sealed class WordsSync : IDisposable
         new(WordLists.CleanTerms(words.Glossary ?? []), WordLists.CleanRules(words.Replacements ?? []));
 
     private static bool IsSyncFailure(Exception ex) =>
-        ex is HttpRequestException or SyncException or TaskCanceledException or System.Text.Json.JsonException;
+        ex is HttpRequestException or SyncException or OperationCanceledException or System.Text.Json.JsonException;
 
     private static string Describe(Exception ex) => ex switch
     {
         SyncException sync => sync.Message,
-        TaskCanceledException => "the server didn't answer in time",
+        OperationCanceledException => "the server didn't answer in time",
         System.Text.Json.JsonException => "the server's answer wasn't readable",
         _ => "couldn't reach the server",
     };

@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
+using Serilog;
 using Velopack;
 using Velopack.Sources;
 
@@ -19,10 +21,58 @@ internal sealed class VelopackUpdateSource : IAppUpdateSource
     /// <summary>The environment variable that points update checks at a local folder instead.</summary>
     internal const string LocalFolderVariable = "WAFL_UPDATE_FOLDER";
 
-    private readonly UpdateManager _manager = new(
-        Environment.GetEnvironmentVariable(LocalFolderVariable) is { Length: > 0 } folder
-            ? new SimpleFileSource(new System.IO.DirectoryInfo(folder))
-            : new GithubSource(RepositoryUrl, null, false));
+    private readonly UpdateManager _manager = CreateManager();
+
+    private static UpdateManager CreateManager()
+    {
+        if (Environment.GetEnvironmentVariable(LocalFolderVariable) is { Length: > 0 } folder)
+        {
+            if (LocalFolder(folder) is { } local)
+            {
+                Log.Warning("WAFL_UPDATE_FOLDER is active, checking for updates in {Folder}", local.FullName);
+                return new UpdateManager(new SimpleFileSource(local));
+            }
+
+            Log.Warning("Ignoring WAFL_UPDATE_FOLDER because it isn't an absolute local folder");
+        }
+
+        return new UpdateManager(new GithubSource(RepositoryUrl, null, false));
+    }
+
+    internal static DirectoryInfo? LocalFolder(string path)
+    {
+        // Only drive-qualified paths. Check the drive before touching a mapped share.
+        if (!Path.IsPathFullyQualified(path) || path[1] != ':')
+        {
+            return null;
+        }
+
+        try
+        {
+            var folder = new DirectoryInfo(path);
+            if (new DriveInfo(folder.Root.FullName).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Ram))
+            {
+                return null;
+            }
+
+            // Reject links and junctions, including those in parent directories.
+            var current = folder.Root;
+            foreach (string part in folder.FullName[current.FullName.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            {
+                current = new DirectoryInfo(Path.Combine(current.FullName, part));
+                if (!current.Exists || current.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                {
+                    return null;
+                }
+            }
+
+            return folder;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
 
     public bool IsInstalled => _manager.IsInstalled;
 

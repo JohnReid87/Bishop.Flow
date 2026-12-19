@@ -383,19 +383,6 @@ public class SettingsViewModelTests : IDisposable
     }
 
     [Fact]
-    public void TrySave_KeepsTheSyncServer()
-    {
-        var vm = new SettingsViewModel(Settings() with { SyncServer = "http://localhost:5199" }, _store, _glossaryStore, _replacementsStore);
-
-        vm.TrySave().Should().BeTrue();
-        _store.Load().Value.SyncServer.Should().Be("http://localhost:5199");
-
-        vm.SyncServer = "https://wafl.example.com";
-        vm.TrySave().Should().BeTrue();
-        _store.Load().Value.SyncServer.Should().Be("https://wafl.example.com");
-    }
-
-    [Fact]
     public void TrySave_WordsArrivedWhileOpen_KeepsTheirAdditionsAlongsideTheForms()
     {
         var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore)

@@ -4,13 +4,11 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 
 namespace Wafl.Sync;
 
-/// <summary>
-/// The account's words document as the server has it (an encrypted <see cref="Wafl.Words.WordsEnvelope"/>, or a
-/// plain words document uploaded by Wafl 0.5.0), and its version (0, with no document, when there's none).
-/// </summary>
+/// <summary>The encrypted document and version, or no document for an empty account.</summary>
 internal sealed record RemoteWords(string? Document, long Version);
 
 /// <summary>What a sign-in code is swapped for: the token this PC uses from now on, and the GitHub login.</summary>
@@ -26,21 +24,21 @@ internal sealed class SyncUnauthorizedException() : SyncException("the server no
 internal interface ISyncApi
 {
     /// <summary>Swaps the one-time code the browser brought back for a token.</summary>
-    Task<SignedInAccount> RedeemCodeAsync(string server, string code, CancellationToken cancellationToken = default);
+    Task<SignedInAccount> RedeemCodeAsync(string code, CancellationToken cancellationToken = default);
 
-    Task<RemoteWords> GetWordsAsync(string server, string token, CancellationToken cancellationToken = default);
+    Task<RemoteWords> GetWordsAsync(string token, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Uploads <paramref name="document"/> in place of version <paramref name="baseVersion"/>: the new
     /// version, or <c>null</c> when the server has moved past it (someone else uploaded first).
     /// </summary>
-    Task<long?> PutWordsAsync(string server, string token, string document, long baseVersion, CancellationToken cancellationToken = default);
+    Task<long?> PutWordsAsync(string token, string document, long baseVersion, CancellationToken cancellationToken = default);
 
     /// <summary>Revokes the token on the server.</summary>
-    Task SignOutAsync(string server, string token, CancellationToken cancellationToken = default);
+    Task SignOutAsync(string token, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes the account, its words and every PC's token.</summary>
-    Task DeleteAccountAsync(string server, string token, CancellationToken cancellationToken = default);
+    Task DeleteAccountAsync(string token, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -52,20 +50,24 @@ internal interface ISyncApi
 /// </summary>
 internal sealed class SyncClient(HttpClient http) : ISyncApi
 {
-    public async Task<SignedInAccount> RedeemCodeAsync(string server, string code, CancellationToken cancellationToken = default)
+    public async Task<SignedInAccount> RedeemCodeAsync(string code, CancellationToken cancellationToken = default)
     {
-        using HttpResponseMessage response = await http.PostAsJsonAsync(
-            Address(server, "signin/token"), new { code }, cancellationToken).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(HttpMethod.Post, Address("signin/token"))
+        {
+            Content = JsonContent.Create(new { code }),
+        };
+        using HttpResponseMessage response = await SendAsync(request, 4096, cancellationToken).ConfigureAwait(false);
         EnsureSuccess(response);
-        return await response.Content.ReadFromJsonAsync<SignedInAccount>(cancellationToken).ConfigureAwait(false) is { Token.Length: > 0, Login: not null } account
+        byte[] body = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        return JsonSerializer.Deserialize<SignedInAccount>(body, JsonSerializerOptions.Web) is { Token.Length: > 0, Login: not null } account
             ? account
             : throw new SyncException("the server's answer to the sign-in wasn't readable");
     }
 
-    public async Task<RemoteWords> GetWordsAsync(string server, string token, CancellationToken cancellationToken = default)
+    public async Task<RemoteWords> GetWordsAsync(string token, CancellationToken cancellationToken = default)
     {
-        using HttpRequestMessage request = Request(HttpMethod.Get, server, "words", token);
-        using HttpResponseMessage response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using HttpRequestMessage request = Request(HttpMethod.Get, "words", token);
+        using HttpResponseMessage response = await SendAsync(request, Wafl.Words.WordsEnvelope.MaxBytes, cancellationToken).ConfigureAwait(false);
         EnsureSuccess(response);
         long version = Version(response) ?? throw new SyncException("the server didn't say which version it has");
         if (response.StatusCode == HttpStatusCode.NoContent)
@@ -73,17 +75,17 @@ internal sealed class SyncClient(HttpClient http) : ISyncApi
             return new RemoteWords(null, version);
         }
 
-        string document = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        return new RemoteWords(document, version);
+        byte[] body = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        return new RemoteWords(Encoding.UTF8.GetString(body), version);
     }
 
     public async Task<long?> PutWordsAsync(
-        string server, string token, string document, long baseVersion, CancellationToken cancellationToken = default)
+        string token, string document, long baseVersion, CancellationToken cancellationToken = default)
     {
-        using HttpRequestMessage request = Request(HttpMethod.Put, server, "words", token);
+        using HttpRequestMessage request = Request(HttpMethod.Put, "words", token);
         request.Headers.IfMatch.Add(new EntityTagHeaderValue(Quoted(baseVersion)));
         request.Content = new StringContent(document, Encoding.UTF8, "application/json");
-        using HttpResponseMessage response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await SendAsync(request, 0, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.PreconditionFailed)
         {
             return null;
@@ -98,28 +100,54 @@ internal sealed class SyncClient(HttpClient http) : ISyncApi
         return Version(response) ?? throw new SyncException("the server didn't say which version it saved");
     }
 
-    public async Task SignOutAsync(string server, string token, CancellationToken cancellationToken = default)
+    public async Task SignOutAsync(string token, CancellationToken cancellationToken = default)
     {
-        using HttpRequestMessage request = Request(HttpMethod.Post, server, "signout", token);
-        using HttpResponseMessage response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using HttpRequestMessage request = Request(HttpMethod.Post, "signout", token);
+        using HttpResponseMessage response = await SendAsync(request, 0, cancellationToken).ConfigureAwait(false);
         EnsureSuccess(response);
     }
 
-    public async Task DeleteAccountAsync(string server, string token, CancellationToken cancellationToken = default)
+    public async Task DeleteAccountAsync(string token, CancellationToken cancellationToken = default)
     {
-        using HttpRequestMessage request = Request(HttpMethod.Delete, server, "account", token);
-        using HttpResponseMessage response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using HttpRequestMessage request = Request(HttpMethod.Delete, "account", token);
+        using HttpResponseMessage response = await SendAsync(request, 0, cancellationToken).ConfigureAwait(false);
         EnsureSuccess(response);
     }
 
-    /// <summary>An endpoint under <paramref name="server"/>, which may have a path of its own.</summary>
-    internal static Uri Address(string server, string path) => new(new Uri(server.TrimEnd('/') + "/"), path);
 
-    private static HttpRequestMessage Request(HttpMethod method, string server, string path, string token)
+    internal const string Origin = "https://wafl.fotm.io";
+
+    internal static Uri Address(string path) => new($"{Origin}/{path}");
+
+    private static HttpRequestMessage Request(HttpMethod method, string path, string token)
     {
-        var request = new HttpRequestMessage(method, Address(server, path));
+        var request = new HttpRequestMessage(method, Address(path));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return request;
+    }
+
+    // ResponseHeadersRead stops HttpClient's timeout at the headers. Keep the same deadline
+    // through bounded buffering, including when the server sends no Content-Length.
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, int limit, CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(http.Timeout);
+        HttpResponseMessage response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+            .ConfigureAwait(false);
+        try
+        {
+            if (limit > 0 && response.IsSuccessStatusCode)
+            {
+                await response.Content.LoadIntoBufferAsync(limit, deadline.Token).ConfigureAwait(false);
+            }
+
+            return response;
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
     }
 
     private static void EnsureSuccess(HttpResponseMessage response)

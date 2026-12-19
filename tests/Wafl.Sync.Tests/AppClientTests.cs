@@ -5,12 +5,10 @@ public class AppClientTests : IDisposable
 {
     private readonly SyncServerHost _host = new();
     private readonly SyncClient _client;
-    private readonly string _server;
 
     public AppClientTests()
     {
         HttpClient http = _host.CreateClient();
-        _server = http.BaseAddress!.AbsoluteUri;
         _client = new SyncClient(http);
     }
 
@@ -22,7 +20,7 @@ public class AppClientTests : IDisposable
         _host.GitHub.Users["gh"] = new GitHubUser(42, "octocat");
         System.Collections.Specialized.NameValueCollection query = await _host.SignInRedirectAsync("gh");
 
-        SignedInAccount account = await _client.RedeemCodeAsync(_server, query["code"]!, TestContext.Current.CancellationToken);
+        SignedInAccount account = await _client.RedeemCodeAsync(query["code"]!, TestContext.Current.CancellationToken);
 
         account.Login.Should().Be("octocat");
         account.Token.Should().NotBeEmpty();
@@ -34,14 +32,14 @@ public class AppClientTests : IDisposable
         string token = await _host.SignInAsync(42, "octocat");
         CancellationToken cancel = TestContext.Current.CancellationToken;
 
-        (await _client.GetWordsAsync(_server, token, cancel)).Should().Be(new RemoteWords(null, 0));
+        (await _client.GetWordsAsync(token, cancel)).Should().Be(new RemoteWords(null, 0));
 
         string document = Envelopes.Of("Roslyn");
-        (await _client.PutWordsAsync(_server, token, document, 0, cancel)).Should().Be(1);
+        (await _client.PutWordsAsync(token, document, 0, cancel)).Should().Be(1);
 
-        (await _client.GetWordsAsync(_server, token, cancel)).Should().Be(new RemoteWords(document, 1));
+        (await _client.GetWordsAsync(token, cancel)).Should().Be(new RemoteWords(document, 1));
 
-        (await _client.PutWordsAsync(_server, token, document, 0, cancel)).Should().BeNull("version 0 is stale now");
+        (await _client.PutWordsAsync(token, document, 0, cancel)).Should().BeNull("version 0 is stale now");
     }
 
     [Fact]
@@ -49,9 +47,9 @@ public class AppClientTests : IDisposable
     {
         string token = await _host.SignInAsync(42, "octocat");
 
-        await _client.SignOutAsync(_server, token, TestContext.Current.CancellationToken);
+        await _client.SignOutAsync(token, TestContext.Current.CancellationToken);
 
-        Func<Task> act = () => _client.GetWordsAsync(_server, token, TestContext.Current.CancellationToken);
+        Func<Task> act = () => _client.GetWordsAsync(token, TestContext.Current.CancellationToken);
         await act.Should().ThrowAsync<SyncUnauthorizedException>();
     }
 
@@ -60,9 +58,9 @@ public class AppClientTests : IDisposable
     {
         string token = await _host.SignInAsync(42, "octocat");
 
-        await _client.DeleteAccountAsync(_server, token, TestContext.Current.CancellationToken);
+        await _client.DeleteAccountAsync(token, TestContext.Current.CancellationToken);
 
-        Func<Task> act = () => _client.GetWordsAsync(_server, token, TestContext.Current.CancellationToken);
+        Func<Task> act = () => _client.GetWordsAsync(token, TestContext.Current.CancellationToken);
         await act.Should().ThrowAsync<SyncUnauthorizedException>();
     }
 }

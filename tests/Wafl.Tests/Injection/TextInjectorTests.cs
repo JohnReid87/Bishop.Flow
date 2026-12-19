@@ -135,14 +135,57 @@ public class TextInjectorTests
     }
 
     [Fact]
-    public void Inject_NonTerminalWindow_EmptyClipboard_DoesNotRestore()
+    public void Inject_NonTerminalWindow_EmptyClipboard_ClearsAfterPaste()
     {
         var platform = new FakeTextInjectionPlatform { WindowClass = "Notepad", Snapshot = null };
         var injector = NewInjector(platform);
 
         injector.Inject("new text");
 
+        platform.RestoreClipboardCalls.Should().Be(1);
+        platform.RestoredSnapshot.Should().BeNull();
+    }
+
+    [Fact]
+    public void Inject_UnreadableClipboard_TypesWithoutOverwritingIt()
+    {
+        var platform = new FakeTextInjectionPlatform { Unreadable = true };
+        NewInjector(platform).Inject("text");
+        platform.ClipboardText.Should().BeEmpty();
+        platform.UnicodeSent.Should().Equal("text");
+    }
+
+    [Fact]
+    public void Inject_PasteThrows_StillRestores()
+    {
+        var platform = new FakeTextInjectionPlatform { ThrowOnPaste = true };
+        NewInjector(platform).Inject("text");
+        platform.RestoreClipboardCalls.Should().Be(1);
+    }
+
+    [Fact]
+    public void Inject_NewCopyBeforeTimer_PreservesNewClipboard()
+    {
+        var platform = new FakeTextInjectionPlatform { Deferred = true };
+        NewInjector(platform).Inject("text");
+        platform.ClipboardSequence++;
+        platform.Timers.Dequeue()();
         platform.RestoreClipboardCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public void Inject_OverlappingPastes_RestoreOriginalOnce()
+    {
+        var original = new DataObject();
+        var platform = new FakeTextInjectionPlatform { Deferred = true, Snapshot = original };
+        var injector = NewInjector(platform);
+        injector.Inject("first");
+        platform.Snapshot = new DataObject();
+        injector.Inject("second");
+        platform.Timers.Dequeue()();
+        platform.RestoreClipboardCalls.Should().Be(0);
+        platform.Timers.Dequeue()();
+        platform.RestoredSnapshot.Should().BeSameAs(original);
     }
 
     [Fact]
@@ -371,7 +414,29 @@ public class TextInjectorTests
 
         public IntPtr ForegroundWindowHandle() => WindowHandle;
 
-        public DataObject? SnapshotClipboard() => Snapshot;
+        public uint ClipboardSequence { get; set; }
+        public bool ThrowOnPaste { get; init; }
+        public bool Unreadable { get; init; }
+        public bool Deferred { get; init; }
+        public Queue<Action> Timers { get; } = new();
+
+        public bool TrySnapshotClipboard(out DataObject? snapshot)
+        {
+            snapshot = Snapshot;
+            return !Unreadable;
+        }
+
+        public void AfterPaste(Action cleanup)
+        {
+            if (Deferred)
+            {
+                Timers.Enqueue(cleanup);
+            }
+            else
+            {
+                cleanup();
+            }
+        }
 
         public void SetClipboardText(string text)
         {
@@ -380,19 +445,25 @@ public class TextInjectorTests
                 throw new InvalidOperationException("clipboard busy");
             }
 
+            ClipboardSequence++;
             ClipboardText.Add(text);
             OrderLog.Add($"set:{text}");
         }
 
         public void SendCtrlV()
         {
+            if (ThrowOnPaste)
+            {
+                throw new InvalidOperationException("paste failed");
+            }
+
             SendCtrlVCalls++;
             OrderLog.Add("ctrlv");
         }
 
         public void SendUnicode(string text) => UnicodeSent.Add(text);
 
-        public void RestoreClipboard(DataObject snapshot)
+        public void RestoreClipboard(DataObject? snapshot)
         {
             RestoreClipboardCalls++;
             RestoredSnapshot = snapshot;

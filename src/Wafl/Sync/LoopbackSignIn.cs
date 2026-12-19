@@ -19,7 +19,7 @@ internal sealed class LoopbackSignIn : ISignInBrowser
     // The server forgets a sign-in after 10 minutes, so there's no point waiting longer.
     private static readonly TimeSpan GiveUpAfter = TimeSpan.FromMinutes(10);
 
-    public async Task<SignInCallback> SignInAsync(string server, CancellationToken cancellationToken)
+    public async Task<SignInCallback> SignInAsync(CancellationToken cancellationToken)
     {
         string state = SignInCallback.NewState();
         (HttpListener listener, int port) = Listen();
@@ -29,7 +29,7 @@ internal sealed class LoopbackSignIn : ISignInBrowser
             timeout.CancelAfter(GiveUpAfter);
             using CancellationTokenRegistration stop = timeout.Token.Register(listener.Stop);
 
-            Process.Start(new ProcessStartInfo(SignInCallback.StartAddress(server, port, state).AbsoluteUri) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(SignInCallback.StartAddress(port, state).AbsoluteUri) { UseShellExecute = true });
 
             while (true)
             {

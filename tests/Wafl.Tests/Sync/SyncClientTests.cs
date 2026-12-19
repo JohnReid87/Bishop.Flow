@@ -7,7 +7,6 @@ namespace Wafl.Tests.Sync;
 
 public class SyncClientTests
 {
-    private const string Server = "https://sync.example/base";
     private const string Document = """{"Glossary":["Roslyn"],"Replacements":[]}""";
 
     private readonly FakeHandler _handler = new();
@@ -20,11 +19,11 @@ public class SyncClientTests
     {
         _handler.Respond = _ => Json(HttpStatusCode.OK, """{"token":"t0k","login":"octocat"}""");
 
-        SignedInAccount account = await _client.RedeemCodeAsync(Server, "c0de", TestContext.Current.CancellationToken);
+        SignedInAccount account = await _client.RedeemCodeAsync("c0de", TestContext.Current.CancellationToken);
 
         account.Should().Be(new SignedInAccount("t0k", "octocat"));
         _handler.Last!.Method.Should().Be(HttpMethod.Post);
-        _handler.Last.RequestUri!.AbsoluteUri.Should().Be("https://sync.example/base/signin/token");
+        _handler.Last.RequestUri!.AbsoluteUri.Should().Be("https://wafl.fotm.io/signin/token");
         _handler.LastBody.Should().Be("""{"code":"c0de"}""");
     }
 
@@ -33,11 +32,11 @@ public class SyncClientTests
     {
         _handler.Respond = _ => Json(HttpStatusCode.OK, Document, etag: "\"3\"");
 
-        RemoteWords words = await _client.GetWordsAsync(Server, "t0k", TestContext.Current.CancellationToken);
+        RemoteWords words = await _client.GetWordsAsync("t0k", TestContext.Current.CancellationToken);
 
         words.Should().Be(new RemoteWords(Document, 3));
         _handler.Last!.Headers.Authorization!.ToString().Should().Be("Bearer t0k");
-        _handler.Last.RequestUri!.AbsoluteUri.Should().Be("https://sync.example/base/words");
+        _handler.Last.RequestUri!.AbsoluteUri.Should().Be("https://wafl.fotm.io/words");
     }
 
     [Fact]
@@ -45,7 +44,7 @@ public class SyncClientTests
     {
         _handler.Respond = _ => Json(HttpStatusCode.NoContent, null, etag: "\"0\"");
 
-        RemoteWords words = await _client.GetWordsAsync(Server, "t0k", TestContext.Current.CancellationToken);
+        RemoteWords words = await _client.GetWordsAsync("t0k", TestContext.Current.CancellationToken);
 
         words.Should().Be(new RemoteWords(null, 0));
     }
@@ -55,7 +54,7 @@ public class SyncClientTests
     {
         _handler.Respond = _ => Json(HttpStatusCode.NoContent, null, etag: "\"5\"");
 
-        long? version = await _client.PutWordsAsync(Server, "t0k", Document, 4, TestContext.Current.CancellationToken);
+        long? version = await _client.PutWordsAsync("t0k", Document, 4, TestContext.Current.CancellationToken);
 
         version.Should().Be(5);
         _handler.Last!.Method.Should().Be(HttpMethod.Put);
@@ -68,7 +67,7 @@ public class SyncClientTests
     {
         _handler.Respond = _ => Json(HttpStatusCode.PreconditionFailed, null, etag: "\"7\"");
 
-        long? version = await _client.PutWordsAsync(Server, "t0k", Document, 4, TestContext.Current.CancellationToken);
+        long? version = await _client.PutWordsAsync("t0k", Document, 4, TestContext.Current.CancellationToken);
 
         version.Should().BeNull();
     }
@@ -78,7 +77,7 @@ public class SyncClientTests
     {
         _handler.Respond = _ => Json(HttpStatusCode.RequestEntityTooLarge, null);
 
-        Func<Task> act = () => _client.PutWordsAsync(Server, "t0k", Document, 4, TestContext.Current.CancellationToken);
+        Func<Task> act = () => _client.PutWordsAsync("t0k", Document, 4, TestContext.Current.CancellationToken);
 
         await act.Should().ThrowAsync<SyncException>().WithMessage("*too big*");
     }
@@ -88,7 +87,7 @@ public class SyncClientTests
     {
         _handler.Respond = _ => Json(HttpStatusCode.Unauthorized, null);
 
-        Func<Task> act = () => _client.GetWordsAsync(Server, "t0k", TestContext.Current.CancellationToken);
+        Func<Task> act = () => _client.GetWordsAsync("t0k", TestContext.Current.CancellationToken);
 
         await act.Should().ThrowAsync<SyncUnauthorizedException>();
     }
@@ -98,7 +97,7 @@ public class SyncClientTests
     {
         _handler.Respond = _ => Json(HttpStatusCode.InternalServerError, null);
 
-        Func<Task> act = () => _client.SignOutAsync(Server, "t0k", TestContext.Current.CancellationToken);
+        Func<Task> act = () => _client.SignOutAsync("t0k", TestContext.Current.CancellationToken);
 
         await act.Should().ThrowAsync<SyncException>().WithMessage("the server answered 500");
     }
@@ -108,21 +107,56 @@ public class SyncClientTests
     {
         _handler.Respond = _ => Json(HttpStatusCode.NoContent, null);
 
-        await _client.SignOutAsync(Server, "t0k", TestContext.Current.CancellationToken);
-        _handler.Last!.RequestUri!.AbsolutePath.Should().Be("/base/signout");
+        await _client.SignOutAsync("t0k", TestContext.Current.CancellationToken);
+        _handler.Last!.RequestUri!.AbsolutePath.Should().Be("/signout");
         _handler.Last.Method.Should().Be(HttpMethod.Post);
 
-        await _client.DeleteAccountAsync(Server, "t0k", TestContext.Current.CancellationToken);
-        _handler.Last!.RequestUri!.AbsolutePath.Should().Be("/base/account");
+        await _client.DeleteAccountAsync("t0k", TestContext.Current.CancellationToken);
+        _handler.Last!.RequestUri!.AbsolutePath.Should().Be("/account");
         _handler.Last.Method.Should().Be(HttpMethod.Delete);
     }
 
+    [Fact]
+    public async Task Words_AtEnvelopeLimit_AreAccepted()
+    {
+        string body = new('x', WordsEnvelope.MaxBytes);
+        _handler.Respond = _ => Json(HttpStatusCode.OK, body, "\"1\"");
+
+        RemoteWords words = await _client.GetWordsAsync("token", TestContext.Current.CancellationToken);
+
+        words.Document.Should().Be(body);
+    }
+
     [Theory]
-    [InlineData("https://sync.example", "https://sync.example/words")]
-    [InlineData("https://sync.example/", "https://sync.example/words")]
-    [InlineData("http://localhost:5199/wafl", "http://localhost:5199/wafl/words")]
-    public void Address_KeepsTheServersPath(string server, string expected) =>
-        SyncClient.Address(server, "words").AbsoluteUri.Should().Be(expected);
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Words_OverEnvelopeLimit_AreRejected(bool knownLength)
+    {
+        _handler.Respond = _ =>
+        {
+            HttpResponseMessage response = Json(HttpStatusCode.OK, new string('x', WordsEnvelope.MaxBytes + 1), "\"1\"");
+            if (!knownLength)
+            {
+                response.Content.Headers.ContentLength = null;
+            }
+
+            return response;
+        };
+
+        Func<Task> act = () => _client.GetWordsAsync("token", TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+    }
+
+    [Fact]
+    public async Task SignIn_RejectsLargeResponseBeforeParsing()
+    {
+        _handler.Respond = _ => Json(HttpStatusCode.OK, new string('x', 4097));
+
+        Func<Task> act = () => _client.RedeemCodeAsync("code", TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+    }
 
     private static HttpResponseMessage Json(HttpStatusCode status, string? body, string? etag = null)
     {

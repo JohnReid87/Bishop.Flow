@@ -24,10 +24,11 @@ internal interface ITextInjectionPlatform
     IntPtr ForegroundWindowHandle();
 
     /// <summary>
-    /// A detached snapshot of the current clipboard contents, or <c>null</c> when the clipboard is
-    /// empty or unreadable (callers treat <c>null</c> as "nothing to restore").
+    /// Returns false for an unreadable clipboard. A successful null snapshot means empty.
     /// </summary>
-    DataObject? SnapshotClipboard();
+    bool TrySnapshotClipboard(out DataObject? snapshot);
+
+    uint ClipboardSequence { get; }
 
     /// <summary>
     /// Sets the clipboard to the given plain text, flagged so Windows clipboard history, cloud
@@ -42,8 +43,10 @@ internal interface ITextInjectionPlatform
     void SendUnicode(string text);
 
     /// <summary>
-    /// Restores <paramref name="snapshot"/> to the clipboard after a short delay, so the restore does
-    /// not race the in-flight paste reading the transcript.
+    /// Runs cleanup on the UI thread after the target has had time to read the paste.
     /// </summary>
-    void RestoreClipboard(DataObject snapshot);
+    void AfterPaste(Action cleanup);
+
+    /// <summary>Restore previous contents, or clear an originally empty clipboard.</summary>
+    void RestoreClipboard(DataObject? snapshot);
 }

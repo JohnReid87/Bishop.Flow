@@ -64,19 +64,19 @@ internal sealed class FakeSyncApi : ISyncApi
     /// <summary>Runs before a PUT is checked, to have another PC upload first.</summary>
     public Action? BeforePut { get; set; }
 
-    public Task<SignedInAccount> RedeemCodeAsync(string server, string code, CancellationToken cancellationToken = default)
+    public Task<SignedInAccount> RedeemCodeAsync(string code, CancellationToken cancellationToken = default)
     {
         ThrowIfFailing();
         return Task.FromResult(new SignedInAccount("token-" + code, "octocat"));
     }
 
-    public Task<RemoteWords> GetWordsAsync(string server, string token, CancellationToken cancellationToken = default)
+    public Task<RemoteWords> GetWordsAsync(string token, CancellationToken cancellationToken = default)
     {
         ThrowIfFailing();
         return Task.FromResult(new RemoteWords(Document, Version));
     }
 
-    public Task<long?> PutWordsAsync(string server, string token, string document, long baseVersion, CancellationToken cancellationToken = default)
+    public Task<long?> PutWordsAsync(string token, string document, long baseVersion, CancellationToken cancellationToken = default)
     {
         ThrowIfFailing();
         BeforePut?.Invoke();
@@ -92,14 +92,14 @@ internal sealed class FakeSyncApi : ISyncApi
         return Task.FromResult<long?>(Version);
     }
 
-    public Task SignOutAsync(string server, string token, CancellationToken cancellationToken = default)
+    public Task SignOutAsync(string token, CancellationToken cancellationToken = default)
     {
         ThrowIfFailing();
         SignedOut = true;
         return Task.CompletedTask;
     }
 
-    public Task DeleteAccountAsync(string server, string token, CancellationToken cancellationToken = default)
+    public Task DeleteAccountAsync(string token, CancellationToken cancellationToken = default)
     {
         ThrowIfFailing();
         Deleted = true;
@@ -142,7 +142,7 @@ internal sealed class FakeWordsHost(SharedWords words) : IWordsHost
 /// <summary>A browser that comes straight back with <see cref="Callback"/>.</summary>
 internal sealed class FakeBrowser(SignInCallback callback) : ISignInBrowser
 {
-    public Task<SignInCallback> SignInAsync(string server, CancellationToken cancellationToken)
+    public Task<SignInCallback> SignInAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(callback);

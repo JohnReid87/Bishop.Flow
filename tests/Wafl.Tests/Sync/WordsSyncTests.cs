@@ -6,7 +6,6 @@ namespace Wafl.Tests.Sync;
 
 public class WordsSyncTests : IDisposable
 {
-    private const string Server = "https://sync.example";
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "wafl-tests", Guid.NewGuid().ToString("N"));
     private readonly FakeSyncApi _api = new();
@@ -43,7 +42,7 @@ public class WordsSyncTests : IDisposable
     {
         using WordsSync sync = Create(new FakeWordsHost(Words(["Roslyn"])));
 
-        string? problem = await sync.SignInAsync(Server, Code("abc"), CancellationToken.None);
+        string? problem = await sync.SignInAsync(Code("abc"), CancellationToken.None);
 
         problem.Should().BeNull();
         sync.Status.Should().BeEquivalentTo(new { SignedIn = true, Passphrase = PassphraseNeed.Choose, HasKey = false, Problem = (string?)null });
@@ -55,7 +54,7 @@ public class WordsSyncTests : IDisposable
     {
         var host = new FakeWordsHost(Words(["Roslyn"], [new("c sharp", "C#")]));
         using WordsSync sync = Create(host);
-        await sync.SignInAsync(Server, Code("abc"), CancellationToken.None);
+        await sync.SignInAsync(Code("abc"), CancellationToken.None);
 
         string? problem = await sync.ChoosePassphraseAsync(FakeSyncApi.Passphrase);
 
@@ -66,65 +65,42 @@ public class WordsSyncTests : IDisposable
         host.Applied.Should().Be(0);
         sync.Status.Should().BeEquivalentTo(new
         {
-            SignedIn = true, Login = "octocat", Server, Problem = (string?)null, Passphrase = PassphraseNeed.None, HasKey = true, LastSynced = Now,
+            SignedIn = true, Login = "octocat", Problem = (string?)null, Passphrase = PassphraseNeed.None, HasKey = true, LastSynced = Now,
         });
         _store.Load().Should().BeEquivalentTo(new { Token = "token-abc", Version = 1L, Dirty = false });
         _store.Load()!.Key.Should().NotBeNull();
     }
 
     [Fact]
-    public async Task ChoosePassphrase_PlainWordsFrom050_MergesThemAndReplacesThemEncrypted()
-    {
-        _api.PlainWords = Words(["Kestrel"]);
-        _api.Version = 3;
-        var host = new FakeWordsHost(Words(["Roslyn"]));
-        using WordsSync sync = Create(host);
-        await sync.SignInAsync(Server, Code("abc"), CancellationToken.None);
-        sync.Status.Passphrase.Should().Be(PassphraseNeed.Choose);
-
-        await sync.ChoosePassphraseAsync(FakeSyncApi.Passphrase);
-
-        host.Words.Glossary.Should().Equal("Roslyn", "Kestrel");
-        WordsEnvelope.Read(_api.Document!).Should().NotBeNull();
-        _api.Words!.Glossary.Should().Equal("Roslyn", "Kestrel");
-        _api.Version.Should().Be(4);
-    }
-
-    [Fact]
-    public async Task SignedInOn050_AsksForAPassphrase_AndUploadsNothingUntilThen()
-    {
-        _api.PlainWords = Words(["Roslyn"]);
-        _api.Version = 3;
-        _store.Save(new SyncState(Server, "token-abc", "octocat", 3, Dirty: false, LastSynced: Now));
-        var host = new FakeWordsHost(Words(["Roslyn", "Serilog"]));
-        using WordsSync sync = Create(host);
-
-        await sync.WordsSavedAsync();
-
-        sync.Status.Passphrase.Should().Be(PassphraseNeed.Choose);
-        _api.Puts.Should().Be(0);
-        _store.Load()!.Dirty.Should().BeTrue();
-
-        await sync.ChoosePassphraseAsync(FakeSyncApi.Passphrase);
-
-        _api.Words!.Glossary.Should().Equal("Roslyn", "Serilog");
-        WordsEnvelope.Read(_api.Document!).Should().NotBeNull();
-    }
-
-    [Fact]
-    public async Task WithTheKey_PlainWordsOnTheServer_AreTakenAndUploadedEncrypted()
+    public async Task WithTheKey_PlainWordsOnTheServer_AreRejected()
     {
         var host = new FakeWordsHost(Words(["Roslyn"]));
         using WordsSync sync = await SignedIn(host);
+        int puts = _api.Puts;
         _api.PlainWords = Words(["Roslyn", "Kestrel"]);
         _api.Version = 5;
 
         await sync.SyncAsync();
 
-        host.Words.Glossary.Should().Equal("Roslyn", "Kestrel");
-        WordsEnvelope.Read(_api.Document!).Should().NotBeNull();
-        _api.Version.Should().Be(6);
-        sync.Status.Change.Should().Be("Updated from your account.");
+        host.Words.Glossary.Should().Equal("Roslyn");
+        _api.Puts.Should().Be(puts);
+        sync.Status.Problem.Should().Be("the words on the server weren't readable");
+    }
+
+    [Fact]
+    public async Task SignIn_PlainWords_DoNotOfferMigration()
+    {
+        _api.PlainWords = Words(["Kestrel"]);
+        _api.Version = 3;
+        var host = new FakeWordsHost(Words(["Roslyn"]));
+        using WordsSync sync = Create(host);
+
+        await sync.SignInAsync(Code("abc"), CancellationToken.None);
+
+        sync.Status.Problem.Should().Be("the words on the server weren't readable");
+        sync.Status.Passphrase.Should().Be(PassphraseNeed.None);
+        host.Words.Glossary.Should().Equal("Roslyn");
+        _api.Puts.Should().Be(0);
     }
 
     [Fact]
@@ -134,7 +110,7 @@ public class WordsSyncTests : IDisposable
         _api.Version = 4;
         using WordsSync sync = Create(new FakeWordsHost(Words(["Serilog"])));
 
-        await sync.SignInAsync(Server, Code("abc"), CancellationToken.None);
+        await sync.SignInAsync(Code("abc"), CancellationToken.None);
 
         sync.Status.Should().BeEquivalentTo(new { Passphrase = PassphraseNeed.Enter, HasKey = false, LastSynced = (DateTimeOffset?)null });
         _api.Puts.Should().Be(0);
@@ -146,7 +122,7 @@ public class WordsSyncTests : IDisposable
         _api.Words = Words(["Roslyn"]);
         _api.Version = 4;
         using WordsSync sync = Create(new FakeWordsHost(Words(["Serilog"])));
-        await sync.SignInAsync(Server, Code("abc"), CancellationToken.None);
+        await sync.SignInAsync(Code("abc"), CancellationToken.None);
 
         string? problem = await sync.EnterPassphraseAsync("not the passphrase");
 
@@ -164,7 +140,7 @@ public class WordsSyncTests : IDisposable
         var host = new FakeWordsHost(Words(["Serilog"], [new("c sharp", "C♯"), new("dapper", "Dapper")]));
         using WordsSync sync = Create(host);
 
-        await sync.SignInAsync(Server, Code("abc"), CancellationToken.None);
+        await sync.SignInAsync(Code("abc"), CancellationToken.None);
         (await sync.EnterPassphraseAsync(FakeSyncApi.Passphrase)).Should().BeNull();
 
         host.Words.Glossary.Should().Equal("Serilog", "Roslyn", "Kestrel");
@@ -182,7 +158,7 @@ public class WordsSyncTests : IDisposable
         _api.Version = 2;
         using WordsSync sync = Create(new FakeWordsHost(Words(["Roslyn"])));
 
-        await sync.SignInAsync(Server, Code("abc"), CancellationToken.None);
+        await sync.SignInAsync(Code("abc"), CancellationToken.None);
         await sync.EnterPassphraseAsync(FakeSyncApi.Passphrase);
 
         _api.Puts.Should().Be(0);
@@ -199,7 +175,7 @@ public class WordsSyncTests : IDisposable
         using WordsSync sync = Create(new FakeWordsHost(Words(["Roslyn"])));
 
         string? problem = await sync.SignInAsync(
-            Server, new FakeBrowser(SignInCallback.Parse(null, error, "s", "s")!), CancellationToken.None);
+            new FakeBrowser(SignInCallback.Parse(null, error, "s", "s")!), CancellationToken.None);
 
         problem.Should().Be(expected);
         sync.Status.SignedIn.Should().BeFalse();
@@ -211,7 +187,7 @@ public class WordsSyncTests : IDisposable
         _api.Failure = new HttpRequestException("down");
         using WordsSync sync = Create(new FakeWordsHost(Words(["Roslyn"])));
 
-        string? problem = await sync.SignInAsync(Server, Code("abc"), CancellationToken.None);
+        string? problem = await sync.SignInAsync(Code("abc"), CancellationToken.None);
 
         problem.Should().Be("Couldn't sign in: couldn't reach the server.");
         sync.Status.SignedIn.Should().BeFalse();
@@ -222,7 +198,7 @@ public class WordsSyncTests : IDisposable
     {
         using WordsSync sync = Create(new FakeWordsHost(Words(["Roslyn"])));
 
-        Func<Task> act = () => sync.SignInAsync(Server, Code("abc"), new CancellationToken(canceled: true));
+        Func<Task> act = () => sync.SignInAsync(Code("abc"), new CancellationToken(canceled: true));
 
         await act.Should().ThrowAsync<OperationCanceledException>();
         sync.Status.SignedIn.Should().BeFalse();
@@ -477,7 +453,7 @@ public class WordsSyncTests : IDisposable
 
         using WordsSync again = Create(new FakeWordsHost(Words(["Roslyn"])));
 
-        again.Status.Should().BeEquivalentTo(new { SignedIn = true, Login = "octocat", Server });
+        again.Status.Should().BeEquivalentTo(new { SignedIn = true, Login = "octocat" });
     }
 
     [Fact]
@@ -521,7 +497,7 @@ public class WordsSyncTests : IDisposable
         _api.Words = Words(["Roslyn"]);
         var host = new FakeWordsHost(Words(["Roslyn"]));
         using WordsSync sync = Create(host);
-        await sync.SignInAsync(Server, Code("abc"), CancellationToken.None);
+        await sync.SignInAsync(Code("abc"), CancellationToken.None);
         host.Words = Words(["Roslyn", "Serilog"]);
 
         await sync.WordsSavedAsync();
@@ -589,7 +565,7 @@ public class WordsSyncTests : IDisposable
         _api.Version = 6;
         var host = new FakeWordsHost(Words(["Roslyn"]));
         using WordsSync sync = Create(host);
-        await sync.SignInAsync(Server, Code("abc"), CancellationToken.None);
+        await sync.SignInAsync(Code("abc"), CancellationToken.None);
 
         string? problem = await sync.ResetPassphraseAsync("a whole new passphrase");
 
@@ -654,7 +630,7 @@ public class WordsSyncTests : IDisposable
     private async Task<WordsSync> SignedIn(FakeWordsHost host)
     {
         WordsSync sync = Create(host);
-        (await sync.SignInAsync(Server, Code("abc"), CancellationToken.None)).Should().BeNull();
+        (await sync.SignInAsync(Code("abc"), CancellationToken.None)).Should().BeNull();
         string? problem = sync.Status.Passphrase == PassphraseNeed.Choose
             ? await sync.ChoosePassphraseAsync(FakeSyncApi.Passphrase)
             : await sync.EnterPassphraseAsync(FakeSyncApi.Passphrase);

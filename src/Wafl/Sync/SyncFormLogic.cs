@@ -18,33 +18,10 @@ internal enum PassphraseMode
     Reset,
 }
 
-/// <summary>The Sync tab: its lines of text and the server field. Pure, so it's unit-tested.</summary>
+/// <summary>The Sync tab: its lines of text. Pure, so it's unit-tested.</summary>
 internal static class SyncFormLogic
 {
-    /// <summary>
-    /// The server field as an address to sign in to: <c>http</c> or <c>https</c> with no query, without a
-    /// trailing slash; blank means the default server. <c>null</c> when it isn't one.
-    /// </summary>
-    public static string? ParseServer(string text)
-    {
-        string trimmed = text.Trim();
-        if (trimmed.Length == 0)
-        {
-            return Settings.AppSettings.DefaultSyncServer;
-        }
-
-        return Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? uri)
-            && uri.Scheme is "https" or "http"
-            && uri.Query.Length == 0 && uri.Fragment.Length == 0 && uri.UserInfo.Length == 0
-            ? uri.GetLeftPart(UriPartial.Path).TrimEnd('/')
-            : null;
-    }
-
-    /// <summary>"Signed in as octocat", naming the server when it isn't the default one.</summary>
-    public static string DescribeAccount(SyncStatus status) =>
-        status.Server is { } server && !string.Equals(server, Settings.AppSettings.DefaultSyncServer, StringComparison.OrdinalIgnoreCase)
-            ? $"Signed in as {status.Login} on {Host(server)}"
-            : $"Signed in as {status.Login}";
+    public static string DescribeAccount(SyncStatus status) => $"Signed in as {status.Login}";
 
     /// <summary>
     /// The line under the account: the last sync and what it did, or why it failed. Signed out, only a
@@ -132,7 +109,4 @@ internal static class SyncFormLogic
         local.Date == nowLocal.Date
             ? $"at {local.ToString("HH:mm", CultureInfo.InvariantCulture)}"
             : $"on {local.ToString("d MMM", CultureInfo.InvariantCulture)} at {local.ToString("HH:mm", CultureInfo.InvariantCulture)}";
-
-    private static string Host(string server) =>
-        Uri.TryCreate(server, UriKind.Absolute, out Uri? uri) ? uri.Authority : server;
 }

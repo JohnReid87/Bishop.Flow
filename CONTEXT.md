@@ -113,8 +113,9 @@ One dictation, end to end:
    replacement… is for.
    Words are dictation content: log them at Debug at most.
 4. **Injection** (`Injection/`) — `TextInjector` pastes via clipboard + synthesised Ctrl+V and
-   restores the clipboard; terminals (Windows Terminal, conhost) get the text typed as Unicode
-   keystrokes instead, since they don't bind Ctrl+V. Clipboard writes carry the
+   restores or clears the clipboard after 250 ms if its sequence number still matches. Overlapping
+   pastes share the original snapshot. Terminals (Windows Terminal, conhost) and sessions where
+   the clipboard can't be read get Unicode keystrokes. Clipboard writes carry the
    `ExcludeClipboardContentFromMonitorProcessing` / `CanIncludeInClipboardHistory` /
    `CanUploadToCloudClipboard` formats so transcripts stay out of Win+V history and cloud sync.
    `DictationSpacing` prefixes a space when a dictation continues the last one (same window,
@@ -134,7 +135,7 @@ window collects into the view-model on Save, and they share `Settings/SettingsSt
 merges itself since a control's `StaticResource`s resolve before it is in the window: the lists and
 the glossary box inside have no height caps or scrollers of their own, since an inner ScrollViewer
 swallows the mouse wheel; the Sync tab's actions take effect at once rather than on Save, though its
-two settings, the server and Sync automatically, wait for Save — and its
+Sync automatically checkbox waits for Save — and its
 view-model), `Infrastructure/` (paths, `JsonFileStore`, Serilog, single-instance mutex, fatal-exception handler,
 P-core detection), `Input/GlobalHotkey` (the Win+Alt+V "paste last transcript" chord), and
 `Clips/` (opt-in saving of dictation clips for benchmarking: `DictationPipeline` hands each finished
@@ -145,7 +146,7 @@ dictation to `ClipRecorder` after the paste, which writes a `.wav` + `.json` pai
 Settings live in `AppSettings` (the `settings.json` keys are its property names; README's table
 names each by its label in the Settings window). They are read once at startup, with these live
 exceptions: clip saving and replacements (read on each dictation),
-the microphone (read on each press), the sync server (read when signing in), Sync automatically
+the microphone (read on each press), Sync automatically
 (handed to `WordsSync` on Save),
 the start/stop sounds (`Audio/RecordingCues`, which follows the Recording status and plays
 `%WINDIR%\Media\Speech On/Off.wav` through `WindowsCuePlayer`), and the glossary, which `WordsService` swaps into the running model through `IGlossaryModel.SetGlossaryAsync`
@@ -360,7 +361,9 @@ releases index the update check reads. It isn't code-signed, so SmartScreen warn
 **To release,** rename `## Unreleased` in `CHANGELOG.md` to the version and date (e.g.
 `## 0.3.0 (16 Dec 2026)`), start a fresh empty `## Unreleased` above it, commit, and push a version
 tag. `.github/workflows/release.yml` then runs the tests, downloads the previous release (for the
-delta), runs `pack.ps1 -RequireReleaseNotes` and publishes a GitHub release with it. `pack.ps1`
+delta) and runs `pack.ps1 -RequireReleaseNotes` with read-only repository access. A separate job
+downloads the packaged files and publishes automatically with contents write permission. Actions
+are pinned to commits and Dependabot groups updates monthly. `pack.ps1`
 passes the version's changelog section to `vpk pack --releaseNotes` (wrapped lines joined, since
 GitHub shows a release's line breaks), and `vpk upload github` makes that the release's description;
 with no section for the version the workflow fails before publishing. Installed copies only see full
@@ -373,7 +376,9 @@ git push Wafl v0.3.0
 
 **To try the installer or an update without publishing,** run `pwsh pack.ps1 -Version 0.1.0` (output
 in `releases\`, gitignored) and run its `Setup.exe`; then pack a higher version into the same
-folder and start the installed app with `WAFL_UPDATE_FOLDER` pointing at it.
+folder and start the installed app with `WAFL_UPDATE_FOLDER` pointing at it. Use an existing absolute local
+folder on a drive letter. Network shares, mapped network drives and reparse points are rejected.
+Wafl logs a warning when it uses the override or ignores an invalid one and falls back to GitHub.
 
 - **Entry point.** `App.xaml` is a `Page`, not the `ApplicationDefinition`, and `App.Main` (the
   `StartupObject`) calls `VelopackApp.Build()…Run()` before WPF starts: the installer and updater
@@ -540,8 +545,12 @@ holds the truth and `glossary.json` / `replacements.json` are its cache.
   after signing in), `Dirty` (changes here the server hasn't had, so an offline Save is uploaded later)
   and the last sync time, and the passphrase's key (`WordsKey`, DPAPI) with its salt and settings, or
   none until the passphrase is chosen or entered here (a 0.5.0 file has none). Signed in or not is
-  whether that file loads; a file that won't decrypt counts as signed out. `AppSettings.SyncServer` is only where **Sign in with GitHub** goes; afterwards the
-  stored server is used.
+  whether that file loads. A file that won't decrypt counts as signed out. Only the official
+  origin is accepted. The client discards legacy custom accounts before unprotecting credentials
+  and leaves both local word lists in place.
+- **Transport.** `SyncClient.Origin` is shared by browser sign-in and all API calls. The API client
+  disables redirects and caps responses at 4 KiB for sign-in and `WordsEnvelope.MaxBytes` for words,
+  with one 30-second deadline for headers and body. Other responses need only headers.
 - **When.** At startup and every 15 minutes (a `TimeProvider` timer), when Settings opens, and after a
   Save that changed the words (`WordsSavedAsync` sets `Dirty` first), all through `AutoSyncAsync`, which
   does nothing while the **Sync automatically** setting (`AppSettings.SyncAutomatically`, live) is off.
@@ -552,14 +561,14 @@ holds the truth and `glossary.json` / `replacements.json` are its cache.
   semaphore, off the UI thread; `WordsService` applies what they bring on the dispatcher, so a sync can't
   interleave with a Save.
 - **Waiting for the passphrase.** Each sync opens what `GET` returned (`Open`). Without a key, it
-  stops with `PassphraseNeed.Choose` (an empty account, or plain 0.5.0 words) or `PassphraseNeed.Enter`
+  stops with `PassphraseNeed.Choose` (an empty account) or `PassphraseNeed.Enter`
   (an envelope), and nothing is uploaded until the Sync tab's passphrase panel calls
   `ChoosePassphraseAsync` or `EnterPassphraseAsync`; saves meanwhile only set `Dirty`. An envelope the
   key doesn't open (another salt: the passphrase was changed or reset on another PC) makes it forget
   the key and ask for the passphrase again. Entering it sets `Dirty`, so words only this PC has are
   merged back in after a Forgot it? elsewhere; the cost is that after a plain Change passphrase… a word
-  deleted on the changing PC can come back, as after any conflict. With the key, plain 0.5.0 words on
-  the server are taken and uploaded encrypted.
+  deleted on the changing PC can come back, as after any conflict. Plaintext documents are rejected
+  before any merge or upload.
 - **Changing and resetting.** `ChangePassphraseAsync` derives a key with a new salt and runs a sync
   that decrypts with the old key, merges as usual and always uploads under the new one, which becomes
   this PC's key only once the upload lands. `ResetPassphraseAsync` (Forgot it?) can't read the

@@ -5,6 +5,13 @@ GitHub release notes.
 
 ## Unreleased
 
+## 0.7.0 (19 Dec 2026)
+
+- Wafl restores an empty clipboard after pasting and leaves anything you copied in the meantime alone.
+- Sync now accepts only encrypted words from wafl.fotm.io. If you used a different server, Wafl
+  signs you out on this PC and keeps your local words.
+- Wafl limits how much data it downloads in each sync response.
+
 ## 0.6.5 (18 Dec 2026)
 
 - Wafl now checks for updates at its new GitHub address.

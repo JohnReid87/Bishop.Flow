@@ -69,9 +69,6 @@ internal sealed record AppSettings
     /// unsure of, and their counts, never what was said.</summary>
     public const bool DefaultSuggestReplacements = true;
 
-    /// <summary>The sync server signing in goes to, unless the user names another.</summary>
-    public const string DefaultSyncServer = "https://wafl.fotm.io";
-
     /// <summary>The virtual-key code that holds push-to-talk. Stored as a raw VK so any key binds.</summary>
     public int PushToTalkKey { get; init; } = DefaultPushToTalkKey;
 
@@ -185,13 +182,6 @@ internal sealed record AppSettings
     /// live, from the next dictation.
     /// </summary>
     public bool SuggestReplacements { get; init; } = DefaultSuggestReplacements;
-
-    /// <summary>
-    /// The server Sign in with GitHub goes to (the Sync tab's "Use a different server…"). Whether this
-    /// PC is signed in is decided by the account stored in the sync folder, not by a setting, and once
-    /// signed in Wafl keeps using the server it signed in to. Nothing is sent to it until someone signs in.
-    /// </summary>
-    public string SyncServer { get; init; } = DefaultSyncServer;
 
     /// <summary>
     /// Whether the words sync by themselves once signed in: at startup, every 15 minutes, when Settings

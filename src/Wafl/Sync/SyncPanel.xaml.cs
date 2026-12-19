@@ -7,8 +7,7 @@ namespace Wafl.Sync;
 
 /// <summary>
 /// The Settings window's Sync tab: signing in, the account, and the passphrase. Its actions take effect
-/// at once rather than on Save; the values Save takes from it are the server Sign in goes to and Sync
-/// automatically. The logic
+/// immediately except for Sync automatically, which takes effect on Save. The logic
 /// lives in <see cref="SyncFormLogic"/> and <see cref="WordsSync"/>.
 /// </summary>
 [ExcludeFromCodeCoverage]
@@ -32,28 +31,16 @@ internal partial class SyncPanel : UserControl
         InitializeComponent();
     }
 
-    /// <summary>Raised when the server field or Sync automatically changes, so the window can refresh what depends on it.</summary>
+    /// <summary>Raised when Sync automatically changes, so the window can refresh what depends on it.</summary>
     public event EventHandler? Changed;
-
-    /// <summary>
-    /// The server typed in the field (the usual one when it's empty), or <c>null</c> when it isn't an
-    /// address; Sign in says what's wrong with it.
-    /// </summary>
-    public string? Server => SyncFormLogic.ParseServer(SyncServerBox.Text);
 
     /// <summary>The Sync automatically checkbox, saved with the other settings.</summary>
     public bool SyncAutomatically => SyncAutomaticCheck.IsChecked == true;
 
-    /// <summary>
-    /// Fills the tab. <paramref name="customServer"/> is the saved server when it isn't the usual one, or
-    /// empty. Call once, after the window's <c>InitializeComponent</c>.
-    /// </summary>
-    public void Initialise(WordsSync? sync, string customServer, bool syncAutomatically)
+    public void Initialise(WordsSync? sync, bool syncAutomatically)
     {
         _sync = sync;
-        SyncServerBox.Text = customServer;
         SyncAutomaticCheck.IsChecked = syncAutomatically;
-        SyncServerRow.Visibility = customServer.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_sync is not null)
         {
             _sync.Changed += OnSyncChanged;
@@ -91,7 +78,6 @@ internal partial class SyncPanel : UserControl
         SyncSignedOutPanel.Visibility = status.SignedIn ? Visibility.Collapsed : Visibility.Visible;
         SyncSignedInPanel.Visibility = status.SignedIn ? Visibility.Visible : Visibility.Collapsed;
         SyncSignInButton.IsEnabled = !signingIn;
-        SyncServerBox.IsEnabled = !signingIn;
         SyncCancelSignInButton.Visibility = signingIn ? Visibility.Visible : Visibility.Collapsed;
         SyncDeleteSection.Visibility = status.SignedIn ? Visibility.Visible : Visibility.Collapsed;
         if (status.SignedIn)
@@ -266,25 +252,10 @@ internal partial class SyncPanel : UserControl
         }
     }
 
-    private void SyncServerLink_Click(object sender, RoutedEventArgs e)
-    {
-        SyncServerRow.Visibility = Visibility.Visible;
-        SyncServerBox.Focus();
-    }
-
-    private void SyncServerBox_TextChanged(object sender, TextChangedEventArgs e) => Changed?.Invoke(this, EventArgs.Empty);
-
-    /// <summary>Signs in through the browser to the server in the field (the usual one when it's empty).</summary>
     private async void SyncSignIn_Click(object sender, RoutedEventArgs e)
     {
         if (_sync is null || _signIn is not null)
         {
-            return;
-        }
-
-        if (Server is not { } server)
-        {
-            SyncHint.Text = "That isn't a server address. It should look like https://wafl.example.com.";
             return;
         }
 
@@ -293,7 +264,7 @@ internal partial class SyncPanel : UserControl
         string? problem;
         try
         {
-            problem = await _sync.SignInAsync(server, new LoopbackSignIn(), _signIn.Token);
+            problem = await _sync.SignInAsync(new LoopbackSignIn(), _signIn.Token);
         }
         catch (OperationCanceledException)
         {

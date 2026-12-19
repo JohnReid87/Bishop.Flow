@@ -195,7 +195,10 @@ internal partial class App : Application
     /// </summary>
     private void StartSync(AppPaths paths)
     {
-        var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        var http = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false })
+        {
+            Timeout = TimeSpan.FromSeconds(30),
+        };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Wafl");
         _sync = new WordsSync(new SyncClient(http), new SyncStateStore(paths.SyncDirectory), _words!, TimeProvider.System);
         _ = _sync.SetAutomatic(_settings.SyncAutomatically);

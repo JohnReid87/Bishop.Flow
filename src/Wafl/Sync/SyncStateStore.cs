@@ -9,7 +9,6 @@ namespace Wafl.Sync;
 /// <summary>
 /// The account this PC is signed in to.
 /// </summary>
-/// <param name="Server">The server signed in to; every sync goes there until signing out.</param>
 /// <param name="Version">The server's version the local words were last in step with: 0 before the
 /// first sync after signing in.</param>
 /// <param name="Dirty">Whether the local words have changes the server hasn't had yet (a Save, or the
@@ -17,7 +16,7 @@ namespace Wafl.Sync;
 /// <param name="Key">The key the account's passphrase makes, or <c>null</c> until it's been chosen or
 /// entered on this PC (or after it was changed on another one). No words are synced without it.</param>
 internal sealed record SyncState(
-    string Server, string Token, string Login, long Version, bool Dirty, DateTimeOffset? LastSynced, WordsKey? Key = null);
+    string Token, string Login, long Version, bool Dirty, DateTimeOffset? LastSynced, WordsKey? Key = null);
 
 /// <summary>
 /// Keeps <see cref="SyncState"/> in <c>sync.json</c> in the sync folder, with the token and the words'
@@ -70,8 +69,15 @@ internal sealed class SyncStateStore
                 return null;
             }
 
+            // A custom server's credentials must never be sent to the official service.
+            if (!string.Equals(stored.Server.TrimEnd('/'), SyncClient.Origin, StringComparison.OrdinalIgnoreCase))
+            {
+                Delete();
+                return null;
+            }
+
             string token = Encoding.UTF8.GetString(_unprotect(Convert.FromBase64String(stored.ProtectedToken)));
-            return new SyncState(stored.Server, token, stored.Login, stored.Version, stored.Dirty, stored.LastSynced, LoadKey(stored));
+            return new SyncState(token, stored.Login, stored.Version, stored.Dirty, stored.LastSynced, LoadKey(stored));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
             or FormatException or CryptographicException)
@@ -86,7 +92,7 @@ internal sealed class SyncStateStore
     {
         Directory.CreateDirectory(_directory);
         var stored = new StoredState(
-            state.Server,
+            SyncClient.Origin,
             state.Login,
             Convert.ToBase64String(_protect(Encoding.UTF8.GetBytes(state.Token))),
             state.Version,

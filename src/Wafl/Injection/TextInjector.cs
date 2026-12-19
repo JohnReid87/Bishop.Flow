@@ -46,6 +46,11 @@ internal sealed class TextInjector : ITextInjector
     private readonly ITextInjectionPlatform _platform;
     private readonly DictationSpacing _spacing;
 
+    // UI thread only. Overlapping pastes share the original clipboard, never a transcript.
+    private sealed record PendingPaste(uint Sequence, DataObject? Original);
+
+    private PendingPaste? _pending;
+
     /// <param name="dispatcher">The WPF UI (STA) dispatcher the clipboard work runs on.</param>
     /// <param name="spacing">
     /// Adds the space between back-to-back dictations. Owned by the host so the push-to-talk hook can
@@ -106,16 +111,45 @@ internal sealed class TextInjector : ITextInjector
     /// </summary>
     private void InjectViaClipboard(string text, string windowClass)
     {
-        DataObject? snapshot = _platform.SnapshotClipboard();
-        _platform.SetClipboardText(text);
-        _platform.SendCtrlV();
-        Log.Information(
-            "Injected transcript ({Length} chars) via clipboard+Ctrl+V (window class {WindowClass})",
-            text.Length,
-            windowClass);
-        if (snapshot is not null)
+        DataObject? snapshot;
+        if (_pending is { } prior && prior.Sequence == _platform.ClipboardSequence)
         {
-            _platform.RestoreClipboard(snapshot);
+            snapshot = prior.Original;
+        }
+        else if (!_platform.TrySnapshotClipboard(out snapshot))
+        {
+            InjectAsUnicode(text, windowClass);
+            return;
+        }
+
+        _platform.SetClipboardText(text);
+        var paste = new PendingPaste(_platform.ClipboardSequence, snapshot);
+        _pending = paste;
+        try
+        {
+            _platform.SendCtrlV();
+            Log.Information(
+                "Injected transcript ({Length} chars) via clipboard+Ctrl+V (window class {WindowClass})",
+                text.Length,
+                windowClass);
+        }
+        finally
+        {
+            _platform.AfterPaste(() => FinishPaste(paste));
+        }
+    }
+
+    private void FinishPaste(PendingPaste paste)
+    {
+        if (!ReferenceEquals(_pending, paste))
+        {
+            return;
+        }
+
+        _pending = null;
+        if (paste.Sequence != 0 && paste.Sequence == _platform.ClipboardSequence)
+        {
+            _platform.RestoreClipboard(paste.Original);
         }
     }
 

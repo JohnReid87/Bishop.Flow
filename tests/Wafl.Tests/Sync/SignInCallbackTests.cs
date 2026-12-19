@@ -37,6 +37,6 @@ public class SignInCallbackTests
 
     [Fact]
     public void StartAddress_CarriesThePortAndState() =>
-        SignInCallback.StartAddress("https://sync.example", 51234, "abc_DEF-1").AbsoluteUri
-            .Should().Be("https://sync.example/signin?port=51234&state=abc_DEF-1");
+        SignInCallback.StartAddress(51234, "abc_DEF-1").AbsoluteUri
+            .Should().Be("https://wafl.fotm.io/signin?port=51234&state=abc_DEF-1");
 }
