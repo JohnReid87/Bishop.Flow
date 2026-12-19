@@ -5,6 +5,8 @@ GitHub release notes.
 
 ## Unreleased
 
+## 0.8.0 (19 Dec 2026)
+
 - Wafl now adds a missing question mark to common questions, even when they end a longer dictation.
 - **History…** replaces **Copy last transcription** in the tray. Copy, delete or add a replacement from any of your last 20 dictations. Wafl forgets them when it exits.
 - You can now dictate without holding down a key or mouse button. In **Settings → General**, turn on **Press once to start dictation and again to stop**.
