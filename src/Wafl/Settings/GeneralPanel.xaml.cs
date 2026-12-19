@@ -86,6 +86,7 @@ internal partial class GeneralPanel : UserControl
         CpuThreadsCombo.ItemsSource = threadOptions;
         CpuThreadsCombo.SelectedItem = selectedThreads;
 
+        ToggleDictationCheck.IsChecked = settings.ToggleDictation;
         ShowIndicatorCheck.IsChecked = settings.ShowRecordingIndicator;
         PlaySoundsCheck.IsChecked = settings.PlaySounds;
         StartWithWindowsCheck.IsChecked = settings.StartWithWindows;
@@ -117,6 +118,7 @@ internal partial class GeneralPanel : UserControl
         vm.MouseButton = (TriggerCombo.SelectedItem as PttTriggerOption)?.MouseButton;
         vm.MinClipText = MinClipBox.Text;
         vm.CpuThreadsText = (CpuThreadsCombo.SelectedItem as CpuThreadsOption)?.Value.ToString() ?? "0";
+        vm.ToggleDictation = ToggleDictationCheck.IsChecked == true;
         vm.ShowIndicator = ShowIndicatorCheck.IsChecked;
         vm.PlaySounds = PlaySoundsCheck.IsChecked;
         vm.StartWithWindows = StartWithWindowsCheck.IsChecked;

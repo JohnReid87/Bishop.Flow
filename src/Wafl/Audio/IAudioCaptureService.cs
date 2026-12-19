@@ -10,6 +10,9 @@ internal interface IAudioCaptureService
     /// <summary>Raised on release with an in-memory WAV (capture-format header) ready to transcribe.</summary>
     event EventHandler<byte[]>? CaptureCompleted;
 
+    /// <summary>True while the microphone is recording, including between toggle presses.</summary>
+    bool IsRecording { get; }
+
     /// <summary>Begins capturing. A no-op if already recording.</summary>
     void Start();
 

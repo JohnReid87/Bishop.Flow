@@ -32,6 +32,7 @@ public class AudioCaptureServiceTests
 
         service.Start();
 
+        service.IsRecording.Should().BeFalse();
         unavailable.Should().BeTrue();
         factory.CreateCount.Should().Be(0);
         status.Reported.Should().NotContain(AppStatus.Recording);
@@ -47,6 +48,7 @@ public class AudioCaptureServiceTests
 
         service.Start();
 
+        service.IsRecording.Should().BeTrue();
         factory.RequestedDeviceNumber.Should().Be(1); // "Mic B" is index 1
         device.Started.Should().BeTrue();
         Assert.Single(status.Reported).Should().Be(AppStatus.Recording);
@@ -103,6 +105,7 @@ public class AudioCaptureServiceTests
 
         service.Start();
 
+        service.IsRecording.Should().BeFalse();
         unavailable.Should().BeTrue();
         device.Disposed.Should().BeTrue();
         status.Reported.Should().NotContain(AppStatus.Recording);
@@ -281,6 +284,7 @@ public class AudioCaptureServiceTests
         device.EmitData(new byte[3_000]);
 
         device.Stopped.Should().BeTrue();
+        service.IsRecording.Should().BeFalse();
         reached.Should().Be(1);
     }
 

@@ -59,6 +59,8 @@ public class AppBootstrapperTests
     {
         public event EventHandler<byte[]>? CaptureCompleted;
 
+        public bool IsRecording => false;
+
         public void Start()
         {
         }

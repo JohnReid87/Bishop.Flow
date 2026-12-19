@@ -80,6 +80,9 @@ internal sealed record AppSettings
     /// </summary>
     public string? PushToTalkMouseButton { get; init; }
 
+    /// <summary>Press once to start and again to stop. Defaults to holding the trigger.</summary>
+    public bool ToggleDictation { get; init; }
+
     /// <summary>
     /// The resolved push-to-talk trigger: a mouse button when <see cref="PushToTalkMouseButton"/> names
     /// a known one, otherwise the keyboard <see cref="PushToTalkKey"/>. Computed, so it is not itself

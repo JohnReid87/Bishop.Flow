@@ -66,6 +66,10 @@ carries on with the CPU model.
    Windows clipboard history (Win+V) and cloud clipboard sync. In terminals or when Wafl
    can't read your clipboard, it types the text instead.
 
+Prefer to let go while you speak? In **Settings → General**, turn on **Press once to start dictation and again to stop**
+and choose **Save & restart**. Press your key or mouse button once to start recording, then press it
+again to transcribe and paste.
+
 Dictating again into the same window within a minute, without typing or clicking in between,
 continues the previous dictation: a space is added so the sentences don't run together. (Wafl
 only watches the kind of input you dictate with, so with a key it doesn't see clicks, and with a
@@ -75,9 +79,8 @@ If a paste lands in the wrong window, **Win+Alt+V** pastes the last transcript a
 focus now is (configurable in Settings), and the tray's **Copy last transcription** puts it on the
 clipboard.
 
-Changed your mind? Press **Esc** while still holding the key or button and the recording is
-thrown away: nothing is transcribed or pasted, and the Esc doesn't reach the app you're in. Then
-let go as usual.
+Changed your mind? Press **Esc** while recording to discard it. Nothing is transcribed or pasted,
+and Esc doesn't reach the app you're in. This works in both modes.
 
 If Wafl hasn't heard anything 2 seconds into a recording, the recording indicator turns grey and
 says **Can't hear you. Mic muted?** beside the pointer, so you find out while you're still talking
@@ -86,8 +89,8 @@ off, a notification says so instead.) Once you've started talking, pauses don't 
 silent recording is never pasted; one too short to have shown the warning (a muted "yes") gets a
 notification saying Wafl didn't hear anything instead.
 
-A tap shorter than the minimum length is ignored, so a stray press does nothing. A recording
-stops by itself at 5 minutes, so a stuck key can't record forever; what was captured is still
+Wafl ignores recordings shorter than the minimum length. When you press once to start, the length
+is measured between presses. Recording stops automatically at 5 minutes. What you said is still
 transcribed, and a notification says so.
 
 ## Tray menu
@@ -130,7 +133,8 @@ the running model loaded on.
 
 | Setting | Default | What it does |
 |---|---|---|
-| **Push-to-talk** / **Key** | Right Windows key | The key, or mouse button (Mouse Button 4, Mouse Button 5 or middle), you hold to dictate |
+| **Push-to-talk** / **Key** | Right Windows key | The key, or mouse button (Mouse Button 4, Mouse Button 5 or middle), you use to dictate |
+| **Press once to start dictation and again to stop** | Off | Turn this on to dictate without holding down your key or mouse button |
 | **Microphone** | System default | The input to record from. Saved by name, so it's picked again when reconnected; while it's missing, the default is used |
 | **Paste last** | Win+Alt+V | Shortcut that pastes the last transcript again. Needs at least one of Ctrl, Alt, Shift or Win; clear it to turn it off. If another app already uses it, a notification says so |
 | **Show recording indicator near the pointer** | On | A pulsing dot beside the pointer while recording and transcribing |

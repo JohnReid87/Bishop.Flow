@@ -58,6 +58,8 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     private readonly long _maximumClipBytes;
 
     private ICaptureDevice? _device;
+    private volatile bool _recording;
+
     private MemoryStream? _buffer;
     private bool _limitReached;
     private bool _disposed;
@@ -75,6 +77,8 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 
     /// <summary>Raised on release with an in-memory WAV (capture-format header) ready to transcribe.</summary>
     public event EventHandler<byte[]>? CaptureCompleted;
+
+    public bool IsRecording => _recording;
 
     /// <summary>Raised when no microphone is available — a blocking failure for capture.</summary>
     public event EventHandler? MicrophoneUnavailable;
@@ -172,6 +176,7 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 
         try
         {
+            _recording = true;
             _device.Start();
         }
         catch (Exception ex)
@@ -192,7 +197,11 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
     /// Stops capturing. The buffered audio is finalized in <see cref="OnRecordingStopped"/>
     /// once the device flushes. A no-op if not currently recording.
     /// </summary>
-    public void Stop() => _device?.Stop();
+    public void Stop()
+    {
+        _recording = false;
+        _device?.Stop();
+    }
 
     /// <summary>
     /// Stops capturing and throws the recording away: nothing is transcribed or pasted. A no-op if not
@@ -205,6 +214,7 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
             return;
         }
 
+        _recording = false;
         _cancelled = true;
         device.Stop();
     }
@@ -226,6 +236,7 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
         // Stop here, on the capture thread: the push-to-talk release may never come (a stuck key).
         // The device flushes and raises RecordingStopped, which transcribes what was captured; the
         // eventual release finds no recorder and is a no-op.
+        _recording = false;
         _limitReached = true;
         Log.Warning(
             "Recording reached the {Minutes:F0}-minute limit; stopping and transcribing it",
@@ -297,6 +308,7 @@ internal sealed class AudioCaptureService : IAudioCaptureService, IDisposable
 
     private void TeardownRecorder()
     {
+        _recording = false;
         if (_device is not null)
         {
             _device.DataAvailable -= OnDataAvailable;

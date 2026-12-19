@@ -34,6 +34,7 @@ internal sealed class SettingsViewModel
         _saved = settings;
 
         PttKey = settings.PushToTalkKey;
+        ToggleDictation = settings.ToggleDictation;
         PasteHotkey = settings.PasteLastTranscriptChord;
         MouseButton = settings.PushToTalkTrigger.MouseButton;
         DiscordModeEnabled = settings.DiscordModeEnabled;
@@ -72,6 +73,8 @@ internal sealed class SettingsViewModel
 
     /// <summary>The captured push-to-talk virtual-key code.</summary>
     public int PttKey { get; private set; }
+
+    public bool ToggleDictation { get; set; }
 
     /// <summary>
     /// The chosen push-to-talk mouse button, or <c>null</c> to trigger on the keyboard <see cref="PttKey"/>.
@@ -251,7 +254,11 @@ internal sealed class SettingsViewModel
             PttKey, Model, MinClipText, ShowIndicator, AudioDevice, DiscordModeEnabled, CpuThreadsText,
             MouseButton, PasteHotkey, pasteHotkeyCleared: PasteHotkey is null, GlossaryEnabled, PlaySounds,
             SaveClips, StartWithWindows, CheckForUpdates, ReplacementsEnabled, SuggestReplacements)
-        with { SyncAutomatically = SyncAutomatically };
+        with
+        {
+            SyncAutomatically = SyncAutomatically,
+            ToggleDictation = ToggleDictation,
+        };
 
     /// <summary>
     /// The log-friendly label for a chosen audio device: the empty string (system default) reads as

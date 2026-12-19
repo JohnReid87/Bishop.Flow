@@ -42,6 +42,8 @@ internal sealed class PushToTalkHook : IPushToTalkHook
     // Esc pressed while the PTT key is held: cancel the dictation.
     private readonly EscapeCancelGate _cancelGate = new();
 
+    public Func<bool>? CanCancel { get; set; }
+
     // The configured PTT virtual-key code — the only key a hook timeout can leak, so the only one the
     // auto-release below clears after each PTT release and on dispose.
     private readonly ushort _pushToTalkKey;
@@ -183,7 +185,7 @@ internal sealed class PushToTalkHook : IPushToTalkHook
                 return true;
 
             default:
-                switch (_cancelGate.Evaluate(message, vkCode, isSelfInjected, _gate.IsHeld))
+                switch (_cancelGate.Evaluate(message, vkCode, isSelfInjected, CanCancel?.Invoke() ?? _gate.IsHeld))
                 {
                     case CancelKeyAction.Cancel:
                         PttCancelled?.Invoke(this, EventArgs.Empty);

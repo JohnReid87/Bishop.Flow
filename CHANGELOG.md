@@ -5,6 +5,8 @@ GitHub release notes.
 
 ## Unreleased
 
+- You can now dictate without holding down a key or mouse button. In **Settings → General**, turn on **Press once to start dictation and again to stop**.
+
 ## 0.7.0 (19 Dec 2026)
 
 - Wafl restores an empty clipboard after pasting and leaves anything you copied in the meantime alone.

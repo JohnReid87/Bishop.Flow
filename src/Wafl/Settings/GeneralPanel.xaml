@@ -20,7 +20,7 @@
                       x:Name="TriggerCombo"
                       DisplayMemberPath="DisplayName"
                       SelectionChanged="OnFormChanged"
-                      ToolTip="Hold a keyboard key or a mouse button to dictate." />
+                      ToolTip="Choose a keyboard key or a mouse button to dictate." />
         </Grid>
 
         <Grid x:Name="KeyRow" Style="{StaticResource Row}">
@@ -34,7 +34,7 @@
                     HorizontalContentAlignment="Left"
                     Padding="8,4"
                     Click="HotkeyButton_Click"
-                    ToolTip="Click, then press the key to hold for dictation. Escape cancels." />
+                    ToolTip="Click, then press the key to use for dictation. Escape cancels." />
         </Grid>
 
         <Grid Style="{StaticResource Row}">
@@ -63,6 +63,13 @@
                     Click="PasteHotkeyButton_Click"
                     ToolTip="A shortcut that pastes your last transcript again, anywhere. Click, then press a combination with Ctrl, Alt, Shift or Win. Backspace removes it; Escape cancels." />
         </Grid>
+
+        <CheckBox x:Name="ToggleDictationCheck"
+                  Content="Press once to start dictation and again to stop"
+                  ToolTip="Works with your chosen key or mouse button. Press Esc to cancel."
+                  Margin="0,4,0,0"
+                  Checked="OnFormChanged"
+                  Unchecked="OnFormChanged" />
 
         <CheckBox x:Name="ShowIndicatorCheck"
                   Content="Show recording indicator near the pointer"

@@ -499,7 +499,7 @@ internal partial class App : Application
         _pttHook = trigger.MouseButton is { } mouseButton
             ? new MousePushToTalkHook(mouseButton)
             : new PushToTalkHook(trigger.KeyboardKey, _keyReleaser);
-        _pipeline!.Attach(_pttHook);
+        _pipeline!.Attach(_pttHook, _settings.ToggleDictation);
         _pttHook.OtherInput += (_, _) => _spacing.Reset();
         _pttHook.Install();
     }

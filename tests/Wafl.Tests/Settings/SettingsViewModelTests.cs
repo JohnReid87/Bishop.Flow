@@ -27,6 +27,19 @@ public class SettingsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void ToggleDictation_DefaultsOff_AndPersistsAfterRestart()
+    {
+        var vm = new SettingsViewModel(Settings(), _store, _glossaryStore, _replacementsStore);
+        vm.ToggleDictation.Should().BeFalse();
+        vm.ToggleDictation = true;
+        vm.RequiresRestart().Should().BeTrue();
+        vm.TrySave().Should().BeTrue();
+
+        var reopened = new SettingsViewModel(_store.Load().Value, _store, _glossaryStore, _replacementsStore);
+        reopened.ToggleDictation.Should().BeTrue();
+    }
+
+    [Fact]
     public void Constructor_SeedsHotkeyFromSettings()
     {
         var vm = new SettingsViewModel(Settings(pttKey: 0x42), _store, _glossaryStore, _replacementsStore);

@@ -55,12 +55,13 @@ internal sealed class DictationPipeline : IDisposable
     private readonly Task _worker;
 
     private IPushToTalkHook? _hook;
+    private DictationToggle? _toggle;
     private bool _disposed;
 
     // Whether Discord was the foreground window at the moment the last capture started (PTT press),
     // snapshotted so the Discord-mode decision reflects the app the user aimed at when they began
     // dictating — not whatever happens to be focused after the multi-second transcription gap, which
-    // could be an unrelated app. A single slot is enough: PTT is hold-to-talk, so only one capture is
+    // could be an unrelated app. A single slot is enough: only one capture is
     // ever in flight. Volatile because it is written on the hook thread and read on the capture thread.
     private volatile bool _discordForegroundAtCaptureStart;
 
@@ -127,14 +128,16 @@ internal sealed class DictationPipeline : IDisposable
     }
 
     /// <summary>
-    /// Wires the push-to-talk hook so a press starts capture, a release stops it and Esc (a cancel)
+    /// Wires the push-to-talk hook so a press starts capture, a release (or second press) stops it and Esc
     /// throws it away. Takes the
     /// <see cref="IPushToTalkHook"/> contract so a keyboard or mouse hook attaches identically. The hook
     /// is not installed here — the host owns that — only its events are subscribed.
     /// </summary>
-    public void Attach(IPushToTalkHook hook)
+    public void Attach(IPushToTalkHook hook, bool toggleDictation = false)
     {
         _hook = hook;
+        _toggle = toggleDictation ? new DictationToggle(_capture) : null;
+        hook.CanCancel = _toggle is null ? null : _toggle.IsActive;
         hook.PttPressed += OnPttPressed;
         hook.PttReleased += OnPttReleased;
         hook.PttCancelled += OnPttCancelled;
@@ -151,11 +154,20 @@ internal sealed class DictationPipeline : IDisposable
         _hook.PttPressed -= OnPttPressed;
         _hook.PttReleased -= OnPttReleased;
         _hook.PttCancelled -= OnPttCancelled;
+        _hook.CanCancel = null;
+        _toggle?.End();
         _hook = null;
     }
 
     private void OnPttPressed(object? sender, EventArgs e)
     {
+        if (_toggle?.IsActive() == true)
+        {
+            _toggle?.End();
+            _signals.Writer.TryWrite(PttSignal.Stop);
+            return;
+        }
+
         // Until the model is warm, a press does nothing — there is nothing to transcribe into. Both the
         // readiness check and the enqueue are non-blocking, so the hook thread returns immediately and
         // the actual _capture.Start() runs on the worker.
@@ -166,15 +178,26 @@ internal sealed class DictationPipeline : IDisposable
             // runs inside the keyboard-hook callback, so the foreground lookup is skipped entirely
             // while Discord mode is off: the hook must return in well under Windows' timeout.
             _discordForegroundAtCaptureStart = _isDiscordModeEnabled() && _isDiscordForeground();
+            _toggle?.RequestStart();
             _signals.Writer.TryWrite(PttSignal.Start);
         }
     }
 
-    private void OnPttReleased(object? sender, EventArgs e) => _signals.Writer.TryWrite(PttSignal.Stop);
+    private void OnPttReleased(object? sender, EventArgs e)
+    {
+        if (_toggle is null)
+        {
+            _signals.Writer.TryWrite(PttSignal.Stop);
+        }
+    }
 
     // Queued like press and release, so a cancel lands after the Start it cancels; the release that
     // follows then finds nothing recording.
-    private void OnPttCancelled(object? sender, EventArgs e) => _signals.Writer.TryWrite(PttSignal.Cancel);
+    private void OnPttCancelled(object? sender, EventArgs e)
+    {
+        _toggle?.End();
+        _signals.Writer.TryWrite(PttSignal.Cancel);
+    }
 
     // Drains press/release signals in order on a dedicated background thread, so the capture start/stop
     // work never runs on the keyboard-hook (UI) thread. A faulting Start/Stop is logged and the worker
@@ -188,7 +211,14 @@ internal sealed class DictationPipeline : IDisposable
                 switch (signal)
                 {
                     case PttSignal.Start:
-                        _capture.Start();
+                        try
+                        {
+                            _capture.Start();
+                        }
+                        finally
+                        {
+                            _toggle?.StartHandled();
+                        }
                         break;
                     case PttSignal.Stop:
                         _capture.Stop();

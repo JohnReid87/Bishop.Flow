@@ -63,11 +63,14 @@ One dictation, end to end:
    (`MousePushToTalkHook`) raises press/release on the UI thread. The hook handler only enqueues;
    the pipeline's background worker does the real work, because a slow hook callback makes Windows
    time the hook out and leaves the PTT key logically stuck (see `DictationPipeline` remarks).
-   The foreground process is snapshotted at press, for Discord mode. Esc while the trigger is held
+   With `ToggleDictation` on, the pipeline alternates start and stop on presses and ignores releases.
+   Both hooks use its `CanCancel` callback for Esc between presses. The pipeline counts queued starts
+   until `Start` returns, then checks `IsRecording` so a failed start or automatic stop resets the toggle.
+   The foreground process is snapshotted at the starting press for Discord mode. Esc during dictation
    raises `PttCancelled` (`EscapeCancelGate`, which swallows the whole Esc press); the mouse hook
    installs a keyboard hook too, for that alone. A cancel goes through the same ordered queue and
    calls `IAudioCaptureService.Cancel`, which discards the clip.
-2. **Audio** (`Audio/`) — NAudio records 16 kHz mono while held. `CaptureClip` drops clips under
+2. **Audio** (`Audio/`) — NAudio records 16 kHz mono until release or the second press. `CaptureClip` drops clips under
    the minimum duration, drops silent ones (no sample over the speech threshold; the app then shows
    a "didn't hear anything" balloon via `SilentRecording`, unless the live warning below already
    flagged that recording). While recording, `AudioCaptureService`

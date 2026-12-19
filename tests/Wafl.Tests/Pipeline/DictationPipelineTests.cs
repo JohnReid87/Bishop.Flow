@@ -26,6 +26,72 @@ public class DictationPipelineTests
     private static readonly Func<bool> DiscordForeground = () => true;
 
     [Fact]
+    public void Toggle_StopsOnSecondPress_EvenWhenPressedQuickly()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true };
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), DiscordModeOff, DiscordForeground);
+        var hook = new PushToTalkHook();
+        pipeline.Attach(hook, toggleDictation: true);
+
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN); // auto-repeat
+        hook.ProcessKey(WM_KEYUP, VK_RWIN);
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+
+        capture.WaitForStop().Should().BeTrue();
+        hook.ProcessKey(WM_KEYUP, VK_RWIN);
+        hook.ProcessKey(WM_KEYDOWN, VK_RWIN);
+        hook.ProcessKey(WM_KEYDOWN, VK_ESCAPE);
+        capture.WaitForCancel(TimeSpan.FromSeconds(2)).Should().BeTrue();
+        capture.StartCount.Should().Be(2);
+        capture.StopCount.Should().Be(1);
+    }
+
+    [Fact]
+    public void Toggle_MouseReleaseKeepsRecording_EscapeCancelsAndNextPressStartsAgain()
+    {
+        var capture = new FakeCapture();
+        var transcription = new FakeTranscription { IsReady = true };
+        using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), DiscordModeOff, DiscordForeground);
+        var button = PttMouseButton.Middle;
+        var hook = new MousePushToTalkHook(button);
+        pipeline.Attach(hook, toggleDictation: true);
+
+        hook.ProcessMouse(button.DownMessage, 0);
+        hook.ProcessMouse(button.UpMessage, 0);
+        hook.ProcessKey(WM_KEYDOWN, VK_ESCAPE).Should().BeTrue();
+        hook.ProcessKey(WM_KEYUP, VK_ESCAPE).Should().BeTrue();
+        capture.WaitForCancel(TimeSpan.FromSeconds(2)).Should().BeTrue();
+        capture.StopCount.Should().Be(0);
+
+        hook.ProcessKey(WM_KEYDOWN, VK_ESCAPE).Should().BeFalse();
+        hook.ProcessMouse(button.DownMessage, 0);
+        hook.ProcessMouse(button.UpMessage, 0);
+        hook.ProcessMouse(button.DownMessage, 0);
+        capture.WaitForStop().Should().BeTrue();
+        capture.StartCount.Should().Be(2);
+    }
+
+    [Fact]
+    public void Toggle_ActiveWhileStarting_ResetsAfterAutomaticStopOrFailedStart()
+    {
+        var capture = new FakeCapture();
+        var toggle = new DictationToggle(capture);
+        toggle.RequestStart();
+        toggle.IsActive().Should().BeTrue();
+        capture.IsRecording = true;
+        toggle.StartHandled();
+        toggle.IsActive().Should().BeTrue();
+
+        capture.IsRecording = false;
+        toggle.IsActive().Should().BeFalse();
+        toggle.RequestStart();
+        toggle.StartHandled(); // no microphone
+        toggle.IsActive().Should().BeFalse();
+    }
+
+    [Fact]
     public void PttPressed_WhenTranscriptionReady_StartsCapture()
     {
         var capture = new FakeCapture();
@@ -588,6 +654,8 @@ public class DictationPipelineTests
         private int _stopCount;
         private int _cancelCount;
 
+        public bool IsRecording { get; set; }
+
         public int StartCount => Volatile.Read(ref _startCount);
 
         public int StopCount => Volatile.Read(ref _stopCount);
@@ -598,18 +666,21 @@ public class DictationPipelineTests
 
         public void Start()
         {
+            IsRecording = true;
             Interlocked.Increment(ref _startCount);
             _started.Release();
         }
 
         public void Stop()
         {
+            IsRecording = false;
             Interlocked.Increment(ref _stopCount);
             _stopped.Release();
         }
 
         public void Cancel()
         {
+            IsRecording = false;
             Interlocked.Increment(ref _cancelCount);
             _cancelled.Release();
         }

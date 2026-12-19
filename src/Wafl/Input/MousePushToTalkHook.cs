@@ -65,6 +65,8 @@ internal sealed class MousePushToTalkHook : IPushToTalkHook
 
     private readonly EscapeCancelGate _cancelGate = new();
 
+    public Func<bool>? CanCancel { get; set; }
+
     // Held in a field so the GC can't collect the delegate while the native hook still holds a pointer
     // to it — otherwise the callback would be reclaimed and crash the process on the next mouse event.
     private readonly LowLevelMouseProc _proc;
@@ -175,7 +177,7 @@ internal sealed class MousePushToTalkHook : IPushToTalkHook
     /// </summary>
     internal bool ProcessKey(int message, int vkCode, bool isSelfInjected = false)
     {
-        switch (_cancelGate.Evaluate(message, vkCode, isSelfInjected, _gate.IsHeld))
+        switch (_cancelGate.Evaluate(message, vkCode, isSelfInjected, CanCancel?.Invoke() ?? _gate.IsHeld))
         {
             case CancelKeyAction.Cancel:
                 PttCancelled?.Invoke(this, EventArgs.Empty);

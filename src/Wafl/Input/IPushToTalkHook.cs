@@ -8,6 +8,9 @@ namespace Wafl.Input;
 /// </summary>
 internal interface IPushToTalkHook : IDisposable
 {
+    /// <summary>Override physical hold state for Esc when a recording spans two presses.</summary>
+    Func<bool>? CanCancel { get; set; }
+
     /// <summary>Raised once when the configured trigger is first pressed (auto-repeat is ignored).</summary>
     event EventHandler? PttPressed;
 
@@ -15,7 +18,7 @@ internal interface IPushToTalkHook : IDisposable
     event EventHandler? PttReleased;
 
     /// <summary>
-    /// Raised when Esc is pressed while the trigger is held: the dictation should be thrown away. The
+    /// Raised when Esc is pressed during dictation: the dictation should be thrown away. The
     /// trigger's release still follows, raising <see cref="PttReleased"/> as usual. Esc is swallowed.
     /// </summary>
     event EventHandler? PttCancelled;
