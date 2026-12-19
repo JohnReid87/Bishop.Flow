@@ -1,0 +1,40 @@
+<UserControl x:Class="Wafl.Settings.HistoryPanel" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary Source="/Wafl;component/Settings/SettingsStyles.xaml" />
+    </UserControl.Resources>
+    <StackPanel>
+        <TextBlock Style="{StaticResource SectionHeader}" Text="DICTATION HISTORY" />
+        <CheckBox x:Name="KeepHistory" Content="Keep the last 20 dictations"
+                  Checked="OnChanged" Unchecked="OnChanged" />
+        <TextBlock Style="{StaticResource Hint}"
+                   Text="History stays in memory on this PC until Wafl exits. Turn this off and save to keep only the latest dictation." />
+        <DockPanel Margin="0,18,0,4">
+            <Button x:Name="ClearButton" Content="Clear history" DockPanel.Dock="Right"
+                    Padding="10,4" Click="Clear_Click" />
+            <TextBlock x:Name="Summary" VerticalAlignment="Center" FontWeight="SemiBold" />
+        </DockPanel>
+        <ItemsControl x:Name="Entries">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0"
+                            Margin="0,10,0,0" Padding="0,12,0,4">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Timestamp, StringFormat={}{0:g}}"
+                                       Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,6,0,10" FontSize="14" />
+                            <DockPanel>
+                                <Button Content="Copy" MinWidth="68" Padding="8,4" Click="Copy_Click" LostFocus="Copy_LostFocus" />
+                                <Button Content="Add replacement…" Margin="8,0,0,0" Padding="10,4"
+                                        Click="Replace_Click" />
+                                <Button Content="Delete" HorizontalAlignment="Right" Padding="10,4"
+                                        Click="Delete_Click" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

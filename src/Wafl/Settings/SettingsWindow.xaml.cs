@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Windows;
 using System.Windows.Input;
 using Wafl.Clips;
+using Wafl.Pipeline;
 using Wafl.Suggestions;
 using Wafl.Sync;
 using Wafl.Transcription;
@@ -10,9 +11,9 @@ namespace Wafl.Settings;
 
 /// <summary>
 /// Tray "Settings…" window. Edits an in-memory copy of <see cref="AppSettings"/> and writes it through
-/// <see cref="SettingsStore"/> on Save. Three tabs, each a panel from its own slice:
+/// <see cref="SettingsStore"/> on Save. Four tabs, each a panel from its own slice:
 /// <see cref="GeneralPanel"/>; <see cref="WordsPanel"/> (the glossary and replacements, each with a Use
-/// checkbox kept in step with the tray); and <see cref="SyncPanel"/>, whose actions take effect at once
+/// checkbox kept in step with the tray), <see cref="HistoryPanel"/> and <see cref="SyncPanel"/>, whose actions take effect at once
 /// rather than on Save. Settings that are wired at startup need a restart, so when one changes the Save
 /// button reads "Save &amp; restart" and relaunches the app.
 /// </summary>
@@ -26,6 +27,7 @@ namespace Wafl.Settings;
 internal partial class SettingsWindow : Window
 {
     private readonly SettingsViewModel _vm;
+    private HistoryEntry? _pickedEntry;
 
     // GPU acceleration on offer, or null before the app has set it up; Save restarts onto the GPU model
     // once it has downloaded.
@@ -60,7 +62,8 @@ internal partial class SettingsWindow : Window
         GpuSupport? gpu,
         ReplacementSuggestions? suggestions,
         bool updatesSupported,
-        WordsSync? sync)
+        WordsSync? sync,
+        TranscriptionHistory history)
     {
         _gpu = gpu;
         _vm = new SettingsViewModel(settings, store, words.GlossaryStore, words.ReplacementsStore);
@@ -75,6 +78,8 @@ internal partial class SettingsWindow : Window
         WordsPage.Initialise(
             words.Glossary, words.Replacements, settings.GlossaryEnabled, settings.ReplacementsEnabled,
             settings.SuggestReplacements, suggestions);
+        HistoryPage.Initialise(history, settings.HistoryEnabled, ShowWordsToReplace);
+        HistoryPage.Changed += (_, _) => Refresh();
         SyncPage.Initialise(sync, settings.SyncAutomatically);
 
         GeneralPage.Changed += (_, _) => Refresh();
@@ -116,14 +121,30 @@ internal partial class SettingsWindow : Window
     public void SetDiscordMode(bool enabled) => _vm.DiscordModeEnabled = enabled;
 
     /// <summary>
-    /// Switches to the Words tab and offers the words of <paramref name="transcript"/> (the last
-    /// dictation, as the model wrote it) to click into a new replacement. Called by the tray's
-    /// <c>Add replacement…</c>, on a fresh or an already-open window.
+    /// Offers the original words of the entry selected from History or the tray.
     /// </summary>
-    public void ShowWordsToReplace(string? transcript)
+    public void ShowWordsToReplace(HistoryEntry? entry)
     {
-        WordsPage.ShowWordsToReplace(transcript);
+        _pickedEntry = entry;
+        WordsPage.ShowWordsToReplace(entry?.Raw);
         WordsTab.IsChecked = true;
+    }
+
+    public void ShowHistory()
+    {
+        HistoryTab.IsChecked = true;
+        PageScroll.ScrollToTop();
+    }
+
+    public void RefreshHistory()
+    {
+        HistoryPage.Refresh();
+        // Drop the word picker when its source is deleted or ages out. Leave edited rows alone.
+        if (_pickedEntry is not null && !HistoryPage.ContainsEntry(_pickedEntry))
+        {
+            _pickedEntry = null;
+            WordsPage.ShowWordsToReplace(null);
+        }
     }
 
     /// <summary>A sync replaced this PC's words while the window is open (see <see cref="WordsPanel.ShowSyncedWords"/>).</summary>
@@ -132,13 +153,14 @@ internal partial class SettingsWindow : Window
     // Raised while InitializeComponent is still building the window, before the pages exist.
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
-        if (GeneralPage is null || WordsPage is null || SyncPage is null)
+        if (GeneralPage is null || WordsPage is null || HistoryPage is null || SyncPage is null)
         {
             return;
         }
 
         GeneralPage.Visibility = GeneralTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         WordsPage.Visibility = WordsTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        HistoryPage.Visibility = HistoryTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         SyncPage.Visibility = SyncTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageScroll.ScrollToTop();
     }
@@ -179,6 +201,7 @@ internal partial class SettingsWindow : Window
         _vm.SuggestReplacements = WordsPage.SuggestReplacements;
         _vm.ReplacementRows = WordsPage.ReplacementRows;
         _vm.ArrivedWhileOpen = WordsPage.ArrivedWhileOpen;
+        _vm.HistoryEnabled = HistoryPage.HistoryEnabled;
         _vm.SyncAutomatically = SyncPage.SyncAutomatically;
     }
 

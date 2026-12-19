@@ -62,7 +62,7 @@ public class TrayIconControllerTests
         Assert.Collection(items,
             i => { i.Kind.Should().Be(TrayMenuItemKind.Status); i.Header.Should().Be(TrayIconController.LoadingStatus); },
             AssertSeparator,
-            i => AssertCommand(i, "Copy last transcription", TrayCommand.CopyLastTranscription),
+            i => AssertCommand(i, "History…", TrayCommand.History),
             i => AssertCommand(i, "Add replacement…", TrayCommand.AddReplacement),
             AssertSeparator,
             i => AssertCommand(i, "Use Glossary", TrayCommand.Glossary, isCheckable: true),
@@ -114,16 +114,13 @@ public class TrayIconControllerTests
     }
 
     [Theory]
-    [InlineData(nameof(TrayCommand.CopyLastTranscription))]
-    [InlineData(nameof(TrayCommand.AddReplacement))]
-    public void BuildMenuModel_LastTranscriptionItems_StartDisabled(string commandName)
+    [InlineData(nameof(TrayCommand.History), true)]
+    [InlineData(nameof(TrayCommand.AddReplacement), false)]
+    public void BuildMenuModel_OnlyAddReplacementNeedsADictation(string commandName, bool enabled)
     {
-        // Nothing has been dictated yet, so both items must seed greyed out until a transcript exists.
         var command = Enum.Parse<TrayCommand>(commandName);
-        IReadOnlyList<TrayMenuItem> items = TrayIconController.BuildMenuModel(discordModeEnabled: false);
-
-        TrayMenuItem item = Assert.Single(items, i => i.Command == command);
-        item.IsEnabled.Should().BeFalse();
+        var items = TrayIconController.BuildMenuModel(discordModeEnabled: false);
+        Assert.Single(items, i => i.Command == command).IsEnabled.Should().Be(enabled);
     }
 
     [Theory]
@@ -328,14 +325,14 @@ public class TrayIconControllerTests
     }
 
     [Fact]
-    public void Click_CopyLastTranscription_RaisesCopyRequested()
+    public void Click_History_RaisesHistoryRequested()
     {
         var surface = new FakeTrayIconSurface();
         using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
         bool raised = false;
-        controller.CopyLastTranscriptionRequested += (_, _) => raised = true;
+        controller.HistoryRequested += (_, _) => raised = true;
 
-        surface.Click(TrayCommand.CopyLastTranscription);
+        surface.Click(TrayCommand.History);
 
         raised.Should().BeTrue();
     }
@@ -354,15 +351,15 @@ public class TrayIconControllerTests
     }
 
     [Fact]
-    public void EnableLastTranscriptionItems_EnablesBothItemsOnTheSurface()
+    public void SetAddReplacementEnabled_FollowsHistory()
     {
         var surface = new FakeTrayIconSurface();
         using var controller = new TrayIconController(new StatusMachine(), discordModeEnabled: false, surface);
 
-        controller.EnableLastTranscriptionItems();
-
-        surface.ItemEnabled[TrayCommand.CopyLastTranscription].Should().BeTrue();
+        controller.SetAddReplacementEnabled(true);
         surface.ItemEnabled[TrayCommand.AddReplacement].Should().BeTrue();
+        controller.SetAddReplacementEnabled(false);
+        surface.ItemEnabled[TrayCommand.AddReplacement].Should().BeFalse();
     }
 
     // ---- State → glyph -------------------------------------------------------------------------

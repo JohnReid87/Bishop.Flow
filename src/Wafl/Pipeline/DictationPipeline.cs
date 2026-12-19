@@ -65,33 +65,7 @@ internal sealed class DictationPipeline : IDisposable
     // ever in flight. Volatile because it is written on the hook thread and read on the capture thread.
     private volatile bool _discordForegroundAtCaptureStart;
 
-    // The exact text handed to the last injection (post Discord-mode formatting), kept so the tray can
-    // re-copy it after a mis-targeted paste — TextInjector restores the original clipboard ~250ms after
-    // pasting, so the injected text is otherwise unrecoverable. In-memory only (never written to disk):
-    // the real case is noticing the loss within seconds. Volatile because it is written on the
-    // transcription thread and read on the UI (tray) thread.
-    private volatile string? _lastTranscription;
-
-    /// <summary>
-    /// The exact text handed to the last successful injection, or <c>null</c> before the first non-empty
-    /// transcript of the session. A later blank/failed transcription leaves it untouched.
-    /// </summary>
-    public string? LastTranscription => _lastTranscription;
-
-    // The model's own text for the same dictation, before replacements and Discord mode: what a
-    // replacement's Replace side is matched against, so it's what "Add replacement…" offers words from.
-    // In-memory only, like _lastTranscription.
-    private volatile string? _lastRawTranscription;
-
-    /// <summary>
-    /// The speech model's own text for <see cref="LastTranscription"/>, before replacements and Discord
-    /// mode, or <c>null</c> before the first non-empty transcript of the session.
-    /// </summary>
-    public string? LastRawTranscription => _lastRawTranscription;
-
-    /// <summary>Raised after <see cref="LastTranscription"/> is set to a new non-empty transcript, so the
-    /// host can enable the tray's <c>Copy last transcription</c> item.</summary>
-    public event EventHandler? LastTranscriptionUpdated;
+    public TranscriptionHistory History { get; } = new();
 
     // The last fire-and-forget transcription, tracked so Dispose can drain it before returning: once
     // Dispose returns, App.OnExit disposes the transcription service, and disposing it while native
@@ -290,9 +264,7 @@ internal sealed class DictationPipeline : IDisposable
         // wipe the last recoverable text (and the injector no-ops on those anyway).
         if (!string.IsNullOrWhiteSpace(transcript))
         {
-            _lastRawTranscription = raw;
-            _lastTranscription = transcript;
-            LastTranscriptionUpdated?.Invoke(this, EventArgs.Empty);
+            History.Add(transcript, raw!);
         }
 
         _injector.Inject(transcript, joinsPrevious);

@@ -42,10 +42,13 @@ internal sealed class SettingsViewModel
         ReplacementsEnabled = settings.ReplacementsEnabled;
         SuggestReplacements = settings.SuggestReplacements;
         SyncAutomatically = settings.SyncAutomatically;
+        HistoryEnabled = settings.HistoryEnabled;
     }
 
     /// <summary>Whether the words sync by themselves: the Sync tab's Sync automatically checkbox.</summary>
     public bool SyncAutomatically { get; set; }
+
+    public bool HistoryEnabled { get; set; }
 
     /// <summary>
     /// The words a sync brought to this PC after the Words tab had been edited, or <c>null</c>. Save
@@ -258,6 +261,7 @@ internal sealed class SettingsViewModel
         {
             SyncAutomatically = SyncAutomatically,
             ToggleDictation = ToggleDictation,
+            HistoryEnabled = HistoryEnabled,
         };
 
     /// <summary>

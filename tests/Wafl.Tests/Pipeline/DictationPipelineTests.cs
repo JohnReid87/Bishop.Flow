@@ -192,8 +192,8 @@ public class DictationPipelineTests
 
         // Discord mode lowercases the replacement's output too, and drops the final full stop.
         Assert.Single(injector.Injected).Should().Be("moving to wafl");
-        pipeline.LastTranscription.Should().Be("moving to wafl");
-        pipeline.LastRawTranscription.Should().Be("Moving to Waffle.");
+        (pipeline.History.Latest?.Text).Should().Be("moving to wafl");
+        (pipeline.History.Latest?.Raw).Should().Be("Moving to Waffle.");
         clips.Transcript.Should().Be("Moving to Waffle.");
     }
 
@@ -320,11 +320,11 @@ public class DictationPipelineTests
         var transcription = new FakeTranscription { IsReady = true, Result = "hello world" };
         using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), DiscordModeOff, DiscordForeground);
         int updates = 0;
-        pipeline.LastTranscriptionUpdated += (_, _) => updates++;
+        pipeline.History.Changed += (_, _) => updates++;
 
         await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: true);
 
-        pipeline.LastTranscription.Should().Be("hello world");
+        (pipeline.History.Latest?.Text).Should().Be("hello world");
         updates.Should().Be(1);
     }
 
@@ -335,8 +335,8 @@ public class DictationPipelineTests
         var transcription = new FakeTranscription { IsReady = true };
         using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), DiscordModeOff, DiscordForeground);
 
-        pipeline.LastTranscription.Should().BeNull();
-        pipeline.LastRawTranscription.Should().BeNull();
+        (pipeline.History.Latest?.Text).Should().BeNull();
+        (pipeline.History.Latest?.Raw).Should().BeNull();
     }
 
     [Fact]
@@ -353,7 +353,7 @@ public class DictationPipelineTests
         await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: true);
 
         // The recalled text must match what was injected (the Discord-formatted form), not Whisper's raw output.
-        pipeline.LastTranscription.Should().Be("i'll meet john at 3.5 today, see you");
+        (pipeline.History.Latest?.Text).Should().Be("i'll meet john at 3.5 today, see you");
     }
 
     [Theory]
@@ -366,15 +366,15 @@ public class DictationPipelineTests
         var transcription = new FakeTranscription { IsReady = true, Result = "keep me" };
         using var pipeline = new DictationPipeline(capture, transcription, new FakeInjector(), DiscordModeOff, DiscordForeground);
         int updates = 0;
-        pipeline.LastTranscriptionUpdated += (_, _) => updates++;
+        pipeline.History.Changed += (_, _) => updates++;
 
         // First a good transcript populates the slot, then a blank/failed one must not wipe it.
         await pipeline.ProcessCaptureAsync([1, 2, 3], discordForeground: true);
         transcription.Result = blank;
         await pipeline.ProcessCaptureAsync([4, 5, 6], discordForeground: true);
 
-        pipeline.LastTranscription.Should().Be("keep me");
-        pipeline.LastRawTranscription.Should().Be("keep me");
+        (pipeline.History.Latest?.Text).Should().Be("keep me");
+        (pipeline.History.Latest?.Raw).Should().Be("keep me");
         updates.Should().Be(1);
     }
 

@@ -5,6 +5,7 @@ GitHub release notes.
 
 ## Unreleased
 
+- **History…** replaces **Copy last transcription** in the tray. Copy, delete or add a replacement from any of your last 20 dictations. Wafl forgets them when it exits.
 - You can now dictate without holding down a key or mouse button. In **Settings → General**, turn on **Press once to start dictation and again to stop**.
 
 ## 0.7.0 (19 Dec 2026)

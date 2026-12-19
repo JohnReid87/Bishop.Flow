@@ -192,4 +192,7 @@ internal sealed record AppSettings
     /// Applies live.
     /// </summary>
     public bool SyncAutomatically { get; init; } = true;
+
+    /// <summary>Keep up to 20 transcripts in memory instead of just the latest.</summary>
+    public bool HistoryEnabled { get; init; } = true;
 }

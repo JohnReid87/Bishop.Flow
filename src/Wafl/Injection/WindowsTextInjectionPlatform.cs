@@ -72,7 +72,9 @@ internal sealed class WindowsTextInjectionPlatform : ITextInjectionPlatform
     }
 
     /// <inheritdoc />
-    public void SetClipboardText(string text)
+    public void SetClipboardText(string text) => CopyTranscript(text);
+
+    internal static void CopyTranscript(string text)
     {
         var data = new DataObject();
         data.SetText(text, TextDataFormat.UnicodeText);

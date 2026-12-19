@@ -31,9 +31,8 @@ internal sealed class TrayIconController : IDisposable
     /// <summary>Raised when the user clicks the <c>Quit</c> menu item.</summary>
     public event EventHandler? QuitRequested;
 
-    /// <summary>Raised when the user clicks the <c>Copy last transcription</c> menu item, so the host can
-    /// place the last injected transcript back on the clipboard.</summary>
-    public event EventHandler? CopyLastTranscriptionRequested;
+    /// <summary>Opens the History tab even before the first dictation.</summary>
+    public event EventHandler? HistoryRequested;
 
     /// <summary>Raised when the user clicks <c>Add replacement…</c>, so the host can open Settings on the
     /// Words tab with the last transcript's words ready to pick.</summary>
@@ -110,9 +109,7 @@ internal sealed class TrayIconController : IDisposable
     [
         TrayMenuItem.Status(LoadingStatus),
         TrayMenuItem.Separator,
-        // Both start greyed out — nothing has been dictated yet. EnableLastTranscriptionItems flips them
-        // on after the first non-empty transcript of the session.
-        TrayMenuItem.Action("Copy last transcription", TrayCommand.CopyLastTranscription, isEnabled: false),
+        TrayMenuItem.Action("History…", TrayCommand.History),
         TrayMenuItem.Action("Add replacement…", TrayCommand.AddReplacement, isEnabled: false),
         TrayMenuItem.Separator,
         TrayMenuItem.Checkable("Use Glossary", TrayCommand.Glossary, glossaryEnabled),
@@ -148,16 +145,10 @@ internal sealed class TrayIconController : IDisposable
     private void SetStatus(string text) => _surface.Post(() => _surface.StatusText = text);
 
     /// <summary>
-    /// Enables the (initially greyed-out) <c>Copy last transcription</c> and <c>Add replacement…</c> items
-    /// once a transcript exists to work from. Marshals to the UI thread because transcription completes off
-    /// it. Idempotent — re-enabling an already-enabled item is harmless.
+    /// The last entry can also disappear when history is cleared.
     /// </summary>
-    public void EnableLastTranscriptionItems() =>
-        _surface.Post(() =>
-        {
-            _surface.SetItemEnabled(TrayCommand.CopyLastTranscription, true);
-            _surface.SetItemEnabled(TrayCommand.AddReplacement, true);
-        });
+    public void SetAddReplacementEnabled(bool enabled) =>
+        _surface.Post(() => _surface.SetItemEnabled(TrayCommand.AddReplacement, enabled));
 
     /// <summary>
     /// Brings the <c>Use Glossary</c> and <c>Use Replacements</c> ticks in line with a change made in
@@ -232,8 +223,8 @@ internal sealed class TrayIconController : IDisposable
             case TrayCommand.Settings:
                 SettingsRequested?.Invoke(this, EventArgs.Empty);
                 break;
-            case TrayCommand.CopyLastTranscription:
-                CopyLastTranscriptionRequested?.Invoke(this, EventArgs.Empty);
+            case TrayCommand.History:
+                HistoryRequested?.Invoke(this, EventArgs.Empty);
                 break;
             case TrayCommand.AddReplacement:
                 AddReplacementRequested?.Invoke(this, EventArgs.Empty);

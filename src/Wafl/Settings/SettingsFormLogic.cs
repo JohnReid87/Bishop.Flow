@@ -196,6 +196,7 @@ internal static class SettingsFormLogic
             ReplacementsEnabled = edited.ReplacementsEnabled,
             SuggestReplacements = edited.SuggestReplacements,
             SyncAutomatically = edited.SyncAutomatically,
+            HistoryEnabled = edited.HistoryEnabled,
             Model = SpeechModels.FromId(saved.Model).Id,
         } != edited;
 

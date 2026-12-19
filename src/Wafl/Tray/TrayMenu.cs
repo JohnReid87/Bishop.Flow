@@ -6,7 +6,7 @@ internal enum TrayCommand
     /// <summary>No command: separators, the status line and submenu headers.</summary>
     None,
     Settings,
-    CopyLastTranscription,
+    History,
     AddReplacement,
     DiscordMode,
     Glossary,

@@ -1,10 +1,10 @@
 namespace Wafl.Words;
 
-/// <summary>One clickable word of the last dictation on the Words tab, by its position in it.</summary>
+/// <summary>One clickable word of the selected dictation on the Words tab, by its position in it.</summary>
 internal sealed record PickableWord(int Index, string Text);
 
 /// <summary>
-/// The words of the last dictation offered on the Words tab by the tray's <c>Add replacement…</c>, and the
+/// The words of the selected dictation offered on the Words tab by <c>Add replacement…</c>, and the
 /// phrase being built from them. Clicking a word starts a new replacement with it; clicking the word right
 /// after the last one picked adds it to the same replacement, so a phrase the model splits ("new get" for
 /// NuGet) takes one click a word. Editing the Replace box in between ends the phrase.

@@ -22,7 +22,7 @@
         <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10"
                    Text="Changes a word Wafl always gets wrong into what you meant, after transcription. Matches whole words, ignoring case." />
 
-        <!-- Shown by the tray's "Add replacement…": the last dictation's words, to click rather than
+        <!-- Shown by "Add replacement…" in the tray or History: the selected dictation's words, to click rather than
              retype what Wafl wrote. -->
         <Border x:Name="PickWordsPanel"
                 Visibility="Collapsed"
@@ -32,7 +32,7 @@
                 Margin="0,0,0,10">
             <StackPanel>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
-                           Text="From your last dictation: click a word Wafl got wrong. For a phrase, click the words after it too." />
+                           Text="Click a word Wafl got wrong. For a phrase, click the words after it too." />
                 <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto">
                     <ItemsControl x:Name="PickWordsList" Focusable="False">
                         <ItemsControl.ItemsPanel>

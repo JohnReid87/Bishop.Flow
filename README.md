@@ -76,8 +76,8 @@ only watches the kind of input you dictate with, so with a key it doesn't see cl
 mouse button it doesn't see typing.)
 
 If a paste lands in the wrong window, **Win+Alt+V** pastes the last transcript again wherever the
-focus now is (configurable in Settings), and the tray's **Copy last transcription** puts it on the
-clipboard.
+focus now is (configurable in Settings). To copy it, choose **History…** from the tray and click
+**Copy** on the first entry.
 
 Changed your mind? Press **Esc** while recording to discard it. Nothing is transcribed or pasted,
 and Esc doesn't reach the app you're in. This works in both modes.
@@ -99,11 +99,9 @@ Everything is driven from the tray icon's right-click menu, top to bottom:
 
 - **Wafl and its version**, with what the speech model is doing underneath: loading, downloading
   (with progress), ready on the CPU or the NVIDIA GPU, or failed.
-- **Copy last transcription**: put the most recent transcript back on the clipboard. Greyed out
-  until the first dictation of the session. (Win+Alt+V pastes it directly instead.)
+- **History…** opens the **History** tab in Settings, with your latest dictation first.
 - **Add replacement…**: open Settings on the **Words** tab with your last dictation's words, to
-  click the one Wafl got wrong into a new [replacement](#replacements). Also greyed out until the
-  first dictation.
+  click the one Wafl got wrong into a new [replacement](#replacements). Greyed out when history is empty.
 - **Use Glossary**: switch the [glossary](#glossary) on or off, straight away.
 - **Use Replacements**: switch the [replacements](#replacements) on or off, from the next dictation.
 - **Discord Mode**: toggle the casual style for Discord (see [Discord Mode](#discord-mode)).
@@ -122,8 +120,8 @@ animated.
 ## Settings
 
 Open **Settings…** from the tray menu. You can resize the window, and each tab scrolls when it
-doesn't all fit. It has three tabs: **General**; **Words** for replacements and the glossary; and
-**Sync**. The microphone, sounds, clip saving, update checks, everything on the Words tab and **Sync
+doesn't all fit. The four tabs are **General**, **Words**, **History** and **Sync**.
+The microphone, sounds, clip saving, update checks, history preference, everything on the Words tab and **Sync
 automatically** apply when you save, without a restart; for anything else the Save button reads
 **Save & restart** and relaunches Wafl. Everything else on the Sync tab (signing in, **Sync now**,
 the passphrase) happens at once, without Save. **Status** shows what
@@ -157,6 +155,19 @@ the running model loaded on.
 **Use glossary** and **Use replacements** are the same switches as **Use Glossary** and **Use
 Replacements** in the tray menu: change either and the other follows. Discord Mode is switched
 from the tray menu only. All of them are remembered.
+
+**History**
+
+**Keep the last 20 dictations** is on by default. Each entry shows when you dictated it.
+History stays in memory on this PC until you quit or restart Wafl. It isn't saved or synced.
+Turn the option off and click **Save** to discard older entries and keep only the latest one
+for **Paste last**, **Copy** and **Add replacement…**.
+
+- **Copy** puts the formatted text on the clipboard until you copy something else. Wafl keeps
+  it out of Windows clipboard history and cloud clipboard sync.
+- **Add replacement…** opens **Words** with the original words Wafl heard for that entry.
+- **Delete** removes an entry straight away. **Clear history** removes them all, including
+  the one used by **Paste last**. Neither action removes saved benchmarking clips or logs.
 
 **Sync**
 

@@ -11,7 +11,7 @@ namespace Wafl.Words;
 
 /// <summary>
 /// The Settings window's Words tab: the glossary and replacements, each with a Use checkbox kept in step
-/// with the tray, the last dictation's words to click into a replacement, and replacement suggestions.
+/// with the tray, the selected dictation's words to click into a replacement, and replacement suggestions.
 /// The window reads the tab's values when it saves; the logic lives in <see cref="GlossaryFormLogic"/>,
 /// <see cref="ReplacementsFormLogic"/> and <see cref="ReplacementWordPicker"/>.
 /// </summary>
@@ -26,7 +26,7 @@ internal partial class WordsPanel : UserControl
     // Replacement suggestions, or null when the dictation graph isn't up (the section shows none).
     private ReplacementSuggestions? _suggestions;
 
-    // The last dictation's words offered by the tray's "Add replacement…", and the row being filled
+    // The selected dictation's words offered by the tray's "Add replacement…", and the row being filled
     // from them; null until the tab is asked to show them.
     private ReplacementWordPicker? _wordPicker;
     private ReplacementRow? _pickedRow;
@@ -117,7 +117,7 @@ internal partial class WordsPanel : UserControl
     }
 
     /// <summary>
-    /// Offers the words of <paramref name="transcript"/> (the last dictation, as the model wrote it) to
+    /// Offers the words of <paramref name="transcript"/> (the selected dictation, as the model wrote it) to
     /// click into a new replacement.
     /// </summary>
     public void ShowWordsToReplace(string? transcript)
@@ -171,7 +171,7 @@ internal partial class WordsPanel : UserControl
     }
 
     /// <summary>
-    /// A word from the last dictation was clicked: it starts a replacement (reusing an empty last row
+    /// A word from the selected dictation was clicked: it starts a replacement (reusing an empty last row
     /// rather than piling up blanks) or, for the next word along, extends the phrase in the same row.
     /// The cursor goes to the With box, ready to type the fix.
     /// </summary>

@@ -24,7 +24,7 @@ internal sealed class WpfTrayIconSurface : ITrayIconSurface
     private readonly DispatcherTimer _animationTimer;
 
     // The realized command items, keyed by command, so SetItemEnabled can grey one out after the menu
-    // is built (the tray's "Copy last transcription" starts disabled and flips on once a transcript exists).
+    // is built (the tray's "Add replacement…" starts disabled and flips on once a transcript exists).
     private readonly Dictionary<TrayCommand, MenuItem> _commandItems = [];
 
     // The status line's text, under the app name in the menu's first item.

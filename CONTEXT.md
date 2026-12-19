@@ -90,10 +90,12 @@ One dictation, end to end:
    beside it, and a transcript that starts with one is injected with `joinsPrevious`, so
    `DictationSpacing` adds no continuation space), and
    `DiscordModeFormatter` restyles the result when Discord is focused. Saved clips keep the model's
-   raw text. The pipeline keeps the last dictation in memory both ways: `LastTranscription` (as
-   pasted, for Copy last transcription and Win+Alt+V) and `LastRawTranscription` (the model's text,
-   which the tray's Add replacement… offers on the Words tab through `ReplacementWordPicker`, since
-   that's what a rule's Replace side is matched against).
+   raw text. The pipeline's `TranscriptionHistory` keeps the latest 20 non-empty dictations in
+   memory, or one with `HistoryEnabled` off (applies on Save). Each entry pairs formatted text
+   for Copy and Win+Alt+V with raw text for Add replacement… and the Words tab's
+   `ReplacementWordPicker`. The History tab reads snapshots on the UI thread. Changes refresh
+   the tab and the tray's Add replacement… state via the dispatcher. Deleting the newest entry
+   makes the next one the shortcut target. Clearing the list also empties the shortcut.
    **Replacement suggestions run after the paste, never before it.** `ParakeetTranscriptionService`
    keeps each dictation's decoded `OfflineStream` instead of disposing it (under the transcribe lock;
    a glossary swap or Dispose drops it, since it belongs to the old recognizer). After `Inject` (and
@@ -132,8 +134,8 @@ the cursor), `Words/` (the glossary and replacements: their files and stores, th
 logic and `WordsPanel` (the tab itself), `TranscriptReplacer`, and `WordsService`, which holds the words in use and is the one place
 they change — a Settings save, the tray's Use Glossary toggle, or a sync — applying each change the
 same way), `Settings/` (JSON-persisted settings and the settings window —
-General, Words and Sync tabs in one resizable window whose page scrolls as a whole; each tab is a
-UserControl in its own slice (`Settings/GeneralPanel`, `Words/WordsPanel`, `Sync/SyncPanel`) that the
+General, Words, History and Sync tabs in one resizable window whose page scrolls as a whole; each tab is a
+UserControl in its own slice (`Settings/GeneralPanel`, `Words/WordsPanel`, `Settings/HistoryPanel`, `Sync/SyncPanel`) that the
 window collects into the view-model on Save, and they share `Settings/SettingsStyles.xaml`, which each
 merges itself since a control's `StaticResource`s resolve before it is in the window: the lists and
 the glossary box inside have no height caps or scrollers of their own, since an inner ScrollViewer

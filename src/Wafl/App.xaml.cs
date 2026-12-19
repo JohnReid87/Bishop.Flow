@@ -363,7 +363,7 @@ internal partial class App : Application
         _tray.ReplacementsToggled += OnReplacementsToggled;
         _tray.VerboseLoggingToggled += OnVerboseLoggingToggled;
         _tray.OpenLogsFolderRequested += OnOpenLogsFolderRequested;
-        _tray.CopyLastTranscriptionRequested += OnCopyLastTranscriptionRequested;
+        _tray.HistoryRequested += (_, _) => OpenSettings()?.ShowHistory();
         _tray.AddReplacementRequested += OnAddReplacementRequested;
     }
 
@@ -428,8 +428,12 @@ internal partial class App : Application
             TaskContinuationOptions.OnlyOnFaulted);
 
         _pipeline = _services.Pipeline;
-        // Ungrey the tray's "Copy last transcription" and "Add replacement…" once a transcript exists.
-        _pipeline.LastTranscriptionUpdated += OnLastTranscriptionUpdated;
+        _pipeline.History.SetEnabled(_settings.HistoryEnabled);
+        _pipeline.History.Changed += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            _tray?.SetAddReplacementEnabled(_pipeline.History.Latest is not null);
+            _settingsWindow?.RefreshHistory();
+        });
     }
 
     /// <summary>
@@ -463,7 +467,7 @@ internal partial class App : Application
     {
         try
         {
-            if (_pipeline?.LastTranscription is not { } transcript || _injector is null)
+            if (_pipeline?.History.Latest?.Text is not { } transcript || _injector is null)
             {
                 Log.Information("Paste-last hotkey pressed with no transcript yet");
                 return;
@@ -668,7 +672,7 @@ internal partial class App : Application
     /// the model's own text, not the pasted one: that's what a replacement is matched against.
     /// </summary>
     private void OnAddReplacementRequested(object? sender, EventArgs e) =>
-        OpenSettings()?.ShowWordsToReplace(_pipeline?.LastRawTranscription);
+        OpenSettings()?.ShowWordsToReplace(_pipeline?.History.Latest);
 
     /// <summary>Shows the Settings window, opening it or re-focusing the open one; <c>null</c> before the
     /// stores are loaded.</summary>
@@ -682,6 +686,11 @@ internal partial class App : Application
         // Keep a single window: re-focus the open one rather than stacking duplicates.
         if (_settingsWindow is not null)
         {
+            if (_settingsWindow.WindowState == WindowState.Minimized)
+            {
+                _settingsWindow.WindowState = WindowState.Normal;
+            }
+
             _settingsWindow.Activate();
             return _settingsWindow;
         }
@@ -693,7 +702,7 @@ internal partial class App : Application
             _transcription?.BackendDescription ?? new TaskCompletionSource<string>().Task;
         _settingsWindow = new SettingsWindow(
             _settings, _settingsStore, _words, backendResolved, _services?.Clips, _gpuSupport, _suggestions,
-            _updates?.IsSupported ?? false, _sync);
+            _updates?.IsSupported ?? false, _sync, _pipeline!.History);
         // Fetch the account's words, so the window shows the latest (unless Sync automatically is off).
         _ = _sync?.AutoSyncAsync();
         // Release the paste chord while Settings is open so its capture box can receive that chord,
@@ -725,6 +734,7 @@ internal partial class App : Application
     {
         bool glossarySwitched = args.Settings.GlossaryEnabled != _settings.GlossaryEnabled;
         _settings = args.Settings;
+        _pipeline?.History.SetEnabled(_settings.HistoryEnabled);
         AutoStart.ForCurrentUser().Apply(_settings.StartWithWindows);
         _tray?.SetWordToggles(_settings.GlossaryEnabled, _settings.ReplacementsEnabled);
         // Before the words are synced below, so a Save that turns it off doesn't upload.
@@ -810,25 +820,6 @@ internal partial class App : Application
         catch (Exception ex)
         {
             Log.Warning(ex, "Could not open the logs folder {Path}", _paths.LogsDirectory);
-        }
-    }
-
-    /// <summary>Enables the tray's <c>Copy last transcription</c> and <c>Add replacement…</c> items the
-    /// moment a transcript exists to work from. Fires from the transcription thread; the controller
-    /// marshals to the UI thread itself.</summary>
-    private void OnLastTranscriptionUpdated(object? sender, EventArgs e) =>
-        _tray?.EnableLastTranscriptionItems();
-
-    /// <summary>
-    /// Places the last injected transcript back on the clipboard so a mis-targeted paste is recoverable
-    /// with a manual Ctrl+V. Copy only — it never re-injects or moves focus. Runs on the UI thread (the
-    /// menu click fires there), which the WPF <see cref="Clipboard"/> requires.
-    /// </summary>
-    private void OnCopyLastTranscriptionRequested(object? sender, EventArgs e)
-    {
-        if (_pipeline?.LastTranscription is { } transcript)
-        {
-            Clipboard.SetText(transcript);
         }
     }
 
