@@ -83,7 +83,10 @@ One dictation, end to end:
    `ParakeetTranscriptionService` (sherpa-onnx, CPU or CUDA). It downloads its model on first use
    (`ParakeetModelDownloader`: pinned, size- and SHA-256-verified, file by file), warms it at
    startup and serialises decodes.
-   `TranscriptText` cleans the output. `DictationPipeline` then applies the user's replacements
+   `TranscriptText` cleans the output. When it ends in a letter or digit, `EnsureTerminalPunctuation`
+   checks the last sentence for a direct question opening and appends `?` or `.`. This happens before
+   clips are saved, so a saved full stop may come from Wafl. The benchmark ignores punctuation.
+   `DictationPipeline` then applies the user's replacements
    (`TranscriptReplacer`: one case-insensitive, whole-word, longest-first regex over all rules,
    rebuilt by `WordsService` whenever they change and read per dictation, `None` while switched off; a
    **Join** rule's output is wrapped in a `\u0001` marker that a second pass deletes with the spaces

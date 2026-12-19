@@ -66,6 +66,10 @@ carries on with the CPU model.
    Windows clipboard history (Win+V) and cloud clipboard sync. In terminals or when Wafl
    can't read your clipboard, it types the text instead.
 
+If the speech model leaves off the final punctuation, Wafl adds a question mark for common
+question openings such as “Can you” or “How many do we”, even after another sentence.
+Otherwise it adds a full stop. Wafl keeps punctuation the model already supplied.
+
 Prefer to let go while you speak? In **Settings → General**, turn on **Press once to start dictation and again to stop**
 and choose **Save & restart**. Press your key or mouse button once to start recording, then press it
 again to transcribe and paste.

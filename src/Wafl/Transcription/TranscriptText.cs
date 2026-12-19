@@ -1,21 +1,53 @@
+using System.Text.RegularExpressions;
+
 namespace Wafl.Transcription;
 
 /// <summary>
 /// Clean-up applied to every raw transcript before it reaches the pipeline.
 /// </summary>
-internal static class TranscriptText
+internal static partial class TranscriptText
 {
     /// <summary>Trims the transcript and strips stray leading punctuation (see <see cref="StripLeadingSentencePunctuation"/>).</summary>
     public static string Clean(string transcript) => StripLeadingSentencePunctuation(transcript.Trim());
 
     /// <summary>
-    /// Appends a full stop when the transcript ends in a letter or digit. Parakeet Unified often leaves
-    /// the final sentence unterminated (in the spike only ~45% of clips ended in <c>.?!</c>). A
-    /// transcript ending in any punctuation,
-    /// quote or bracket is left alone, as is an empty one.
+    /// Parakeet sometimes leaves the last sentence unfinished. Supply its missing punctuation
+    /// without overriding the model's own punctuation, closing quotes or brackets.
     /// </summary>
-    public static string EnsureTerminalPunctuation(string transcript) =>
-        transcript.Length > 0 && char.IsLetterOrDigit(transcript[^1]) ? transcript + "." : transcript;
+    public static string EnsureTerminalPunctuation(string transcript)
+    {
+        if (transcript.Length == 0 || !char.IsLetterOrDigit(transcript[^1]))
+        {
+            return transcript;
+        }
+
+        // Require whitespace after a sentence boundary so "Can we use .NET 10" and
+        // "Is this version 3.5" keep their question opening.
+        int start = transcript.Length - 1;
+        while (start > 0 && !(char.IsWhiteSpace(transcript[start]) && transcript[start - 1] is '.' or '!' or '?'))
+        {
+            start--;
+        }
+
+        return transcript + (QuestionOpening().IsMatch(transcript.AsSpan(start).TrimStart()) ? "?" : ".");
+    }
+
+    // Match direct questions, allowing conversational lead-ins. A question word alone is
+    // ambiguous ("Which works well"), and "Do it" is a command.
+    [GeneratedRegex("""
+        \A (?:(?:okay|ok|so|yeah|right|well|oh|but|and|or|now|then|sorry|also),?\s+)*
+        (?:
+            (?:can|could|would|should|will|did)\s+(?:you|we|I|they|this|that|it|there)
+          | (?:do|shall|have)\s+(?:you|we|I|they)
+          | (?:is|does|has)\s+(?:this|that|it|there)
+          | are\s+(?:we|you|they|there|these|those)
+          | am\s+I
+          | (?:how(?:\s+(?:many|much|long))?|what|why|where|when|who)\s+
+            (?:do|does|did|can|could|would|should|will|is|are|was|were|has|have)
+          | (?:what|where|how|who)['’]s
+        )\b
+        """, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.IgnorePatternWhitespace)]
+    private static partial Regex QuestionOpening();
 
     /// <summary>
     /// Drops a leading run of whitespace, full stops, commas, ellipses and dialogue dashes from a
